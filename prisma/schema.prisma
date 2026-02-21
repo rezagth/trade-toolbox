@@ -9,6 +9,7 @@ datasource db {
 
 model Setup {
   id           String   @id @default(cuid())
+  userId       String?
   date         String
   session      String
   paire        String
@@ -32,8 +33,23 @@ model Setup {
   d1Active     Boolean
   d1Type       String
   createdAt    DateTime @default(now())
+  user         User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
 
+  @@index([userId])
   @@index([date])
   @@index([session])
   @@index([paire])
+}
+
+model User {
+  id        String   @id @default(cuid())
+  username  String   @unique
+  password  String
+  name      String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  setups    Setup[]
+
+  @@index([createdAt])
 }

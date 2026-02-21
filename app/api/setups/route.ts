@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server"
+import { cookies } from "next/headers"
 import { prisma } from "@/lib/prisma"
+import { AUTH_COOKIE_NAME, parseSessionValue } from "@/lib/auth"
 
 type SetupPayload = {
   date: string
@@ -79,8 +81,25 @@ function mapDbSetup(setup: {
   }
 }
 
+async function getAuthenticatedUserId() {
+  const cookieStore = await cookies()
+  const sessionRaw = cookieStore.get(AUTH_COOKIE_NAME)?.value
+  const session = parseSessionValue(sessionRaw)
+  return session?.userId ?? null
+}
+
+function unauthorized() {
+  return NextResponse.json({ error: "Non authentifié" }, { status: 401 })
+}
+
 export async function GET() {
+  const userId = await getAuthenticatedUserId()
+  if (!userId) {
+    return unauthorized()
+  }
+
   const setups = await prisma.setup.findMany({
+    where: { userId },
     orderBy: { createdAt: "desc" },
   })
 
@@ -88,6 +107,11 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const userId = await getAuthenticatedUserId()
+  if (!userId) {
+    return unauthorized()
+  }
+
   const body = (await req.json().catch(() => null)) as SetupPayload | null
   if (!body?.date || !body?.session || !body?.paire) {
     return NextResponse.json({ error: "Invalid payload" }, { status: 400 })
@@ -95,6 +119,7 @@ export async function POST(req: Request) {
 
   const created = await prisma.setup.create({
     data: {
+      userId,
       date: body.date,
       session: body.session,
       paire: body.paire,
@@ -124,13 +149,18 @@ export async function POST(req: Request) {
 }
 
 export async function DELETE(req: Request) {
+  const userId = await getAuthenticatedUserId()
+  if (!userId) {
+    return unauthorized()
+  }
+
   const url = new URL(req.url)
   const id = url.searchParams.get("id")
 
   if (id) {
-    await prisma.setup.deleteMany({ where: { id } })
+    await prisma.setup.deleteMany({ where: { id, userId } })
   } else {
-    await prisma.setup.deleteMany()
+    await prisma.setup.deleteMany({ where: { userId } })
   }
 
   return NextResponse.json({ ok: true })

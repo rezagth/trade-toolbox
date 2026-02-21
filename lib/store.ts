@@ -139,6 +139,11 @@ export const useStore = create<SMCState>((set) => ({
       body: JSON.stringify(setup),
     })
 
+    if (res.status === 401) {
+      window.location.href = "/login"
+      return
+    }
+
     if (!res.ok) return
 
     const created: Setup = await res.json()
@@ -147,14 +152,21 @@ export const useStore = create<SMCState>((set) => ({
 
   removeSetup: async (id) => {
     set((state) => ({ setups: state.setups.filter((s) => s.id !== id) }))
-    await fetch(`/api/setups?id=${encodeURIComponent(id)}`, {
+    const res = await fetch(`/api/setups?id=${encodeURIComponent(id)}`, {
       method: "DELETE",
     })
+
+    if (res.status === 401) {
+      window.location.href = "/login"
+    }
   },
 
   clearSetups: async () => {
     set(() => ({ setups: [] }))
-    await fetch("/api/setups", { method: "DELETE" })
+    const res = await fetch("/api/setups", { method: "DELETE" })
+    if (res.status === 401) {
+      window.location.href = "/login"
+    }
   },
 
   resetForm: () =>
@@ -177,6 +189,10 @@ export const useStore = create<SMCState>((set) => ({
 
   loadFromStorage: async () => {
     const res = await fetch("/api/setups")
+    if (res.status === 401) {
+      window.location.href = "/login"
+      return
+    }
     if (!res.ok) return
     const setups: Setup[] = await res.json()
     set({ setups })
