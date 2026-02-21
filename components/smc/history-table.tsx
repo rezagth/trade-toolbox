@@ -13,6 +13,11 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible"
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -20,7 +25,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { useStore, getNiveauxSummary } from "@/lib/store"
-import { Download, Trash2 } from "lucide-react"
+import { ChevronDown, ChevronUp, Download, Trash2 } from "lucide-react"
 
 export function HistoryTable() {
   const { setups, removeSetup, clearSetups } = useStore()
@@ -30,6 +35,7 @@ export function HistoryTable() {
   const [patternFilter, setPatternFilter] = useState("all")
   const [fromDate, setFromDate] = useState("")
   const [toDate, setToDate] = useState("")
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
 
   const sessionOptions = useMemo(
     () => Array.from(new Set(setups.map((s) => s.session))),
@@ -107,6 +113,68 @@ export function HistoryTable() {
     )
   }
 
+  const filterFields = (
+    <>
+      <Input
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder="Recherche (tags, notes, paire, pattern...)"
+        className="bg-secondary text-secondary-foreground border-border"
+      />
+      <Select value={sessionFilter} onValueChange={setSessionFilter}>
+        <SelectTrigger className="bg-secondary text-secondary-foreground border-border">
+          <SelectValue placeholder="Session" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="all">Toutes sessions</SelectItem>
+          {sessionOptions.map((s) => (
+            <SelectItem key={s} value={s}>
+              {s}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <Select value={paireFilter} onValueChange={setPaireFilter}>
+        <SelectTrigger className="bg-secondary text-secondary-foreground border-border">
+          <SelectValue placeholder="Paire" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="all">Toutes paires</SelectItem>
+          {paireOptions.map((p) => (
+            <SelectItem key={p} value={p}>
+              {p}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <Select value={patternFilter} onValueChange={setPatternFilter}>
+        <SelectTrigger className="bg-secondary text-secondary-foreground border-border">
+          <SelectValue placeholder="Pattern" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="all">Tous patterns</SelectItem>
+          {patternOptions.map((p) => (
+            <SelectItem key={p} value={p}>
+              {p}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <Input
+        type="date"
+        value={fromDate}
+        onChange={(e) => setFromDate(e.target.value)}
+        className="bg-secondary text-secondary-foreground border-border"
+      />
+      <Input
+        type="date"
+        value={toDate}
+        onChange={(e) => setToDate(e.target.value)}
+        className="bg-secondary text-secondary-foreground border-border"
+      />
+    </>
+  )
+
   return (
     <div className="rounded-lg border border-border/80 bg-card/90 overflow-x-auto shadow-[0_12px_30px_rgba(2,8,23,0.35)]">
       <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
@@ -133,64 +201,28 @@ export function HistoryTable() {
           </Button>
         </div>
       </div>
-      <div className="grid gap-3 border-b border-border px-4 py-3 md:grid-cols-2 xl:grid-cols-6">
-        <Input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Recherche (tags, notes, paire, pattern...)"
-          className="bg-secondary text-secondary-foreground border-border"
-        />
-        <Select value={sessionFilter} onValueChange={setSessionFilter}>
-          <SelectTrigger className="bg-secondary text-secondary-foreground border-border">
-            <SelectValue placeholder="Session" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Toutes sessions</SelectItem>
-            {sessionOptions.map((s) => (
-              <SelectItem key={s} value={s}>
-                {s}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Select value={paireFilter} onValueChange={setPaireFilter}>
-          <SelectTrigger className="bg-secondary text-secondary-foreground border-border">
-            <SelectValue placeholder="Paire" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Toutes paires</SelectItem>
-            {paireOptions.map((p) => (
-              <SelectItem key={p} value={p}>
-                {p}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Select value={patternFilter} onValueChange={setPatternFilter}>
-          <SelectTrigger className="bg-secondary text-secondary-foreground border-border">
-            <SelectValue placeholder="Pattern" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Tous patterns</SelectItem>
-            {patternOptions.map((p) => (
-              <SelectItem key={p} value={p}>
-                {p}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Input
-          type="date"
-          value={fromDate}
-          onChange={(e) => setFromDate(e.target.value)}
-          className="bg-secondary text-secondary-foreground border-border"
-        />
-        <Input
-          type="date"
-          value={toDate}
-          onChange={(e) => setToDate(e.target.value)}
-          className="bg-secondary text-secondary-foreground border-border"
-        />
+      <div className="border-b border-border px-4 py-3 md:hidden">
+        <Collapsible open={mobileFiltersOpen} onOpenChange={setMobileFiltersOpen}>
+          <CollapsibleTrigger asChild>
+            <Button
+              variant="outline"
+              className="w-full justify-between border-border bg-secondary text-secondary-foreground hover:bg-secondary/80"
+            >
+              Filtres
+              {mobileFiltersOpen ? (
+                <ChevronUp className="h-4 w-4" />
+              ) : (
+                <ChevronDown className="h-4 w-4" />
+              )}
+            </Button>
+          </CollapsibleTrigger>
+          <CollapsibleContent className="pt-3">
+            <div className="grid gap-3">{filterFields}</div>
+          </CollapsibleContent>
+        </Collapsible>
+      </div>
+      <div className="hidden gap-3 border-b border-border px-4 py-3 md:grid md:grid-cols-2 xl:grid-cols-6">
+        {filterFields}
       </div>
       <Table>
         <TableHeader>
@@ -203,7 +235,7 @@ export function HistoryTable() {
             <TableHead className="text-muted-foreground">Tags</TableHead>
             <TableHead className="text-muted-foreground">Notes</TableHead>
             <TableHead className="text-muted-foreground">Score</TableHead>
-            <TableHead className="text-muted-foreground">Ratio R:R</TableHead>
+            <TableHead className="text-muted-foreground">Ratio</TableHead>
             <TableHead className="text-muted-foreground">Statut</TableHead>
             <TableHead className="text-muted-foreground sr-only">Actions</TableHead>
           </TableRow>

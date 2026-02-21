@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next"
 import { Space_Grotesk, Geist_Mono } from "next/font/google"
+import Script from "next/script"
 import { Analytics } from "@vercel/analytics/next"
 import "./globals.css"
 
@@ -30,12 +31,61 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode
 }>) {
+  const stripExtensionAttrsScript = `
+    (() => {
+      const shouldRemove = (name) => name === 'bis_skin_checked' || name.startsWith('bis_')
+
+      const cleanElement = (el) => {
+        if (!el || !el.getAttributeNames) return
+        for (const attr of el.getAttributeNames()) {
+          if (shouldRemove(attr)) {
+            el.removeAttribute(attr)
+          }
+        }
+      }
+
+      const cleanTree = (root) => {
+        cleanElement(root)
+        if (!root || !root.querySelectorAll) return
+        for (const el of root.querySelectorAll('*')) {
+          cleanElement(el)
+        }
+      }
+
+      cleanTree(document.documentElement)
+
+      const observer = new MutationObserver((mutations) => {
+        for (const mutation of mutations) {
+          if (mutation.type === 'attributes' && mutation.target instanceof Element) {
+            cleanElement(mutation.target)
+          }
+          if (mutation.type === 'childList') {
+            for (const node of mutation.addedNodes) {
+              if (node instanceof Element) {
+                cleanTree(node)
+              }
+            }
+          }
+        }
+      })
+
+      observer.observe(document.documentElement, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+      })
+    })();
+  `
+
   return (
     <html lang="fr" suppressHydrationWarning>
       <body
         className={`${spaceGrotesk.variable} ${geistMono.variable} font-sans antialiased`}
         suppressHydrationWarning
       >
+        <Script id="strip-extension-attrs" strategy="beforeInteractive">
+          {stripExtensionAttrsScript}
+        </Script>
         {children}
         <Analytics />
       </body>
