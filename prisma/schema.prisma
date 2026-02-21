@@ -1,0 +1,39 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Setup {
+  id           String   @id @default(cuid())
+  date         String
+  session      String
+  paire        String
+  cassureH1    Boolean
+  smtM5        Boolean
+  patternM5    String
+  scoreNiveaux Float
+  dxyAligned   Boolean  @default(false)
+  tags         String?
+  notes        String?
+  entry        Float
+  sl           Float
+  tp           Float
+  riskPercent  Float
+  rrRatio      Float
+  status       String
+  h1Active     Boolean
+  h1Type       String
+  h4Active     Boolean
+  h4Type       String
+  d1Active     Boolean
+  d1Type       String
+  createdAt    DateTime @default(now())
+
+  @@index([date])
+  @@index([session])
+  @@index([paire])
+}

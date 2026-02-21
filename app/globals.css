@@ -1,0 +1,156 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --background: #07090d;
+  --foreground: #e5e7eb;
+  --card: #0b0d12;
+  --card-foreground: #e5e7eb;
+  --popover: #0b0d12;
+  --popover-foreground: #e5e7eb;
+  --primary: #22d3ee;
+  --primary-foreground: #05070b;
+  --secondary: #12151c;
+  --secondary-foreground: #e5e7eb;
+  --muted: #12151c;
+  --muted-foreground: #9aa3b2;
+  --accent: #12151c;
+  --accent-foreground: #e5e7eb;
+  --destructive: #ff4d6d;
+  --destructive-foreground: #ffffff;
+  --success: #27e6a3;
+  --success-foreground: #05070b;
+  --border: #1f2430;
+  --input: #1f2430;
+  --ring: #22d3ee;
+  --chart-1: #00e5ff;
+  --chart-2: #00ff88;
+  --chart-3: #ff3b5c;
+  --chart-4: #64748b;
+  --chart-5: #1e293b;
+  --radius: 0.625rem;
+  --sidebar: #0a0f1a;
+  --sidebar-foreground: #e2e8f0;
+  --sidebar-primary: #00e5ff;
+  --sidebar-primary-foreground: #080c14;
+  --sidebar-accent: #131b2e;
+  --sidebar-accent-foreground: #e2e8f0;
+  --sidebar-border: #1e293b;
+  --sidebar-ring: #00e5ff;
+}
+
+@theme inline {
+  --font-sans: 'Space Grotesk', 'Space Grotesk Fallback', sans-serif;
+  --font-mono: 'Geist Mono', 'Geist Mono Fallback', monospace;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+    background-image:
+      radial-gradient(900px 500px at 12% -10%, rgba(34, 211, 238, 0.08), transparent 55%),
+      radial-gradient(900px 500px at 88% -10%, rgba(99, 102, 241, 0.06), transparent 55%),
+      radial-gradient(1200px 800px at 50% 120%, rgba(2, 6, 23, 0.7), transparent 60%);
+    background-attachment: fixed;
+  }
+}
+
+@keyframes glow-green {
+  0%, 100% { box-shadow: 0 0 8px rgba(0, 255, 136, 0.3); }
+  50% { box-shadow: 0 0 20px rgba(0, 255, 136, 0.5); }
+}
+
+@keyframes glow-cyan {
+  0%, 100% { box-shadow: 0 0 8px rgba(0, 229, 255, 0.3); }
+  50% { box-shadow: 0 0 24px rgba(0, 229, 255, 0.6); }
+}
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  10%, 30%, 50%, 70%, 90% { transform: translateX(-4px); }
+  20%, 40%, 60%, 80% { transform: translateX(4px); }
+}
+
+.glow-green {
+  animation: glow-green 2s ease-in-out infinite;
+}
+
+.glow-cyan {
+  animation: glow-cyan 2s ease-in-out infinite;
+}
+
+.shake {
+  animation: shake 0.5s ease-in-out;
+}
+
+@layer utilities {
+  .card-elevated {
+    @apply border border-border/80 bg-card/95 backdrop-blur;
+    box-shadow:
+      0 10px 30px rgba(0, 0, 0, 0.55),
+      inset 0 1px 0 rgba(255, 255, 255, 0.02);
+  }
+
+  .card-hover {
+    transition: transform 200ms ease, box-shadow 200ms ease, border-color 200ms ease;
+  }
+
+  .card-hover:hover {
+    transform: translateY(-2px);
+    box-shadow:
+      0 18px 46px rgba(0, 0, 0, 0.6),
+      inset 0 1px 0 rgba(255, 255, 255, 0.03);
+  }
+
+  .panel-surface {
+    @apply border border-border/80 bg-card/80 backdrop-blur;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  }
+
+  .subtle-ring {
+    @apply ring-1 ring-primary/15;
+  }
+}
