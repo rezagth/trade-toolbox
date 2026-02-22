@@ -50,6 +50,51 @@ model User {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   setups    Setup[]
+  trackers  Tracker[]
+  trackerRevisions TrackerRevision[]
 
   @@index([createdAt])
+}
+
+model Tracker {
+  id               String            @id @default(cuid())
+  userId           String            @map("user_id")
+  dateTime         DateTime          @map("date_time")
+  session          String
+  cassureDr        String            @map("cassure_dr")
+  smt              Boolean
+  pattern          String
+  niveau           String?
+  resultat         String
+  commentaire      String?
+  screenshotBase64 String?           @map("screenshot_base64")
+  tradeId          String?           @map("trade_id")
+  createdAt        DateTime          @default(now()) @map("created_at")
+  updatedAt        DateTime          @updatedAt @map("updated_at")
+  user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  revisions        TrackerRevision[]
+
+  @@index([userId])
+  @@index([userId, dateTime])
+  @@index([userId, session])
+  @@index([userId, pattern])
+  @@index([userId, resultat])
+  @@map("tracker")
+}
+
+model TrackerRevision {
+  id         String   @id @default(cuid())
+  trackerId  String   @map("tracker_id")
+  userId     String   @map("user_id")
+  version    Int
+  action     String
+  snapshot   Json
+  createdAt  DateTime @default(now()) @map("created_at")
+  tracker    Tracker  @relation(fields: [trackerId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([trackerId, version])
+  @@index([trackerId, createdAt])
+  @@index([userId, createdAt])
+  @@map("tracker_revisions")
 }

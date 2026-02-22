@@ -247,7 +247,7 @@ export function SetupModal({ open, onOpenChange }: SetupModalProps) {
                     <Input
                       value={store.tagsInput}
                       onChange={(e) => store.setTagsInput(e.target.value)}
-                      placeholder="ex: news, asia, tendance"
+                      placeholder="ex: news, london, tendance"
                       className="mt-1 bg-secondary text-secondary-foreground border-border"
                     />
                   </div>
