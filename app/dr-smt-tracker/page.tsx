@@ -1,6 +1,8 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
+import Link from "next/link"
+import { useSearchParams } from "next/navigation"
 import { Header } from "@/components/smc/header"
 import { useTrackerStore, type TrackerEntry, type TrackerPayload } from "@/lib/tracker-store"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -60,6 +62,21 @@ type TrackerForm = {
   trade_id: string
 }
 
+type ValidatedSetup = {
+  id: string
+  date: string
+  session: "London" | "NY"
+  cassureH1: boolean
+  smtM5: boolean
+  patternM5: string
+  notes: string
+  niveaux: {
+    h1: { active: boolean; type: string }
+    h4: { active: boolean; type: string }
+    d1: { active: boolean; type: string }
+  }
+}
+
 const EMPTY_FORM: TrackerForm = {
   date_time: "",
   session: "London",
@@ -111,7 +128,14 @@ function formatDate(value: string) {
   return date.toLocaleString("fr-FR")
 }
 
+function getNiveauFromSetup(setup: ValidatedSetup) {
+  const ordered = [setup.niveaux.d1, setup.niveaux.h4, setup.niveaux.h1]
+  const found = ordered.find((level) => level.active && level.type !== "Aucun")
+  return found?.type ?? ""
+}
+
 export default function DrSmtTrackerPage() {
+  const searchParams = useSearchParams()
   const {
     entries,
     stats,
@@ -134,6 +158,7 @@ export default function DrSmtTrackerPage() {
   const [activeTrackerId, setActiveTrackerId] = useState<string | null>(null)
   const [form, setForm] = useState<TrackerForm>(EMPTY_FORM)
   const [formError, setFormError] = useState("")
+  const [validatedSetups, setValidatedSetups] = useState<ValidatedSetup[]>([])
 
   useEffect(() => {
     setMounted(true)
@@ -144,6 +169,30 @@ export default function DrSmtTrackerPage() {
     loadEntries()
     loadStats()
   }, [mounted, filters, loadEntries, loadStats])
+
+  useEffect(() => {
+    const setupId = searchParams.get("setupId")
+    if (!setupId) return
+    setFilter("query", setupId)
+  }, [searchParams, setFilter])
+
+  useEffect(() => {
+    if (!mounted) return
+
+    const loadValidatedSetups = async () => {
+      const res = await fetch("/api/setups")
+      if (res.status === 401) {
+        window.location.href = "/login"
+        return
+      }
+      if (!res.ok) return
+
+      const setups = (await res.json()) as ValidatedSetup[]
+      setValidatedSetups(setups)
+    }
+
+    loadValidatedSetups()
+  }, [mounted])
 
   const patternOptions = useMemo(
     () => Array.from(new Set(entries.map((item) => item.pattern))).sort((a, b) => a.localeCompare(b)),
@@ -226,6 +275,30 @@ export default function DrSmtTrackerPage() {
       setForm((prev) => ({ ...prev, screenshot_base64: result }))
     }
     reader.readAsDataURL(file)
+  }
+
+  const handleSelectValidatedSetup = (setupId: string) => {
+    if (setupId === "__auto__") {
+      setForm((prev) => ({ ...prev, trade_id: "" }))
+      return
+    }
+
+    const selected = validatedSetups.find((setup) => setup.id === setupId)
+    if (!selected) {
+      setForm((prev) => ({ ...prev, trade_id: setupId }))
+      return
+    }
+
+    setForm((prev) => ({
+      ...prev,
+      trade_id: selected.id,
+      session: selected.session,
+      cassure_dr: selected.cassureH1 ? "Vraie" : "Fake",
+      smt: selected.smtM5 ? "Oui" : "Non",
+      pattern: selected.patternM5,
+      niveau: prev.niveau || getNiveauFromSetup(selected),
+      commentaire: prev.commentaire || selected.notes || "",
+    }))
   }
 
   const exportRows = useMemo(
@@ -529,6 +602,7 @@ export default function DrSmtTrackerPage() {
                     <TableHead>Date/heure</TableHead>
                     <TableHead>Session</TableHead>
                     <TableHead>Pattern</TableHead>
+                    <TableHead>Lien Validator</TableHead>
                     <TableHead>DR</TableHead>
                     <TableHead>SMT</TableHead>
                     <TableHead>Niveau</TableHead>
@@ -543,6 +617,17 @@ export default function DrSmtTrackerPage() {
                       <TableCell>{formatDate(item.date_time)}</TableCell>
                       <TableCell>{item.session}</TableCell>
                       <TableCell>{item.pattern}</TableCell>
+                      <TableCell>
+                        {item.trade_id ? (
+                          <Link href={`/validator?setupId=${encodeURIComponent(item.trade_id)}`}>
+                            <Badge variant="outline" className="text-[10px] hover:bg-primary/5">
+                              #{item.trade_id.slice(0, 8)}
+                            </Badge>
+                          </Link>
+                        ) : (
+                          "-"
+                        )}
+                      </TableCell>
                       <TableCell>{item.cassure_dr}</TableCell>
                       <TableCell>{item.smt ? "Oui" : "Non"}</TableCell>
                       <TableCell>{item.niveau ?? "-"}</TableCell>
@@ -660,12 +745,21 @@ export default function DrSmtTrackerPage() {
               </Select>
             </div>
             <div className="space-y-2">
-              <label className="text-xs text-muted-foreground">Trade ID (optionnel)</label>
-              <Input
-                value={form.trade_id}
-                onChange={(event) => setForm((prev) => ({ ...prev, trade_id: event.target.value }))}
-                placeholder="ID setup valide"
-              />
+              <label className="text-xs text-muted-foreground">Setup validé lié (optionnel)</label>
+              <Select value={form.trade_id || "__auto__"} onValueChange={handleSelectValidatedSetup}>
+                <SelectTrigger><SelectValue placeholder="Choisir un setup validé" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__auto__">Aucun (créer dans validator automatiquement)</SelectItem>
+                  {validatedSetups.map((setup) => (
+                    <SelectItem key={setup.id} value={setup.id}>
+                      {setup.session} • {setup.patternM5} • {setup.date}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-[11px] text-muted-foreground">
+                Si aucun setup n’est sélectionné, un setup validator est créé automatiquement.
+              </p>
             </div>
             <div className="space-y-2 md:col-span-2">
               <label className="text-xs text-muted-foreground">Commentaire</label>

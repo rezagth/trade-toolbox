@@ -160,6 +160,105 @@ async function createRevision(params: {
   })
 }
 
+function buildSetupFieldsFromTracker(data: {
+  dateTime: Date
+  session: string
+  cassureDr: string
+  smt: boolean
+  pattern: string
+  niveau: string | null
+  commentaire: string | null
+}) {
+  const niveau = data.niveau ?? "Aucun"
+  const hasNiveau = niveau !== "Aucun"
+
+  return {
+    date: data.dateTime.toISOString().split("T")[0],
+    session: data.session,
+    paire: "EURUSD",
+    cassureH1: data.cassureDr !== "Fake",
+    smtM5: data.smt,
+    patternM5: data.pattern,
+    scoreNiveaux: hasNiveau ? 3 : 0,
+    dxyAligned: false,
+    tags: "tracker-auto",
+    notes: data.commentaire ?? "",
+    entry: 0,
+    sl: 0,
+    tp: 0,
+    riskPercent: 0,
+    rrRatio: 0,
+    status: "Valide",
+    h1Active: hasNiveau,
+    h1Type: hasNiveau ? niveau : "Aucun",
+    h4Active: false,
+    h4Type: "Aucun",
+    d1Active: false,
+    d1Type: "Aucun",
+  }
+}
+
+async function ensureLinkedSetup(params: {
+  tradeId: string | null
+  userId: string
+  data: {
+    dateTime: Date
+    session: string
+    cassureDr: string
+    smt: boolean
+    pattern: string
+    niveau: string | null
+    commentaire: string | null
+  }
+}) {
+  if (!params.tradeId) {
+    const createdSetup = await prisma.setup.create({
+      data: {
+        userId: params.userId,
+        ...buildSetupFieldsFromTracker(params.data),
+      },
+      select: { id: true },
+    })
+
+    return { ok: true as const, tradeId: createdSetup.id }
+  }
+
+  const linkedSetup = await prisma.setup.findFirst({
+    where: { id: params.tradeId, userId: params.userId, deletedAt: null },
+    select: { id: true },
+  })
+
+  if (!linkedSetup) {
+    return {
+      ok: false as const,
+      error: "trade_id invalide: setup validé introuvable pour cet utilisateur",
+    }
+  }
+
+  return { ok: true as const, tradeId: linkedSetup.id }
+}
+
+async function syncSetupFromTracker(params: {
+  userId: string
+  tradeId: string | null
+  data: {
+    dateTime: Date
+    session: string
+    cassureDr: string
+    smt: boolean
+    pattern: string
+    niveau: string | null
+    commentaire: string | null
+  }
+}) {
+  if (!params.tradeId) return
+
+  await prisma.setup.updateMany({
+    where: { id: params.tradeId, userId: params.userId, deletedAt: null },
+    data: buildSetupFieldsFromTracker(params.data),
+  })
+}
+
 function buildWhere(url: URL, userId: string): Prisma.TrackerWhereInput {
   const session = url.searchParams.get("session")
   const pattern = url.searchParams.get("pattern")
@@ -169,7 +268,7 @@ function buildWhere(url: URL, userId: string): Prisma.TrackerWhereInput {
   const smt = url.searchParams.get("smt")
   const query = url.searchParams.get("query")
 
-  const where: Prisma.TrackerWhereInput = { userId }
+  const where: Prisma.TrackerWhereInput = { userId, deletedAt: null }
 
   if (session) where.session = session
   if (pattern) where.pattern = pattern
@@ -234,6 +333,10 @@ export async function GET(req: Request) {
   const where = buildWhere(url, userId)
   const sortBy = url.searchParams.get("sort_by")
   const sortDir = url.searchParams.get("sort_dir") === "asc" ? "asc" : "desc"
+  const rawLimit = Number(url.searchParams.get("limit") ?? "200")
+  const rawOffset = Number(url.searchParams.get("offset") ?? "0")
+  const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(rawLimit, 1), 500) : 200
+  const offset = Number.isFinite(rawOffset) ? Math.max(rawOffset, 0) : 0
 
   const sortable: Record<string, Prisma.TrackerOrderByWithRelationInput> = {
     date_time: { dateTime: sortDir },
@@ -250,6 +353,8 @@ export async function GET(req: Request) {
   const trackers = await prisma.tracker.findMany({
     where,
     orderBy,
+    skip: mode === "stats" ? undefined : offset,
+    take: mode === "stats" ? undefined : limit,
   })
 
   if (mode === "stats") {
@@ -333,6 +438,37 @@ export async function POST(req: Request) {
   const validated = validatePayload(body)
   if (!validated.ok) return badRequest(validated.error)
 
+  const linked = await ensureLinkedSetup({
+    tradeId: validated.data.tradeId,
+    userId,
+    data: {
+      dateTime: validated.data.dateTime,
+      session: validated.data.session,
+      cassureDr: validated.data.cassureDr,
+      smt: validated.data.smt,
+      pattern: validated.data.pattern,
+      niveau: validated.data.niveau,
+      commentaire: validated.data.commentaire,
+    },
+  })
+  if (!linked.ok) return badRequest(linked.error)
+
+  const duplicate = await prisma.tracker.findFirst({
+    where: {
+      userId,
+      tradeId: linked.tradeId,
+      deletedAt: null,
+    },
+    select: { id: true },
+  })
+
+  if (duplicate) {
+    return NextResponse.json(
+      { error: "Un tracker existe déjà pour ce setup validé" },
+      { status: 409 }
+    )
+  }
+
   const created = await prisma.tracker.create({
     data: {
       userId,
@@ -345,7 +481,7 @@ export async function POST(req: Request) {
       resultat: validated.data.resultat,
       commentaire: validated.data.commentaire,
       screenshotBase64: validated.data.screenshotBase64,
-      tradeId: validated.data.tradeId,
+      tradeId: linked.tradeId,
     },
   })
 
@@ -367,7 +503,7 @@ export async function PUT(req: Request) {
   if (!body?.id) return badRequest("id requis")
 
   const existing = await prisma.tracker.findFirst({
-    where: { id: body.id, userId },
+    where: { id: body.id, userId, deletedAt: null },
   })
 
   if (!existing) {
@@ -376,6 +512,35 @@ export async function PUT(req: Request) {
 
   const validated = validatePayload(body)
   if (!validated.ok) return badRequest(validated.error)
+
+  const linked = await ensureLinkedSetup({
+    tradeId: validated.data.tradeId,
+    userId,
+    data: {
+      dateTime: validated.data.dateTime,
+      session: validated.data.session,
+      cassureDr: validated.data.cassureDr,
+      smt: validated.data.smt,
+      pattern: validated.data.pattern,
+      niveau: validated.data.niveau,
+      commentaire: validated.data.commentaire,
+    },
+  })
+  if (!linked.ok) return badRequest(linked.error)
+
+  await syncSetupFromTracker({
+    userId,
+    tradeId: linked.tradeId,
+    data: {
+      dateTime: validated.data.dateTime,
+      session: validated.data.session,
+      cassureDr: validated.data.cassureDr,
+      smt: validated.data.smt,
+      pattern: validated.data.pattern,
+      niveau: validated.data.niveau,
+      commentaire: validated.data.commentaire,
+    },
+  })
 
   const updated = await prisma.tracker.update({
     where: { id: existing.id },
@@ -389,7 +554,7 @@ export async function PUT(req: Request) {
       resultat: validated.data.resultat,
       commentaire: validated.data.commentaire,
       screenshotBase64: validated.data.screenshotBase64,
-      tradeId: validated.data.tradeId,
+      tradeId: linked.tradeId,
     },
   })
 
@@ -415,7 +580,7 @@ export async function DELETE(req: Request) {
   if (!id) return badRequest("id requis")
 
   const existing = await prisma.tracker.findFirst({
-    where: { id, userId },
+    where: { id, userId, deletedAt: null },
   })
 
   if (!existing) {
@@ -429,7 +594,23 @@ export async function DELETE(req: Request) {
     snapshot: mapTracker(existing),
   })
 
-  await prisma.tracker.delete({ where: { id: existing.id } })
+  if (existing.tradeId) {
+    await prisma.setup.updateMany({
+      where: {
+        id: existing.tradeId,
+        userId,
+        deletedAt: null,
+      },
+      data: {
+        deletedAt: new Date(),
+      },
+    })
+  }
+
+  await prisma.tracker.update({
+    where: { id: existing.id },
+    data: { deletedAt: new Date() },
+  })
 
   return NextResponse.json({ ok: true })
 }

@@ -33,9 +33,11 @@ model Setup {
   d1Active     Boolean
   d1Type       String
   createdAt    DateTime @default(now())
+  deletedAt    DateTime?
   user         User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([userId])
+  @@index([userId, deletedAt])
   @@index([date])
   @@index([session])
   @@index([paire])
@@ -71,10 +73,13 @@ model Tracker {
   tradeId          String?           @map("trade_id")
   createdAt        DateTime          @default(now()) @map("created_at")
   updatedAt        DateTime          @updatedAt @map("updated_at")
+  deletedAt        DateTime?         @map("deleted_at")
   user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   revisions        TrackerRevision[]
 
+  @@unique([tradeId])
   @@index([userId])
+  @@index([userId, deletedAt])
   @@index([userId, dateTime])
   @@index([userId, session])
   @@index([userId, pattern])

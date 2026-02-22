@@ -1,6 +1,8 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
+import Link from "next/link"
+import { useSearchParams } from "next/navigation"
 import {
   Table,
   TableBody,
@@ -29,6 +31,7 @@ import { ChevronDown, ChevronUp, Download, Trash2 } from "lucide-react"
 
 export function HistoryTable() {
   const { setups, removeSetup, clearSetups } = useStore()
+  const searchParams = useSearchParams()
   const [query, setQuery] = useState("")
   const [sessionFilter, setSessionFilter] = useState("all")
   const [paireFilter, setPaireFilter] = useState("all")
@@ -36,6 +39,14 @@ export function HistoryTable() {
   const [fromDate, setFromDate] = useState("")
   const [toDate, setToDate] = useState("")
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
+
+  const linkedSetupId = searchParams.get("setupId")
+
+  useEffect(() => {
+    if (linkedSetupId && query !== linkedSetupId) {
+      setQuery(linkedSetupId)
+    }
+  }, [linkedSetupId, query])
 
   const sessionOptions = useMemo(
     () => Array.from(new Set(setups.map((s) => s.session))),
@@ -62,7 +73,7 @@ export function HistoryTable() {
         const q = query.toLowerCase()
         const tags = (s.tags ?? []).join(" ").toLowerCase()
         const notes = (s.notes ?? "").toLowerCase()
-        const haystack = `${s.session} ${s.paire} ${s.patternM5} ${getNiveauxSummary(s.niveaux)} ${tags} ${notes}`.toLowerCase()
+        const haystack = `${s.id} ${s.linkedTrackerId ?? ""} ${s.session} ${s.paire} ${s.patternM5} ${getNiveauxSummary(s.niveaux)} ${tags} ${notes}`.toLowerCase()
         if (!haystack.includes(q)) return false
       }
 
@@ -76,6 +87,7 @@ export function HistoryTable() {
       session: s.session,
       paire: s.paire,
       pattern: s.patternM5,
+      tracker: s.linkedTrackerId ?? "-",
       niveaux: getNiveauxSummary(s.niveaux),
       score: s.scoreNiveaux,
       dxy: s.dxyAligned ? "oui" : "non",
@@ -231,6 +243,7 @@ export function HistoryTable() {
             <TableHead className="text-muted-foreground">Session</TableHead>
             <TableHead className="text-muted-foreground">Paire</TableHead>
             <TableHead className="text-muted-foreground">Pattern M5</TableHead>
+            <TableHead className="text-muted-foreground">Lien Tracker</TableHead>
             <TableHead className="text-muted-foreground">Niveaux clés</TableHead>
             <TableHead className="text-muted-foreground">Tags</TableHead>
             <TableHead className="text-muted-foreground">Notes</TableHead>
@@ -247,6 +260,17 @@ export function HistoryTable() {
               <TableCell className="text-foreground text-xs">{setup.session}</TableCell>
               <TableCell className="text-foreground text-xs font-mono">{setup.paire}</TableCell>
               <TableCell className="text-foreground text-xs">{setup.patternM5}</TableCell>
+              <TableCell className="text-foreground text-xs">
+                {setup.linkedTrackerId ? (
+                  <Link href={`/dr-smt-tracker?setupId=${encodeURIComponent(setup.id)}`}>
+                    <Badge variant="outline" className="border-primary/20 text-primary text-[10px] hover:bg-primary/5">
+                      #{setup.linkedTrackerId.slice(0, 8)}
+                    </Badge>
+                  </Link>
+                ) : (
+                  <span className="text-muted-foreground">-</span>
+                )}
+              </TableCell>
               <TableCell className="text-foreground text-xs max-w-[200px] truncate" title={getNiveauxSummary(setup.niveaux)}>
                 {getNiveauxSummary(setup.niveaux)}
               </TableCell>

@@ -43,9 +43,10 @@ export interface Setup {
   riskPercent: number
   rrRatio: number
   status: "Valide"
+  linkedTrackerId?: string | null
 }
 
-export type SetupInput = Omit<Setup, "id">
+export type SetupInput = Omit<Setup, "id" | "linkedTrackerId">
 
 interface SMCState {
   session: Session

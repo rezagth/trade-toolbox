@@ -10,7 +10,7 @@ function isPublicPath(pathname: string) {
   )
 }
 
-export function middleware(req: NextRequest) {
+export function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl
   const sessionValue = req.cookies.get(AUTH_COOKIE_NAME)?.value
   const session = parseSessionValue(sessionValue)
