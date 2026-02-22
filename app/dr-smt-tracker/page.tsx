@@ -668,127 +668,133 @@ export default function DrSmtTrackerPage() {
       </main>
 
       <Dialog open={formOpen} onOpenChange={setFormOpen}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-w-2xl max-h-[92vh] overflow-hidden p-0">
           <DialogHeader>
-            <DialogTitle>{form.id ? "Modifier setup tracker" : "Ajouter setup tracker"}</DialogTitle>
-            <DialogDescription>
-              Renseigne les champs obligatoires puis enregistre pour alimenter la base statistique.
-            </DialogDescription>
+            <div className="px-4 pt-4 md:px-6 md:pt-6">
+              <DialogTitle>{form.id ? "Modifier setup tracker" : "Ajouter setup tracker"}</DialogTitle>
+              <DialogDescription>
+                Renseigne les champs obligatoires puis enregistre pour alimenter la base statistique.
+              </DialogDescription>
+            </div>
           </DialogHeader>
 
-          <div className="grid gap-3 md:grid-cols-2">
-            <div className="space-y-2">
-              <label className="text-xs text-muted-foreground">Date et heure *</label>
-              <Input
-                type="datetime-local"
-                value={form.date_time}
-                onChange={(event) => setForm((prev) => ({ ...prev, date_time: event.target.value }))}
-              />
-            </div>
-            <div className="space-y-2">
-              <label className="text-xs text-muted-foreground">Session *</label>
-              <Select value={form.session} onValueChange={(value) => setForm((prev) => ({ ...prev, session: value as TrackerForm["session"] }))}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="London">London</SelectItem>
-                  <SelectItem value="NY">NY</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <label className="text-xs text-muted-foreground">Cassure DR *</label>
-              <Select value={form.cassure_dr} onValueChange={(value) => setForm((prev) => ({ ...prev, cassure_dr: value as TrackerForm["cassure_dr"] }))}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="Sweep">Sweep</SelectItem>
-                  <SelectItem value="Vraie">Vraie</SelectItem>
-                  <SelectItem value="Fake">Fake</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <label className="text-xs text-muted-foreground">SMT *</label>
-              <Select value={form.smt} onValueChange={(value) => setForm((prev) => ({ ...prev, smt: value as TrackerForm["smt"] }))}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="Oui">Oui</SelectItem>
-                  <SelectItem value="Non">Non</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <label className="text-xs text-muted-foreground">Pattern *</label>
-              <Input
-                value={form.pattern}
-                onChange={(event) => setForm((prev) => ({ ...prev, pattern: event.target.value }))}
-                placeholder="Quasimodo / Breaker Block / Mitigation Block"
-              />
-            </div>
-            <div className="space-y-2">
-              <label className="text-xs text-muted-foreground">Niveau (optionnel)</label>
-              <Input
-                value={form.niveau}
-                onChange={(event) => setForm((prev) => ({ ...prev, niveau: event.target.value }))}
-                placeholder="Order Block / FVG / Rejection"
-              />
-            </div>
-            <div className="space-y-2">
-              <label className="text-xs text-muted-foreground">Résultat *</label>
-              <Select value={form.resultat} onValueChange={(value) => setForm((prev) => ({ ...prev, resultat: value as TrackerForm["resultat"] }))}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="TP">TP</SelectItem>
-                  <SelectItem value="SL">SL</SelectItem>
-                  <SelectItem value="Non testé">Non testé</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <label className="text-xs text-muted-foreground">Setup validé lié (optionnel)</label>
-              <Select value={form.trade_id || "__auto__"} onValueChange={handleSelectValidatedSetup}>
-                <SelectTrigger><SelectValue placeholder="Choisir un setup validé" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__auto__">Aucun (créer dans validator automatiquement)</SelectItem>
-                  {validatedSetups.map((setup) => (
-                    <SelectItem key={setup.id} value={setup.id}>
-                      {setup.session} • {setup.patternM5} • {setup.date}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <p className="text-[11px] text-muted-foreground">
-                Si aucun setup n’est sélectionné, un setup validator est créé automatiquement.
-              </p>
-            </div>
-            <div className="space-y-2 md:col-span-2">
-              <label className="text-xs text-muted-foreground">Commentaire</label>
-              <Textarea
-                value={form.commentaire}
-                onChange={(event) => setForm((prev) => ({ ...prev, commentaire: event.target.value }))}
-                placeholder="Notes rapides"
-                className="min-h-[100px]"
-              />
-            </div>
-            <div className="space-y-2 md:col-span-2">
-              <label className="text-xs text-muted-foreground">Screenshot</label>
-              <Input type="file" accept="image/*" onChange={(event) => handleScreenshotUpload(event.target.files?.[0] ?? null)} />
-              {form.screenshot_base64 && (
-                <img
-                  src={form.screenshot_base64}
-                  alt="preview"
-                  className="h-24 w-auto rounded-md border border-border object-cover"
+          <div className="max-h-[68vh] overflow-y-auto px-4 pb-4 md:max-h-[72vh] md:px-6 md:pb-6">
+            <div className="grid gap-3 md:grid-cols-2">
+              <div className="space-y-2">
+                <label className="text-xs text-muted-foreground">Date et heure *</label>
+                <Input
+                  type="datetime-local"
+                  value={form.date_time}
+                  onChange={(event) => setForm((prev) => ({ ...prev, date_time: event.target.value }))}
                 />
-              )}
+              </div>
+              <div className="space-y-2">
+                <label className="text-xs text-muted-foreground">Session *</label>
+                <Select value={form.session} onValueChange={(value) => setForm((prev) => ({ ...prev, session: value as TrackerForm["session"] }))}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="London">London</SelectItem>
+                    <SelectItem value="NY">NY</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <label className="text-xs text-muted-foreground">Cassure DR *</label>
+                <Select value={form.cassure_dr} onValueChange={(value) => setForm((prev) => ({ ...prev, cassure_dr: value as TrackerForm["cassure_dr"] }))}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Sweep">Sweep</SelectItem>
+                    <SelectItem value="Vraie">Vraie</SelectItem>
+                    <SelectItem value="Fake">Fake</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <label className="text-xs text-muted-foreground">SMT *</label>
+                <Select value={form.smt} onValueChange={(value) => setForm((prev) => ({ ...prev, smt: value as TrackerForm["smt"] }))}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Oui">Oui</SelectItem>
+                    <SelectItem value="Non">Non</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <label className="text-xs text-muted-foreground">Pattern *</label>
+                <Input
+                  value={form.pattern}
+                  onChange={(event) => setForm((prev) => ({ ...prev, pattern: event.target.value }))}
+                  placeholder="Quasimodo / Breaker Block / Mitigation Block"
+                />
+              </div>
+              <div className="space-y-2">
+                <label className="text-xs text-muted-foreground">Niveau (optionnel)</label>
+                <Input
+                  value={form.niveau}
+                  onChange={(event) => setForm((prev) => ({ ...prev, niveau: event.target.value }))}
+                  placeholder="Order Block / FVG / Rejection"
+                />
+              </div>
+              <div className="space-y-2">
+                <label className="text-xs text-muted-foreground">Résultat *</label>
+                <Select value={form.resultat} onValueChange={(value) => setForm((prev) => ({ ...prev, resultat: value as TrackerForm["resultat"] }))}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="TP">TP</SelectItem>
+                    <SelectItem value="SL">SL</SelectItem>
+                    <SelectItem value="Non testé">Non testé</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <label className="text-xs text-muted-foreground">Setup validé lié (optionnel)</label>
+                <Select value={form.trade_id || "__auto__"} onValueChange={handleSelectValidatedSetup}>
+                  <SelectTrigger><SelectValue placeholder="Choisir un setup validé" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__auto__">Aucun (créer dans validator automatiquement)</SelectItem>
+                    {validatedSetups.map((setup) => (
+                      <SelectItem key={setup.id} value={setup.id}>
+                        {setup.session} • {setup.patternM5} • {setup.date}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-[11px] text-muted-foreground">
+                  Si aucun setup n’est sélectionné, un setup validator est créé automatiquement.
+                </p>
+              </div>
+              <div className="space-y-2 md:col-span-2">
+                <label className="text-xs text-muted-foreground">Commentaire</label>
+                <Textarea
+                  value={form.commentaire}
+                  onChange={(event) => setForm((prev) => ({ ...prev, commentaire: event.target.value }))}
+                  placeholder="Notes rapides"
+                  className="min-h-[100px]"
+                />
+              </div>
+              <div className="space-y-2 md:col-span-2">
+                <label className="text-xs text-muted-foreground">Screenshot</label>
+                <Input type="file" accept="image/*" onChange={(event) => handleScreenshotUpload(event.target.files?.[0] ?? null)} />
+                {form.screenshot_base64 && (
+                  <img
+                    src={form.screenshot_base64}
+                    alt="preview"
+                    className="h-24 w-auto rounded-md border border-border object-cover"
+                  />
+                )}
+              </div>
             </div>
           </div>
 
-          {formError && <p className="text-sm text-destructive">{formError}</p>}
+          <div className="border-t border-border bg-background/95 px-4 py-3 md:px-6">
+            {formError && <p className="mb-2 text-sm text-destructive">{formError}</p>}
 
-          <div className="flex items-center justify-end gap-2">
-            <Button variant="outline" onClick={() => setFormOpen(false)}>
-              Annuler
-            </Button>
-            <Button onClick={handleSave}>{form.id ? "Mettre à jour" : "Enregistrer"}</Button>
+            <div className="flex items-center justify-end gap-2">
+              <Button variant="outline" onClick={() => setFormOpen(false)}>
+                Annuler
+              </Button>
+              <Button onClick={handleSave}>{form.id ? "Mettre à jour" : "Enregistrer"}</Button>
+            </div>
           </div>
         </DialogContent>
       </Dialog>
