@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
-import { useSearchParams } from "next/navigation"
 import { Header } from "@/components/smc/header"
 import { useTrackerStore, type TrackerEntry, type TrackerPayload } from "@/lib/tracker-store"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -135,7 +134,6 @@ function getNiveauFromSetup(setup: ValidatedSetup) {
 }
 
 export default function DrSmtTrackerPage() {
-  const searchParams = useSearchParams()
   const {
     entries,
     stats,
@@ -171,10 +169,11 @@ export default function DrSmtTrackerPage() {
   }, [mounted, filters, loadEntries, loadStats])
 
   useEffect(() => {
-    const setupId = searchParams.get("setupId")
+    if (typeof window === "undefined") return
+    const setupId = new URLSearchParams(window.location.search).get("setupId")
     if (!setupId) return
     setFilter("query", setupId)
-  }, [searchParams, setFilter])
+  }, [setFilter])
 
   useEffect(() => {
     if (!mounted) return

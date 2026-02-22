@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
-import { useSearchParams } from "next/navigation"
 import {
   Table,
   TableBody,
@@ -31,7 +30,6 @@ import { ChevronDown, ChevronUp, Download, Trash2 } from "lucide-react"
 
 export function HistoryTable() {
   const { setups, removeSetup, clearSetups } = useStore()
-  const searchParams = useSearchParams()
   const [query, setQuery] = useState("")
   const [sessionFilter, setSessionFilter] = useState("all")
   const [paireFilter, setPaireFilter] = useState("all")
@@ -40,7 +38,12 @@ export function HistoryTable() {
   const [toDate, setToDate] = useState("")
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
 
-  const linkedSetupId = searchParams.get("setupId")
+  const [linkedSetupId, setLinkedSetupId] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (typeof window === "undefined") return
+    setLinkedSetupId(new URLSearchParams(window.location.search).get("setupId"))
+  }, [])
 
   useEffect(() => {
     if (linkedSetupId && query !== linkedSetupId) {
