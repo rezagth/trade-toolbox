@@ -2,7 +2,7 @@ import Link from "next/link"
 import { Header } from "@/components/smc/header"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
-import { Wrench, TrendingUp, LineChart } from "lucide-react"
+import { BookOpen, TrendingUp, LineChart } from "lucide-react"
 
 export default function Home() {
   return (
@@ -62,14 +62,17 @@ export default function Home() {
             <Card className="card-elevated">
               <CardHeader className="flex flex-row items-center justify-between pb-2">
                 <CardTitle className="text-sm font-semibold text-foreground">
-                  Outil à venir
+                  Anti-Sèche ICT/SMC
                 </CardTitle>
                 <div className="flex h-8 w-8 items-center justify-center rounded-full bg-secondary/70">
-                  <Wrench className="h-4 w-4 text-primary" />
+                  <BookOpen className="h-4 w-4 text-primary" />
                 </div>
               </CardHeader>
-              <CardContent className="text-sm text-muted-foreground">
-                D’autres modules seront ajoutés ici.
+              <CardContent className="space-y-3 text-sm text-muted-foreground">
+                <p>Consulte les règles, critères et illustrations de chaque pattern ICT/SMC.</p>
+                <Button asChild className="bg-primary text-primary-foreground">
+                  <Link href="/cheatsheet">Ouvrir</Link>
+                </Button>
               </CardContent>
             </Card>
           </div>
