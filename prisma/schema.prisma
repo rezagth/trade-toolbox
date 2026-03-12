@@ -103,3 +103,13 @@ model TrackerRevision {
   @@index([userId, createdAt])
   @@map("tracker_revisions")
 }
+
+model CacheEntry {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  data      Json
+  expiresAt DateTime
+  updatedAt DateTime @updatedAt
+
+  @@map("cache_entries")
+}

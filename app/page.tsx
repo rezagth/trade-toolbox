@@ -2,7 +2,7 @@ import Link from "next/link"
 import { Header } from "@/components/smc/header"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
-import { BookOpen, TrendingUp, LineChart } from "lucide-react"
+import { BookOpen, TrendingUp, LineChart, Globe } from "lucide-react"
 
 export default function Home() {
   return (
@@ -20,7 +20,7 @@ export default function Home() {
           <div className="mb-6">
             <h2 className="text-lg font-semibold text-foreground">Toolbox de trading</h2>
             <p className="text-sm text-muted-foreground">
-              Choisis un outil pour commencer. Le validator est disponible, d’autres arrivent.
+              Validator, Tracker, Anti-Sèche, et maintenant l’analyse macro. Choisis un outil.
             </p>
           </div>
 
@@ -72,6 +72,23 @@ export default function Home() {
                 <p>Consulte les règles, critères et illustrations de chaque pattern ICT/SMC.</p>
                 <Button asChild className="bg-primary text-primary-foreground">
                   <Link href="/cheatsheet">Ouvrir</Link>
+                </Button>
+              </CardContent>
+            </Card>
+
+            <Card className="card-elevated">
+              <CardHeader className="flex flex-row items-center justify-between pb-2">
+                <CardTitle className="text-sm font-semibold text-foreground">
+                  Fundamental Engine
+                </CardTitle>
+                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-secondary/70">
+                  <Globe className="h-4 w-4 text-primary" />
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-3 text-sm text-muted-foreground">
+                <p>Analyse macro, DXY et biais HTF pour EURUSD et GBPUSD.</p>
+                <Button asChild className="bg-primary text-primary-foreground">
+                  <Link href="/fundamental">Ouvrir</Link>
                 </Button>
               </CardContent>
             </Card>
