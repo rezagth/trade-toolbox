@@ -14,6 +14,7 @@ import {
   Dices,
   Calculator,
   GitFork,
+  Newspaper,
 } from "lucide-react"
 
 type Tool = {
@@ -102,6 +103,12 @@ const SECTIONS: Array<{ label: string; tools: Tool[] }> = [
         description: "Winrate par pattern, session, RR et paire. Courbe de capital + calendrier de performance.",
         href: "/analytics",
         icon: BarChart2,
+      },
+      {
+        title: "News Impact",
+        description: "Corrèle tes trades avec les événements macro. Identifie si trader pendant les news est profitable ou destructeur.",
+        href: "/news-impact",
+        icon: Newspaper,
       },
       {
         title: "Playbook Builder",
