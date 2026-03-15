@@ -6,10 +6,15 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { Badge } from "@/components/ui/badge"
-import { Clock, Minus, AlertTriangle, CheckCircle2, XCircle, Moon, Loader2, CalendarDays } from "lucide-react"
+import { Clock, Minus, AlertTriangle, CheckCircle2, XCircle, Moon, Loader2, CalendarDays, Download } from "lucide-react"
 
 type Bias = "Bullish" | "Bearish" | "Neutral"
 type Decision = "Trade" | "No Trade" | "Pending"
+
+type ImportedBias = {
+  eurusd: { finalBias: string; confidence: number } | null
+  gbpusd: { finalBias: string; confidence: number } | null
+}
 
 type NewsEvent = {
   time: string
@@ -163,6 +168,18 @@ function suggestDecision(state: PlannerState, marketOpen: boolean): Decision {
   return "Trade"
 }
 
+function getBriefingBiasColor(bias: string): string {
+  if (bias === "Haussier") return "#27e6a3"
+  if (bias === "Baissier") return "#ff4d6d"
+  return "#6b7280"
+}
+
+function briefingBiasToLocal(bias: string): Bias {
+  if (bias === "Haussier") return "Bullish"
+  if (bias === "Baissier") return "Bearish"
+  return "Neutral"
+}
+
 export default function PlannerPage() {
   const [mounted, setMounted] = useState(false)
   const [now, setNow] = useState(new Date())
@@ -171,6 +188,9 @@ export default function PlannerPage() {
   const [newsData, setNewsData] = useState<NewsData | null>(null)
   const [newsLoading, setNewsLoading] = useState(false)
   const newsAutoApplied = useRef(false)
+  const [importedBias, setImportedBias] = useState<ImportedBias | null>(null)
+  const [biasLoading, setBiasLoading] = useState(false)
+  const [biasError, setBiasError] = useState<string | null>(null)
 
   useEffect(() => {
     setMounted(true)
@@ -221,6 +241,24 @@ export default function PlannerPage() {
 
   const update = <K extends keyof PlannerState>(key: K, value: PlannerState[K]) =>
     setState((prev) => ({ ...prev, [key]: value }))
+
+  async function handleImportBias() {
+    setBiasLoading(true)
+    setBiasError(null)
+    try {
+      const res = await fetch("/api/daily-report")
+      if (!res.ok) throw new Error("Réponse invalide")
+      const data = await res.json()
+      setImportedBias({
+        eurusd: data.eurusd?.bias ?? null,
+        gbpusd: data.gbpusd?.bias ?? null,
+      })
+    } catch {
+      setBiasError("Impossible de récupérer le biais du briefing.")
+    } finally {
+      setBiasLoading(false)
+    }
+  }
 
   const BiasButton = ({ value, label }: { value: Bias; label: string }) => (
     <button
@@ -342,14 +380,114 @@ export default function PlannerPage() {
             {/* Bias HTF */}
             <Card className="card-elevated border-border/80">
               <CardHeader className="pb-3">
-                <CardTitle className="text-sm font-semibold text-foreground">Biais HTF</CardTitle>
+                <CardTitle className="flex items-center justify-between text-sm font-semibold text-foreground">
+                  <span>Biais HTF</span>
+                  <button
+                    onClick={handleImportBias}
+                    disabled={biasLoading}
+                    className="flex items-center gap-1.5 rounded-md border border-border/60 bg-secondary/20 px-2.5 py-1 text-xs font-medium text-muted-foreground transition-all hover:border-border hover:text-foreground disabled:opacity-50"
+                  >
+                    {biasLoading ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <Download className="h-3 w-3" />
+                    )}
+                    Importer biais depuis le Briefing
+                  </button>
+                </CardTitle>
               </CardHeader>
-              <CardContent>
+              <CardContent className="space-y-3">
                 <div className="flex gap-2">
                   <BiasButton value="Bullish" label="↑ Bullish" />
                   <BiasButton value="Neutral" label="— Neutre" />
                   <BiasButton value="Bearish" label="↓ Bearish" />
                 </div>
+
+                {/* Error state */}
+                {biasError && (
+                  <p className="text-xs text-[#ff4d6d]">{biasError}</p>
+                )}
+
+                {/* Imported bias info panel */}
+                {importedBias && (
+                  <div className="rounded-lg border border-border/60 bg-secondary/30 p-3 space-y-2">
+                    <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-2.5">
+                      Biais du Briefing
+                    </p>
+
+                    {/* EURUSD row */}
+                    {importedBias.eurusd ? (
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-mono font-semibold text-foreground">EURUSD</span>
+                        <div className="flex items-center gap-2">
+                          <span
+                            className="rounded px-2 py-0.5 text-xs font-bold"
+                            style={{
+                              color: getBriefingBiasColor(importedBias.eurusd.finalBias),
+                              backgroundColor: `${getBriefingBiasColor(importedBias.eurusd.finalBias)}20`,
+                              border: `1px solid ${getBriefingBiasColor(importedBias.eurusd.finalBias)}40`,
+                            }}
+                          >
+                            {importedBias.eurusd.finalBias}
+                          </span>
+                          <span className="text-xs text-muted-foreground tabular-nums">
+                            {importedBias.eurusd.confidence}%
+                          </span>
+                          <button
+                            onClick={() => update("htfBias", briefingBiasToLocal(importedBias.eurusd!.finalBias))}
+                            className="text-[11px] text-muted-foreground underline underline-offset-2 hover:text-foreground transition-colors"
+                          >
+                            Appliquer
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-mono font-semibold text-foreground">EURUSD</span>
+                        <span className="text-xs text-muted-foreground">—</span>
+                      </div>
+                    )}
+
+                    {/* GBPUSD row */}
+                    {importedBias.gbpusd ? (
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-mono font-semibold text-foreground">GBPUSD</span>
+                        <div className="flex items-center gap-2">
+                          <span
+                            className="rounded px-2 py-0.5 text-xs font-bold"
+                            style={{
+                              color: getBriefingBiasColor(importedBias.gbpusd.finalBias),
+                              backgroundColor: `${getBriefingBiasColor(importedBias.gbpusd.finalBias)}20`,
+                              border: `1px solid ${getBriefingBiasColor(importedBias.gbpusd.finalBias)}40`,
+                            }}
+                          >
+                            {importedBias.gbpusd.finalBias}
+                          </span>
+                          <span className="text-xs text-muted-foreground tabular-nums">
+                            {importedBias.gbpusd.confidence}%
+                          </span>
+                          <button
+                            onClick={() => update("htfBias", briefingBiasToLocal(importedBias.gbpusd!.finalBias))}
+                            className="text-[11px] text-muted-foreground underline underline-offset-2 hover:text-foreground transition-colors"
+                          >
+                            Appliquer
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-mono font-semibold text-foreground">GBPUSD</span>
+                        <span className="text-xs text-muted-foreground">—</span>
+                      </div>
+                    )}
+
+                    {!importedBias.eurusd && !importedBias.gbpusd && (
+                      <p className="text-xs text-muted-foreground pt-1">
+                        Aucun biais disponible dans le briefing.
+                      </p>
+                    )}
+                  </div>
+                )}
               </CardContent>
             </Card>
 

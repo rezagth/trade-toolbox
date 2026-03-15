@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
-import { Layers, Plus, Trash2, RefreshCw, Wifi, WifiOff, Loader2 } from "lucide-react"
+import { Layers, Plus, Trash2, RefreshCw, Wifi, WifiOff, Loader2, ChevronDown, TrendingDown } from "lucide-react"
 
 type Pair = "EURUSD" | "GBPUSD" | "USDJPY" | "XAUUSD" | "DXY"
 
@@ -183,6 +183,16 @@ function CurrentPriceMarker({ price, pair }: { price: number; pair: Pair }) {
   )
 }
 
+const FIB_LEVELS = [
+  { label: "100%",  ratio: 0,     isKey: false },
+  { label: "78.6%", ratio: 0.214, isKey: false },
+  { label: "61.8%", ratio: 0.382, isKey: true  },
+  { label: "50.0%", ratio: 0.5,   isKey: true  },
+  { label: "38.2%", ratio: 0.618, isKey: true  },
+  { label: "23.6%", ratio: 0.764, isKey: false },
+  { label: "0%",    ratio: 1,     isKey: false },
+] as const
+
 export default function LiquidityMapPage() {
   const [mounted, setMounted] = useState(false)
   const [pair, setPair] = useState<Pair>("EURUSD")
@@ -190,6 +200,9 @@ export default function LiquidityMapPage() {
   const [autoData, setAutoData] = useState<AutoData | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [fibHigh, setFibHigh] = useState<number>(0)
+  const [fibLow, setFibLow] = useState<number>(0)
+  const [fibOpen, setFibOpen] = useState<boolean>(true)
 
   // Load persisted custom state
   useEffect(() => {
@@ -471,6 +484,87 @@ export default function LiquidityMapPage() {
                     </div>
                   )}
                 </CardContent>
+              </Card>
+
+              {/* Fibonacci Retracement */}
+              <Card className="card-elevated border-border/80">
+                <CardHeader className="pb-3">
+                  <button
+                    onClick={() => setFibOpen((v) => !v)}
+                    className="flex w-full items-center justify-between"
+                  >
+                    <CardTitle className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                      <TrendingDown className="h-4 w-4 text-primary" />
+                      Fibonacci Retracement
+                    </CardTitle>
+                    <ChevronDown
+                      className={`h-4 w-4 text-muted-foreground transition-transform duration-200 ${fibOpen ? "rotate-180" : ""}`}
+                    />
+                  </button>
+                </CardHeader>
+                {fibOpen && (
+                  <CardContent className="space-y-3">
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="space-y-1">
+                        <label className="text-xs text-muted-foreground">High</label>
+                        <Input
+                          value={fibHigh || ""}
+                          onChange={(e) => {
+                            const v = parseFloat(e.target.value.replace(",", "."))
+                            setFibHigh(isNaN(v) ? 0 : v)
+                          }}
+                          placeholder="0.00000"
+                          className="bg-secondary/50 border-border/80 font-mono text-sm h-8"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-xs text-muted-foreground">Low</label>
+                        <Input
+                          value={fibLow || ""}
+                          onChange={(e) => {
+                            const v = parseFloat(e.target.value.replace(",", "."))
+                            setFibLow(isNaN(v) ? 0 : v)
+                          }}
+                          placeholder="0.00000"
+                          className="bg-secondary/50 border-border/80 font-mono text-sm h-8"
+                        />
+                      </div>
+                    </div>
+
+                    {fibHigh > 0 && fibLow > 0 && fibHigh > fibLow ? (
+                      <div className="rounded-lg border border-border/50 bg-secondary/10 overflow-hidden">
+                        {FIB_LEVELS.map(({ label, ratio, isKey }) => {
+                          const price = fibHigh - (fibHigh - fibLow) * ratio
+                          return (
+                            <div
+                              key={label}
+                              className={`flex items-center gap-2 px-3 py-1.5 border-b border-border/30 last:border-b-0 ${isKey ? "bg-[#f59e0b]/10" : ""}`}
+                            >
+                              <span
+                                className={`tabular-nums text-xs w-12 shrink-0 ${isKey ? "font-bold text-[#f59e0b]" : "text-muted-foreground"}`}
+                              >
+                                {label}
+                              </span>
+                              <div
+                                className="flex-1 h-px opacity-20"
+                                style={{ backgroundColor: isKey ? "#f59e0b" : "#9ca3af" }}
+                              />
+                              <span
+                                className={`font-mono text-sm tabular-nums ${isKey ? "font-bold text-[#f59e0b]" : "text-muted-foreground"}`}
+                              >
+                                {formatPrice(price, pair)}
+                              </span>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-muted-foreground text-center py-3">
+                        Saisir High &gt; Low pour afficher les retracements
+                      </p>
+                    )}
+                  </CardContent>
+                )}
               </Card>
             </div>
 

@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from "react"
 import { Header } from "@/components/smc/header"
 import { Card, CardContent } from "@/components/ui/card"
-import { ChevronLeft, ChevronRight, BookOpen, Lightbulb, Save } from "lucide-react"
+import { ChevronLeft, ChevronRight, BookOpen, Lightbulb, Save, Search } from "lucide-react"
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -21,6 +21,7 @@ type NotePreview = {
   date: string
   mood: Mood | null
   content: string
+  lessons?: string | null
 }
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -133,6 +134,7 @@ export default function DailyJournalPage() {
   const [selectedDate, setSelectedDate] = useState(() => toYMD(new Date()))
   const [note, setNote] = useState<DailyNote>({ date: "", content: "", mood: null, lessons: null })
   const [previews, setPreviews] = useState<NotePreview[]>([])
+  const [searchQuery, setSearchQuery] = useState("")
   const [saving, setSaving] = useState(false)
   const [savedAt, setSavedAt] = useState<string | null>(null)
   const [loadingNote, setLoadingNote] = useState(false)
@@ -195,6 +197,16 @@ export default function DailyJournalPage() {
     autoSaveRef.current = setTimeout(() => save(updated), 1500)
   }
 
+  const q = searchQuery.trim().toLowerCase()
+  const filteredPreviews = q
+    ? previews.filter(
+        (p) =>
+          p.date.includes(q) ||
+          p.content.toLowerCase().includes(q) ||
+          (p.lessons ?? "").toLowerCase().includes(q)
+      )
+    : previews
+
   const prevDay = () => {
     const d = new Date(selectedDate + "T12:00:00Z")
     setSelectedDate(toYMD(new Date(d.getTime() - 86400000)))
@@ -233,14 +245,29 @@ export default function DailyJournalPage() {
                 <Card className="card-elevated border-border/80">
                   <CardContent className="pt-4 space-y-1">
                     <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground mb-2">Récents</p>
-                    {previews.slice(0, 7).map((p) => (
-                      <button key={p.date} onClick={() => setSelectedDate(p.date)}
-                        className={`w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-all hover:bg-secondary/30 ${selectedDate === p.date ? "bg-secondary/30" : ""}`}>
-                        <div className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: moodColor(p.mood) }} />
-                        <span className="font-mono text-muted-foreground">{p.date}</span>
-                        <span className="truncate text-muted-foreground/60">{p.content.slice(0, 30) || "…"}</span>
-                      </button>
-                    ))}
+                    {/* Search */}
+                    <div className="relative mb-3">
+                      <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3 w-3 text-muted-foreground/50 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Rechercher..."
+                        className="w-full rounded-lg border border-border/40 bg-secondary/10 py-1.5 pl-7 pr-3 text-xs text-foreground placeholder:text-muted-foreground/40 outline-none focus:border-primary/50 focus:bg-secondary/20 transition-all"
+                      />
+                    </div>
+                    {filteredPreviews.length === 0 && q ? (
+                      <p className="py-2 text-center text-xs text-muted-foreground/50">Aucun résultat</p>
+                    ) : (
+                      (q ? filteredPreviews : filteredPreviews.slice(0, 7)).map((p) => (
+                        <button key={p.date} onClick={() => setSelectedDate(p.date)}
+                          className={`w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-all hover:bg-secondary/30 ${selectedDate === p.date ? "bg-secondary/30" : ""}`}>
+                          <div className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: moodColor(p.mood) }} />
+                          <span className="font-mono text-muted-foreground">{p.date}</span>
+                          <span className="truncate text-muted-foreground/60">{p.content.slice(0, 30) || "…"}</span>
+                        </button>
+                      ))
+                    )}
                   </CardContent>
                 </Card>
               )}

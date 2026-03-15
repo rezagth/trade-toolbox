@@ -57,6 +57,8 @@ model User {
   playbooks     Playbook[]
   dailyNotes    DailyNote[]
   riskSettings  RiskSettings?
+  warRooms      WarRoom[]
+  tradingRules  TradingRule[]
 
   @@index([createdAt])
 }
@@ -175,4 +177,43 @@ model RiskSettings {
   user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("risk_settings")
+}
+
+model TradingRule {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  order     Int      @default(0)
+  text      String
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([userId, order])
+  @@map("trading_rules")
+}
+
+model WarRoom {
+  id           String   @id @default(cuid())
+  userId       String   @map("user_id")
+  date         String   // YYYY-MM-DD
+  session      String   // "London" | "NY"
+  eurusdBias   String?  @map("eurusd_bias")  // "Haussier" | "Baissier" | "Neutre"
+  gbpusdBias   String?  @map("gbpusd_bias")
+  keyLevels    String?  @map("key_levels") @db.Text
+  rulesChecked Json     @default("[]") @map("rules_checked") // array of rule IDs
+  sleepScore   Int?     @map("sleep_score")   // 1-5
+  focusScore   Int?     @map("focus_score")   // 1-5
+  stressScore  Int?     @map("stress_score")  // 1-5 (5 = no stress)
+  decision     String?  // "green" | "yellow" | "red"
+  notes        String?  @db.Text
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date, session])
+  @@index([userId])
+  @@index([userId, date])
+  @@map("war_room")
 }

@@ -38,8 +38,12 @@ const PAIR_SHORT: Record<string, string> = {
   DXY: "DXY",
 }
 
+const PERIODS = ["7", "14", "30", "90"] as const
+type Period = (typeof PERIODS)[number]
+
 export default function CorrelationPage() {
   const [mounted, setMounted] = useState(false)
+  const [period, setPeriod] = useState<Period>("30")
   const [loading, setLoading] = useState(true)
   const [data, setData] = useState<CorrelationData | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -48,7 +52,10 @@ export default function CorrelationPage() {
 
   useEffect(() => {
     if (!mounted) return
-    fetch("/api/correlation")
+    setLoading(true)
+    setData(null)
+    setError(null)
+    fetch(`/api/correlation?period=${period}`)
       .then(async (res) => {
         if (res.status === 401) { window.location.href = "/login"; return }
         const json = await res.json()
@@ -57,7 +64,7 @@ export default function CorrelationPage() {
       })
       .catch(() => setError("Erreur réseau"))
       .finally(() => setLoading(false))
-  }, [mounted])
+  }, [mounted, period])
 
   const lastUpdated = data
     ? new Date(data.lastUpdated).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })
@@ -67,12 +74,34 @@ export default function CorrelationPage() {
     <div className="flex h-screen flex-col bg-background">
       <Header
         title="Corrélation"
-        subtitle="Matrice 30 jours — EUR GBP JPY Gold DXY"
+        subtitle={`Matrice ${period}j — EUR GBP JPY Gold DXY`}
         showBack
         showNewSetup={false}
       />
 
       <main className="flex-1 overflow-y-auto p-4 lg:p-6">
+
+        {/* Period selector — always visible once mounted */}
+        {mounted && (
+          <div className="mx-auto max-w-2xl mb-5">
+            <div className="flex items-center gap-1 p-1 rounded-lg bg-muted/30 border border-border/50 w-fit">
+              {PERIODS.map((p) => (
+                <button
+                  key={p}
+                  onClick={() => setPeriod(p)}
+                  className={`px-3 py-1 rounded-md text-xs font-medium transition-all ${
+                    period === p
+                      ? "bg-primary text-primary-foreground shadow"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {p}j
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         {!mounted || loading ? (
           <div className="flex h-64 items-center justify-center">
             <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
@@ -87,7 +116,7 @@ export default function CorrelationPage() {
 
             {/* Status */}
             <p className="text-xs text-muted-foreground">
-              30 derniers jours · mis à jour à {lastUpdated} · cache 60 min
+              {period} derniers jours · mis à jour à {lastUpdated} · cache 60 min
             </p>
 
             {/* Matrix */}
@@ -192,7 +221,7 @@ export default function CorrelationPage() {
                   </div>
                 </div>
                 <p className="text-xs text-muted-foreground/60">
-                  Calcul basé sur les closes journaliers des 30 derniers jours (coefficient de Pearson).
+                  Calcul basé sur les closes journaliers des {period} derniers jours (coefficient de Pearson).
                   Une corrélation élevée entre EUR/USD et GBP/USD est attendue (tous deux vs USD).
                 </p>
               </CardContent>

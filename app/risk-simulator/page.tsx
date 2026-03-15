@@ -217,6 +217,13 @@ export default function RiskSimulatorPage() {
   const pnlColor = (v: number) =>
     v >= 0 ? "#27e6a3" : "#ff4d6d"
 
+  const kellyP = parseFloat(params.winrate) / 100
+  const kellyRR = parseFloat(params.rr)
+  const kellyF =
+    !isNaN(kellyP) && !isNaN(kellyRR) && kellyRR > 0 && kellyP > 0 && kellyP < 1
+      ? (kellyP * kellyRR - (1 - kellyP)) / kellyRR
+      : null
+
   const InputField = ({
     label,
     field,
@@ -292,6 +299,47 @@ export default function RiskSimulatorPage() {
               </Button>
             </CardContent>
           </Card>
+
+          {/* Kelly Criterion */}
+          {kellyF !== null && (
+            <Card className="card-elevated border-border/80">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-sm font-semibold text-foreground">
+                  Kelly Criterion
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                {kellyF <= 0 ? (
+                  <p className="text-sm font-medium" style={{ color: "#ff4d6d" }}>
+                    Edge négatif — ne pas trader ce setup
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-2 gap-4 mb-3">
+                    <div>
+                      <p className="text-xs text-muted-foreground">Full Kelly</p>
+                      <p className="mt-1 text-2xl font-bold tabular-nums text-primary">
+                        {(kellyF * 100).toFixed(1)}%
+                      </p>
+                      <p className="text-xs text-muted-foreground">taille optimale théorique</p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-muted-foreground">
+                        Half Kelly{" "}
+                        <span className="text-muted-foreground/60">(recommandé)</span>
+                      </p>
+                      <p className="mt-1 text-2xl font-bold tabular-nums" style={{ color: "#27e6a3" }}>
+                        {((kellyF / 2) * 100).toFixed(1)}%
+                      </p>
+                      <p className="text-xs text-muted-foreground">plus conservateur, recommandé en pratique</p>
+                    </div>
+                  </div>
+                )}
+                <p className="text-xs text-muted-foreground/70 mt-2">
+                  Le Kelly Criterion indique la taille optimale du risque pour maximiser la croissance du capital.
+                </p>
+              </CardContent>
+            </Card>
+          )}
 
           {results && (
             <>

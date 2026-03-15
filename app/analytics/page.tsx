@@ -71,6 +71,8 @@ type AnalyticsData = {
   nonTeste: number
   winrate: number
   avgRR: number
+  profitFactor: number | null
+  expectancy: number
   startingBalance: number
   byPattern: BreakdownItem[]
   bySession: BreakdownItem[]
@@ -654,7 +656,7 @@ export default function AnalyticsPage() {
             {/* ── Statistiques ── */}
             {tab === "stats" && (
               <>
-                <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
                   <Card className="card-elevated border-border/80"><CardContent className="pt-4">
                     <p className="text-xs text-muted-foreground">Winrate global</p>
                     <p className="mt-1 text-3xl font-bold tabular-nums" style={{ color: barColor(data.winrate) }}>{data.winrate}%</p>
@@ -676,6 +678,20 @@ export default function AnalyticsPage() {
                       {data.capitalCurve.length > 0 ? `${((data.capitalCurve[data.capitalCurve.length - 1].equity / (data.startingBalance ?? 10000) - 1) * 100).toFixed(1)}%` : "—"}
                     </p>
                     <p className="mt-1 text-xs text-muted-foreground">performance composée</p>
+                  </CardContent></Card>
+                  <Card className="card-elevated border-border/80"><CardContent className="pt-4">
+                    <p className="text-xs text-muted-foreground">Profit Factor</p>
+                    <p className="mt-1 text-3xl font-bold tabular-nums" style={{ color: data.profitFactor === null ? "#9ca3af" : data.profitFactor > 1.5 ? "#27e6a3" : data.profitFactor >= 1.0 ? "#f59e0b" : "#ff4d6d" }}>
+                      {data.profitFactor !== null ? data.profitFactor.toFixed(2) : "—"}
+                    </p>
+                    <p className="mt-1 text-xs text-muted-foreground">gains totaux / pertes</p>
+                  </CardContent></Card>
+                  <Card className="card-elevated border-border/80"><CardContent className="pt-4">
+                    <p className="text-xs text-muted-foreground">Espérance (R)</p>
+                    <p className="mt-1 text-3xl font-bold tabular-nums" style={{ color: data.expectancy >= 0 ? "#27e6a3" : "#ff4d6d" }}>
+                      {data.expectancy >= 0 ? "+" : ""}{data.expectancy.toFixed(2)}R
+                    </p>
+                    <p className="mt-1 text-xs text-muted-foreground">par trade en moyenne</p>
                   </CardContent></Card>
                 </div>
 

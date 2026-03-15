@@ -42,6 +42,11 @@ type Playbook = {
   updated_at: string
 }
 
+type PlaybookStat = {
+  count: number
+  winrate: number
+}
+
 const emptyForm = {
   name: "",
   description: "",
@@ -57,10 +62,12 @@ type FormState = typeof emptyForm
 
 function PlaybookCard({
   playbook,
+  stats,
   onEdit,
   onDelete,
 }: {
   playbook: Playbook
+  stats?: PlaybookStat
   onEdit: () => void
   onDelete: () => void
 }) {
@@ -139,6 +146,17 @@ function PlaybookCard({
                 {tag}
               </Badge>
             ))}
+          </div>
+        )}
+
+        {stats && stats.count > 0 && (
+          <div className="flex items-center gap-1 mt-1.5">
+            <Badge
+              variant="secondary"
+              className="text-xs px-1.5 py-0 text-muted-foreground font-normal"
+            >
+              {stats.count} trade{stats.count !== 1 ? "s" : ""} · WR: {stats.winrate}%
+            </Badge>
           </div>
         )}
       </CardHeader>
@@ -356,6 +374,7 @@ export default function PlaybooksPage() {
   const [mounted, setMounted] = useState(false)
   const [loading, setLoading] = useState(true)
   const [playbooks, setPlaybooks] = useState<Playbook[]>([])
+  const [statsByName, setStatsByName] = useState<Record<string, PlaybookStat>>({})
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [form, setForm] = useState<FormState>(emptyForm)
@@ -367,6 +386,7 @@ export default function PlaybooksPage() {
   useEffect(() => {
     if (!mounted) return
     fetchPlaybooks()
+    fetchAnalytics()
   }, [mounted])
 
   async function fetchPlaybooks() {
@@ -377,6 +397,21 @@ export default function PlaybooksPage() {
       setPlaybooks(await res.json())
     } finally {
       setLoading(false)
+    }
+  }
+
+  async function fetchAnalytics() {
+    try {
+      const res = await fetch("/api/analytics")
+      if (!res.ok) return
+      const json = await res.json()
+      const map: Record<string, PlaybookStat> = {}
+      for (const entry of json.byPlaybook ?? []) {
+        map[entry.key] = { count: entry.total, winrate: entry.winrate }
+      }
+      setStatsByName(map)
+    } catch {
+      // silently ignore — stats are non-critical
     }
   }
 
@@ -496,6 +531,7 @@ export default function PlaybooksPage() {
                   <PlaybookCard
                     key={pb.id}
                     playbook={pb}
+                    stats={statsByName[pb.name]}
                     onEdit={() => openEdit(pb)}
                     onDelete={() => handleDelete(pb.id)}
                   />

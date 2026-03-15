@@ -99,6 +99,13 @@ export async function GET() {
       ? Number((tpRRs.reduce((s, r) => s + r, 0) / tpRRs.length).toFixed(2))
       : 0
 
+  const tpRRSum = decidedTrades
+    .filter((t) => t.resultat === "TP")
+    .reduce((s, t) => s + t.rrRatio, 0)
+  const profitFactor = sl > 0 ? Number((tpRRSum / sl).toFixed(2)) : null
+
+  const expectancy = Number(((winrate / 100) * avgRR - (1 - winrate / 100) * 1).toFixed(2))
+
   // Capital curve (compound, starting at user's account balance)
   let equity = startingBalance
   const capitalCurve: Array<{ date: string; equity: number; tradeNum: number }> = []
@@ -262,6 +269,8 @@ export async function GET() {
     nonTeste: enriched.length - decidedTrades.length,
     winrate,
     avgRR,
+    profitFactor,
+    expectancy,
     startingBalance,
     byPattern: groupByWinrate(enriched, (t) => t.pattern),
     bySession: groupByWinrate(enriched, (t) => t.session),

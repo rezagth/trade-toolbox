@@ -42,7 +42,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts"
-import { Download, FileSpreadsheet, FileText, Filter, History, Image as ImageIcon, Pencil, Shield, Trash2 } from "lucide-react"
+import { Download, FileSpreadsheet, FileText, Filter, History, Image as ImageIcon, Pencil, Shield, Trash2, Upload } from "lucide-react"
 import * as XLSX from "xlsx"
 import jsPDF from "jspdf"
 import autoTable from "jspdf-autotable"
@@ -66,6 +66,18 @@ type TrackerForm = {
 type PlaybookEntry = {
   id: string
   name: string
+}
+
+type ImportedTrade = {
+  date_time: string
+  session: "London" | "NY"
+  cassure_dr: "Sweep" | "Vraie" | "Fake"
+  smt: boolean
+  pattern: string
+  resultat: "TP" | "SL" | "Non testé"
+  commentaire: string
+  profit: number
+  symbol: string
 }
 
 type ValidatedSetup = {
@@ -137,6 +149,150 @@ function formatDate(value: string) {
   return date.toLocaleString("fr-FR")
 }
 
+function parseCSVLine(line: string, delimiter: string): string[] {
+  const result: string[] = []
+  let current = ""
+  let inQuotes = false
+
+  for (let i = 0; i < line.length; i++) {
+    const char = line[i]
+
+    if (char === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        current += '"'
+        i++
+      } else {
+        inQuotes = !inQuotes
+      }
+    } else if (char === delimiter && !inQuotes) {
+      result.push(current)
+      current = ""
+    } else {
+      current += char
+    }
+  }
+  result.push(current)
+  return result
+}
+
+function parseMt4Csv(text: string): { trades: ImportedTrade[]; error?: string } {
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length > 0)
+
+  if (lines.length < 2) {
+    return { trades: [], error: "Format non reconnu. Vérifiez que le fichier est bien une exportation MT4/MT5." }
+  }
+
+  // Find the header line (first line containing both "type" and "open"/"ticket")
+  let headerLineIdx = 0
+  for (let i = 0; i < Math.min(8, lines.length); i++) {
+    const lower = lines[i].toLowerCase()
+    if (lower.includes("type") && (lower.includes("open") || lower.includes("ticket"))) {
+      headerLineIdx = i
+      break
+    }
+  }
+
+  const headerLine = lines[headerLineIdx]
+
+  // Detect delimiter
+  let delimiter = ","
+  if (headerLine.includes("\t")) delimiter = "\t"
+  else if (headerLine.includes(";")) delimiter = ";"
+
+  const headers = headerLine
+    .split(delimiter)
+    .map((h) => h.trim().replace(/['"]/g, "").toLowerCase().replace(/\s+/g, ""))
+
+  // Flexible column finder supporting multiple header aliases
+  const findCol = (...candidates: string[]): number => {
+    for (const c of candidates) {
+      const idx = headers.findIndex((h) => h === c)
+      if (idx >= 0) return idx
+    }
+    return -1
+  }
+
+  const openTimeCol = findCol("opentime", "open time", "open_time", "openheure", "time")
+  const typeCol = findCol("type", "direction")
+  const symbolCol = findCol("symbol", "item", "paire", "instrument")
+  const profitCol = findCol("profit", "pnl", "gain")
+  const commentCol = findCol("comment", "commentaire", "comments")
+
+  if (openTimeCol < 0 || typeCol < 0) {
+    return { trades: [], error: "Format non reconnu. Vérifiez que le fichier est bien une exportation MT4/MT5." }
+  }
+
+  const trades: ImportedTrade[] = []
+
+  for (let i = headerLineIdx + 1; i < lines.length; i++) {
+    const line = lines[i]
+    if (!line.trim()) continue
+
+    const cells = parseCSVLine(line, delimiter)
+
+    const typeRaw = (cells[typeCol] ?? "").trim().toLowerCase()
+
+    // Skip balance/deposit/withdrawal rows and empty types
+    if (!typeRaw) continue
+    const skipTypes = ["balance", "deposit", "withdrawal", "credit"]
+    if (skipTypes.some((t) => typeRaw === t || typeRaw.startsWith(t + " "))) continue
+
+    // Only import actual trade rows (buy / sell variants)
+    if (!typeRaw.startsWith("buy") && !typeRaw.startsWith("sell")) continue
+
+    const openTimeRaw = (cells[openTimeCol] ?? "").trim()
+    const profitRaw = profitCol >= 0 ? (cells[profitCol] ?? "").trim() : "0"
+    const comment = commentCol >= 0 ? (cells[commentCol] ?? "").trim() : ""
+    const symbol = symbolCol >= 0 ? (cells[symbolCol] ?? "").trim() : ""
+
+    // Parse date — MT4 uses "2023.01.15 10:30:00", MT5 may use ISO or "2023-01-15 10:30:00"
+    let date: Date
+    try {
+      const normalized = openTimeRaw
+        .replace(/(\d{4})\.(\d{2})\.(\d{2})/, "$1-$2-$3") // dots to dashes
+        .replace(" ", "T") // space to T for ISO parsing
+      date = new Date(normalized)
+      if (Number.isNaN(date.getTime())) {
+        date = new Date(openTimeRaw)
+        if (Number.isNaN(date.getTime())) continue
+      }
+    } catch {
+      continue
+    }
+
+    // Map UTC hour → session (API only accepts "London" | "NY")
+    const utcHour = date.getUTCHours()
+    const session: "London" | "NY" = utcHour >= 13 && utcHour <= 17 ? "NY" : "London"
+
+    // Parse profit (handle comma-as-decimal locales)
+    const profit = parseFloat(profitRaw.replace(/\s/g, "").replace(",", ".")) || 0
+
+    // Map profit → résultat
+    let resultat: "TP" | "SL" | "Non testé"
+    if (profit > 0) resultat = "TP"
+    else if (profit < 0) resultat = "SL"
+    else resultat = "Non testé"
+
+    trades.push({
+      date_time: date.toISOString(),
+      session,
+      cassure_dr: "Sweep",
+      smt: false,
+      pattern: "Import MT4",
+      resultat,
+      commentaire: comment,
+      profit,
+      symbol,
+    })
+  }
+
+  if (trades.length === 0) {
+    return { trades: [], error: "Format non reconnu. Vérifiez que le fichier est bien une exportation MT4/MT5." }
+  }
+
+  return { trades }
+}
+
 function getNiveauFromSetup(setup: ValidatedSetup) {
   const ordered = [setup.niveaux.d1, setup.niveaux.h4, setup.niveaux.h1]
   const found = ordered.find((level) => level.active && level.type !== "Aucun")
@@ -169,6 +325,13 @@ export default function DrSmtTrackerPage() {
   const [validatedSetups, setValidatedSetups] = useState<ValidatedSetup[]>([])
   const [playbooks, setPlaybooks] = useState<PlaybookEntry[]>([])
   const [postMortemTrade, setPostMortemTrade] = useState<{ id: string; resultat: string; pattern: string; session: string; dateTime: string; commentaire?: string | null } | null>(null)
+
+  const [showImportModal, setShowImportModal] = useState(false)
+  const [importFile, setImportFile] = useState<File | null>(null)
+  const [importParsed, setImportParsed] = useState<ImportedTrade[]>([])
+  const [importError, setImportError] = useState("")
+  const [importProgress, setImportProgress] = useState<{ done: number; total: number } | null>(null)
+  const [importSummary, setImportSummary] = useState<string | null>(null)
 
   useEffect(() => {
     setMounted(true)
@@ -391,6 +554,83 @@ export default function DrSmtTrackerPage() {
     doc.save(`dr-smt-tracker-${new Date().toISOString().split("T")[0]}.pdf`)
   }
 
+  const handleImportClose = () => {
+    setShowImportModal(false)
+    setImportFile(null)
+    setImportParsed([])
+    setImportError("")
+    setImportProgress(null)
+    setImportSummary(null)
+  }
+
+  const handleImportParse = () => {
+    if (!importFile) return
+    setImportError("")
+    setImportParsed([])
+
+    const reader = new FileReader()
+    reader.onload = (e) => {
+      const text = e.target?.result as string
+      if (!text) {
+        setImportError("Format non reconnu. Vérifiez que le fichier est bien une exportation MT4/MT5.")
+        return
+      }
+      const result = parseMt4Csv(text)
+      if (result.error) {
+        setImportError(result.error)
+      } else {
+        setImportParsed(result.trades)
+      }
+    }
+    reader.onerror = () => {
+      setImportError("Format non reconnu. Vérifiez que le fichier est bien une exportation MT4/MT5.")
+    }
+    reader.readAsText(importFile, "utf-8")
+  }
+
+  const handleImportConfirm = async () => {
+    if (importParsed.length === 0) return
+    setImportProgress({ done: 0, total: importParsed.length })
+    setImportSummary(null)
+
+    let failed = 0
+
+    for (let i = 0; i < importParsed.length; i++) {
+      const trade = importParsed[i]
+      try {
+        const res = await fetch("/api/tracker", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            date_time: trade.date_time,
+            session: trade.session,
+            cassure_dr: trade.cassure_dr,
+            smt: trade.smt,
+            pattern: trade.pattern,
+            resultat: trade.resultat,
+            commentaire: trade.commentaire || null,
+          }),
+        })
+        if (!res.ok) failed++
+      } catch {
+        failed++
+      }
+      setImportProgress({ done: i + 1, total: importParsed.length })
+    }
+
+    const total = importParsed.length
+    const succeeded = total - failed
+    setImportProgress(null)
+    setImportParsed([])
+    setImportSummary(
+      `${succeeded} trade${succeeded > 1 ? "s" : ""} importé${succeeded > 1 ? "s" : ""} avec succès` +
+        (failed > 0 ? ` (${failed} ignoré${failed > 1 ? "s" : ""} — doublon ou erreur)` : "") +
+        "."
+    )
+    await loadEntries()
+    await loadStats()
+  }
+
   if (!mounted) {
     return (
       <div className="flex h-screen items-center justify-center bg-background">
@@ -533,6 +773,10 @@ export default function DrSmtTrackerPage() {
                 <Button variant="outline" onClick={handleExportPdf} className="gap-2">
                   <FileText className="h-4 w-4" />
                   PDF
+                </Button>
+                <Button variant="outline" onClick={() => setShowImportModal(true)} className="gap-2">
+                  <Upload className="h-4 w-4" />
+                  Importer CSV MT4/MT5
                 </Button>
               </div>
             </CardContent>
@@ -912,6 +1156,132 @@ export default function DrSmtTrackerPage() {
           onSaved={() => loadEntries()}
         />
       )}
+
+      <Dialog open={showImportModal} onOpenChange={(open) => { if (!open) handleImportClose() }}>
+        <DialogContent className="max-w-3xl max-h-[92vh] overflow-hidden p-0">
+          <DialogHeader>
+            <div className="px-4 pt-4 md:px-6 md:pt-6">
+              <DialogTitle>Importer depuis MT4/MT5</DialogTitle>
+              <DialogDescription>
+                Importez votre historique de trades depuis une exportation CSV MT4 ou MT5. Les champs cassure DR et SMT seront à ajuster manuellement après import.
+              </DialogDescription>
+            </div>
+          </DialogHeader>
+
+          <div className="max-h-[62vh] overflow-y-auto px-4 pb-4 md:max-h-[66vh] md:px-6 md:pb-6">
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <label className="text-xs text-muted-foreground">Fichier CSV (exportation MT4/MT5)</label>
+                <div className="flex items-center gap-2">
+                  <Input
+                    type="file"
+                    accept=".csv,.txt"
+                    onChange={(e) => {
+                      setImportFile(e.target.files?.[0] ?? null)
+                      setImportParsed([])
+                      setImportError("")
+                    }}
+                    disabled={importProgress !== null}
+                  />
+                  <Button
+                    variant="outline"
+                    onClick={handleImportParse}
+                    disabled={!importFile || importProgress !== null}
+                  >
+                    Parser
+                  </Button>
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  Formats supportés : tab/point-virgule séparé (MT4 historique) et virgule séparé (MT5 export).
+                </p>
+              </div>
+
+              {importError && (
+                <p className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                  {importError}
+                </p>
+              )}
+
+              {importSummary && (
+                <p className="rounded-md border border-primary/30 bg-primary/10 px-3 py-2 text-sm text-primary">
+                  {importSummary}
+                </p>
+              )}
+
+              {importParsed.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-xs text-muted-foreground">
+                    {importParsed.length} trade{importParsed.length > 1 ? "s" : ""} détecté{importParsed.length > 1 ? "s" : ""} — vérifiez avant de confirmer l'import.
+                  </p>
+                  <div className="max-h-56 overflow-y-auto rounded-md border border-border">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead className="text-xs">Date</TableHead>
+                          <TableHead className="text-xs">Session</TableHead>
+                          <TableHead className="text-xs">Symbole</TableHead>
+                          <TableHead className="text-xs">Résultat</TableHead>
+                          <TableHead className="text-xs">Profit</TableHead>
+                          <TableHead className="text-xs">Pattern</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {importParsed.map((trade, idx) => (
+                          <TableRow key={idx}>
+                            <TableCell className="text-xs">{formatDate(trade.date_time)}</TableCell>
+                            <TableCell className="text-xs">{trade.session}</TableCell>
+                            <TableCell className="text-xs">{trade.symbol || "-"}</TableCell>
+                            <TableCell className="text-xs">
+                              <Badge variant="outline" className="text-[10px]">{trade.resultat}</Badge>
+                            </TableCell>
+                            <TableCell
+                              className="text-xs font-medium"
+                              style={{
+                                color: trade.profit > 0 ? "#27e6a3" : trade.profit < 0 ? "#f87171" : undefined,
+                              }}
+                            >
+                              {trade.profit > 0 ? "+" : ""}{trade.profit.toFixed(2)}
+                            </TableCell>
+                            <TableCell className="text-xs">{trade.pattern}</TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                </div>
+              )}
+
+              {importProgress && (
+                <p className="text-sm text-muted-foreground">
+                  Importation {importProgress.done}/{importProgress.total}...
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="border-t border-border bg-background/95 px-4 py-3 md:px-6">
+            <div className="flex items-center justify-end gap-2">
+              <Button
+                variant="outline"
+                onClick={handleImportClose}
+                disabled={importProgress !== null}
+              >
+                {importSummary ? "Fermer" : "Annuler"}
+              </Button>
+              {!importSummary && (
+                <Button
+                  onClick={handleImportConfirm}
+                  disabled={importParsed.length === 0 || importProgress !== null}
+                >
+                  {importProgress
+                    ? `Importation ${importProgress.done}/${importProgress.total}...`
+                    : `Importer ${importParsed.length} trade${importParsed.length > 1 ? "s" : ""}`}
+                </Button>
+              )}
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

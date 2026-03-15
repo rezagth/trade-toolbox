@@ -4,8 +4,6 @@ import { AUTH_COOKIE_NAME, parseSessionValue } from "@/lib/auth"
 import { getCached, setCached } from "@/lib/fundamental-cache"
 
 const TTL_MS = 60 * 60 * 1000 // 60 minutes
-const CACHE_KEY = "correlation:matrix"
-const OUTPUT_SIZE = 30 // 30 daily closes
 
 const PAIRS = ["EURUSD", "GBPUSD", "USDJPY", "XAUUSD", "DXY"] as const
 const TD_SYMBOLS: Record<string, string> = {
@@ -22,8 +20,8 @@ async function getAuthenticatedUserId() {
   return session?.userId ?? null
 }
 
-async function fetchTwelveDataCloses(symbol: string, apiKey: string): Promise<number[]> {
-  const url = `https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(symbol)}&interval=1day&outputsize=${OUTPUT_SIZE}&apikey=${apiKey}`
+async function fetchTwelveDataCloses(symbol: string, apiKey: string, outputsize: number): Promise<number[]> {
+  const url = `https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(symbol)}&interval=1day&outputsize=${outputsize}&apikey=${apiKey}`
   const res = await fetch(url, { next: { revalidate: 0 } })
   if (!res.ok) return []
   const json: { status?: string; values?: Array<{ close: string }> } = await res.json()
@@ -35,7 +33,7 @@ async function fetchTwelveDataCloses(symbol: string, apiKey: string): Promise<nu
     .filter((v) => !isNaN(v))
 }
 
-async function fetchYahooCloses(): Promise<number[]> {
+async function fetchYahooCloses(outputsize: number): Promise<number[]> {
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/DX-Y.NYB?interval=1d&range=2mo`
   const res = await fetch(url, {
     headers: { "User-Agent": "Mozilla/5.0" },
@@ -52,7 +50,7 @@ async function fetchYahooCloses(): Promise<number[]> {
   const closes = json.chart?.result?.[0]?.indicators?.quote?.[0]?.close ?? []
   return closes
     .filter((v): v is number => v != null && !isNaN(v))
-    .slice(-OUTPUT_SIZE)
+    .slice(-outputsize)
 }
 
 function pearsonCorrelation(x: number[], y: number[]): number {
@@ -74,11 +72,15 @@ function pearsonCorrelation(x: number[], y: number[]): number {
   return num / Math.sqrt(denX * denY)
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   const userId = await getAuthenticatedUserId()
   if (!userId) return NextResponse.json({ error: "Non authentifié" }, { status: 401 })
 
-  const cached = await getCached<object>(CACHE_KEY)
+  const url = new URL(request.url)
+  const period = Number(url.searchParams.get("period") ?? "30")
+  const cacheKey = `correlation:matrix:${period}`
+
+  const cached = await getCached<object>(cacheKey)
   if (cached) return NextResponse.json(cached)
 
   const apiKey = process.env.TWELVEDATA_API_KEY
@@ -88,11 +90,11 @@ export async function GET() {
 
   // Fetch all closes in parallel
   const [eurCloses, gbpCloses, jpyCloses, xauCloses, dxyCloses] = await Promise.all([
-    fetchTwelveDataCloses(TD_SYMBOLS.EURUSD, apiKey),
-    fetchTwelveDataCloses(TD_SYMBOLS.GBPUSD, apiKey),
-    fetchTwelveDataCloses(TD_SYMBOLS.USDJPY, apiKey),
-    fetchTwelveDataCloses(TD_SYMBOLS.XAUUSD, apiKey),
-    fetchYahooCloses(),
+    fetchTwelveDataCloses(TD_SYMBOLS.EURUSD, apiKey, period),
+    fetchTwelveDataCloses(TD_SYMBOLS.GBPUSD, apiKey, period),
+    fetchTwelveDataCloses(TD_SYMBOLS.USDJPY, apiKey, period),
+    fetchTwelveDataCloses(TD_SYMBOLS.XAUUSD, apiKey, period),
+    fetchYahooCloses(period),
   ])
 
   const closes: Record<string, number[]> = {
@@ -127,6 +129,6 @@ export async function GET() {
     lastUpdated: new Date().toISOString(),
   }
 
-  await setCached(CACHE_KEY, payload, TTL_MS)
+  await setCached(cacheKey, payload, TTL_MS)
   return NextResponse.json(payload)
 }

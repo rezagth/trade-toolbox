@@ -83,6 +83,12 @@ const SECTIONS: Array<{ label: string; tools: Tool[] }> = [
         href: "/correlation",
         icon: GitFork,
       },
+      {
+        title: "Multi-Pair Cockpit",
+        description: "Vue d'ensemble EURUSD + GBPUSD : biais HTF, scores macro, checklist et news du jour en un coup d'œil.",
+        href: "/cockpit",
+        icon: Layers,
+      },
     ],
   },
   {
@@ -111,6 +117,12 @@ const SECTIONS: Array<{ label: string; tools: Tool[] }> = [
   {
     label: "Discipline & Gestion du risque",
     tools: [
+      {
+        title: "War Room",
+        description: "Fiche de préparation pré-session : biais du jour, niveaux clés, état mental, règles de trading et décision finale.",
+        href: "/war-room",
+        icon: Shield,
+      },
       {
         title: "Risk Manager",
         description: "Circuit breaker automatique : suivi P&L journalier/hebdomadaire, limits de perte, alertes série de SL.",
@@ -174,6 +186,12 @@ const SECTIONS: Array<{ label: string; tools: Tool[] }> = [
         description: "Monte Carlo : simule l'évolution du capital sur 100–2000 trades.",
         href: "/risk-simulator",
         icon: Dices,
+      },
+      {
+        title: "Drawdown Recovery",
+        description: "Calcule le nombre de trades nécessaires pour récupérer un drawdown selon ton winrate et ton RR.",
+        href: "/drawdown-recovery",
+        icon: TrendingUp,
       },
     ],
   },
