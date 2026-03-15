@@ -21,46 +21,56 @@ export async function GET() {
   const cached = await getCached<object>(CACHE_KEY)
   if (cached) return NextResponse.json(cached)
 
-  const apiKey = process.env.TWELVEDATA_API_KEY
-  if (!apiKey) {
-    return NextResponse.json({ error: "TWELVEDATA_API_KEY not configured" }, { status: 500 })
-  }
-
-  const url = `https://api.twelvedata.com/time_series?symbol=DX&interval=1day&outputsize=200&apikey=${apiKey}`
-  const res = await fetch(url, { next: { revalidate: 0 } })
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/DX-Y.NYB?interval=1d&range=2y`
+  const res = await fetch(url, {
+    headers: { "User-Agent": "Mozilla/5.0" },
+    next: { revalidate: 0 },
+  })
 
   if (!res.ok) {
     return NextResponse.json({ error: "Failed to fetch DXY data" }, { status: 502 })
   }
 
   const json: {
-    status?: string
-    values?: Array<{ datetime: string; open: string; high: string; low: string; close: string }>
-    message?: string
+    chart?: {
+      result?: Array<{
+        timestamp?: number[]
+        indicators?: { quote?: Array<{ open?: number[]; high?: number[]; low?: number[]; close?: number[] }> }
+      }>
+    }
   } = await res.json()
 
-  if (json.status === "error" || !json.values || json.values.length === 0) {
-    return NextResponse.json({ error: json.message ?? "No DXY data" }, { status: 502 })
+  const result = json.chart?.result?.[0]
+  if (!result?.timestamp || !result.indicators?.quote?.[0]) {
+    return NextResponse.json({ error: "No DXY data" }, { status: 502 })
   }
 
-  // Twelve Data returns newest-first — reverse to oldest-first for EMA
-  const candles: Candle[] = json.values
-    .slice()
-    .reverse()
-    .map((v) => ({
-      datetime: v.datetime,
-      open: parseFloat(v.open),
-      high: parseFloat(v.high),
-      low: parseFloat(v.low),
-      close: parseFloat(v.close),
-    }))
+  const quote = result.indicators.quote[0]
+  const candles: Candle[] = []
+
+  // Yahoo Finance returns oldest-first — no reversal needed
+  for (let i = 0; i < result.timestamp.length; i++) {
+    const o = quote.open?.[i], h = quote.high?.[i], l = quote.low?.[i], c = quote.close?.[i]
+    if (o == null || h == null || l == null || c == null) continue
+    const dt = new Date(result.timestamp[i] * 1000)
+    candles.push({
+      datetime: dt.toISOString().split("T")[0],
+      open: o,
+      high: h,
+      low: l,
+      close: c,
+    })
+  }
+
+  if (candles.length < 50) {
+    return NextResponse.json({ error: "Données DXY insuffisantes" }, { status: 502 })
+  }
 
   const analysis = computeDXYAnalysis(candles)
 
   const payload = {
     ...analysis,
     lastUpdated: new Date().toISOString(),
-    // Implication for pairs
     eurusdImplication: analysis.trend === "Bullish" ? "Bearish" : analysis.trend === "Bearish" ? "Bullish" : "Neutral",
     gbpusdImplication: analysis.trend === "Bullish" ? "Bearish" : analysis.trend === "Bearish" ? "Bullish" : "Neutral",
   }

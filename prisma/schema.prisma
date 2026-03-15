@@ -54,6 +54,7 @@ model User {
   setups    Setup[]
   trackers  Tracker[]
   trackerRevisions TrackerRevision[]
+  playbooks Playbook[]
 
   @@index([createdAt])
 }
@@ -112,4 +113,25 @@ model CacheEntry {
   updatedAt DateTime @updatedAt
 
   @@map("cache_entries")
+}
+
+model Playbook {
+  id          String    @id @default(cuid())
+  userId      String    @map("user_id")
+  name        String
+  description String?
+  conditions  Json
+  entrySetup  String    @map("entry_setup")
+  slLogic     String    @map("sl_logic")
+  tpLogic     String    @map("tp_logic")
+  tags        String?
+  active      Boolean   @default(true)
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([userId, deletedAt])
+  @@map("playbooks")
 }

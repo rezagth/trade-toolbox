@@ -2,7 +2,120 @@ import Link from "next/link"
 import { Header } from "@/components/smc/header"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
-import { BookOpen, TrendingUp, LineChart, Globe } from "lucide-react"
+import {
+  BookOpen,
+  TrendingUp,
+  LineChart,
+  Globe,
+  BarChart2,
+  BookMarked,
+  Clock,
+  Layers,
+  Dices,
+} from "lucide-react"
+
+type Tool = {
+  title: string
+  description: string
+  href: string
+  icon: React.ElementType
+}
+
+function ToolCard({ title, description, href, icon: Icon }: Tool) {
+  return (
+    <Card className="card-elevated card-hover">
+      <CardHeader className="flex flex-row items-center justify-between pb-2">
+        <CardTitle className="text-sm font-semibold text-foreground">{title}</CardTitle>
+        <div className="flex h-8 w-8 items-center justify-center rounded-full bg-secondary/70">
+          <Icon className="h-4 w-4 text-primary" />
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-3 text-sm text-muted-foreground">
+        <p>{description}</p>
+        <Button asChild className="bg-primary text-primary-foreground hover:bg-primary/90">
+          <Link href={href}>Ouvrir</Link>
+        </Button>
+      </CardContent>
+    </Card>
+  )
+}
+
+const SECTIONS: Array<{ label: string; tools: Tool[] }> = [
+  {
+    label: "Analyse & Contexte",
+    tools: [
+      {
+        title: "Fundamental Engine",
+        description: "Analyse macro, DXY et biais HTF pour EURUSD et GBPUSD.",
+        href: "/fundamental",
+        icon: Globe,
+      },
+    ],
+  },
+  {
+    label: "Exécution & Validation",
+    tools: [
+      {
+        title: "SMC Validator",
+        description: "Valide un setup SMC et journalise automatiquement.",
+        href: "/validator",
+        icon: TrendingUp,
+      },
+      {
+        title: "DR + SMT Tracker",
+        description: "Ajoute, filtre et analyse tes setups backtestés avec statistiques DR/SMT.",
+        href: "/dr-smt-tracker",
+        icon: LineChart,
+      },
+    ],
+  },
+  {
+    label: "Apprentissage",
+    tools: [
+      {
+        title: "Anti-Sèche ICT/SMC",
+        description: "Consulte les règles, critères et illustrations de chaque pattern ICT/SMC.",
+        href: "/cheatsheet",
+        icon: BookOpen,
+      },
+    ],
+  },
+  {
+    label: "Optimisation",
+    tools: [
+      {
+        title: "Edge Analyzer",
+        description: "Winrate par pattern, session, RR et paire. Courbe de capital composée.",
+        href: "/analytics",
+        icon: BarChart2,
+      },
+      {
+        title: "Playbook Builder",
+        description: "Standardise tes meilleurs setups avec conditions, entry, SL et TP.",
+        href: "/playbooks",
+        icon: BookMarked,
+      },
+      {
+        title: "Session Planner",
+        description: "Countdown London/NY, biais HTF, news à risque et décision de trading.",
+        href: "/planner",
+        icon: Clock,
+      },
+      {
+        title: "Liquidity Map",
+        description: "Carte des niveaux clés du jour : Asia H/L, Daily Open, Prev H/L, EQH/EQL.",
+        href: "/liquidity-map",
+        icon: Layers,
+      },
+      {
+        title: "Risk Simulator",
+        description: "Monte Carlo : simule l'évolution du capital sur 100–2000 trades.",
+        href: "/risk-simulator",
+        icon: Dices,
+      },
+    ],
+  },
+]
 
 export default function Home() {
   return (
@@ -18,80 +131,25 @@ export default function Home() {
       <div className="flex flex-1 flex-col overflow-hidden">
         <main className="flex-1 overflow-y-auto p-4 lg:p-6">
           <div className="mb-6">
-            <h2 className="text-lg font-semibold text-foreground">Toolbox de trading</h2>
+            <h2 className="text-lg font-semibold text-foreground">Trading Operating System</h2>
             <p className="text-sm text-muted-foreground">
-              Validator, Tracker, Anti-Sèche, et maintenant l’analyse macro. Choisis un outil.
+              Analyse → Setup → Validation → Execution → Review → Optimisation
             </p>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <Card className="card-elevated">
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-sm font-semibold text-foreground">
-                  SMC Validator
-                </CardTitle>
-                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-secondary/70">
-                  <TrendingUp className="h-4 w-4 text-primary" />
+          <div className="space-y-8">
+            {SECTIONS.map(({ label, tools }) => (
+              <section key={label}>
+                <h3 className="mb-4 text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+                  {label}
+                </h3>
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {tools.map((tool) => (
+                    <ToolCard key={tool.href} {...tool} />
+                  ))}
                 </div>
-              </CardHeader>
-              <CardContent className="space-y-3 text-sm text-muted-foreground">
-                <p>Valide un setup SMC et journalise automatiquement.</p>
-                <Button asChild className="bg-primary text-primary-foreground">
-                  <Link href="/validator">Ouvrir</Link>
-                </Button>
-              </CardContent>
-            </Card>
-
-            <Card className="card-elevated">
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-sm font-semibold text-foreground">
-                  DR + SMT Tracker
-                </CardTitle>
-                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-secondary/70">
-                  <LineChart className="h-4 w-4 text-primary" />
-                </div>
-              </CardHeader>
-              <CardContent className="space-y-3 text-sm text-muted-foreground">
-                <p>Ajoute, filtre et analyse tes setups backtestés avec statistiques DR/SMT.</p>
-                <Button asChild className="bg-primary text-primary-foreground">
-                  <Link href="/dr-smt-tracker">Ouvrir</Link>
-                </Button>
-              </CardContent>
-            </Card>
-
-            <Card className="card-elevated">
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-sm font-semibold text-foreground">
-                  Anti-Sèche ICT/SMC
-                </CardTitle>
-                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-secondary/70">
-                  <BookOpen className="h-4 w-4 text-primary" />
-                </div>
-              </CardHeader>
-              <CardContent className="space-y-3 text-sm text-muted-foreground">
-                <p>Consulte les règles, critères et illustrations de chaque pattern ICT/SMC.</p>
-                <Button asChild className="bg-primary text-primary-foreground">
-                  <Link href="/cheatsheet">Ouvrir</Link>
-                </Button>
-              </CardContent>
-            </Card>
-
-            <Card className="card-elevated">
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-sm font-semibold text-foreground">
-                  Fundamental Engine
-                </CardTitle>
-                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-secondary/70">
-                  <Globe className="h-4 w-4 text-primary" />
-                </div>
-              </CardHeader>
-              <CardContent className="space-y-3 text-sm text-muted-foreground">
-                <p>Analyse macro, DXY et biais HTF pour EURUSD et GBPUSD.</p>
-                <Button asChild className="bg-primary text-primary-foreground">
-                  <Link href="/fundamental">Ouvrir</Link>
-                </Button>
-              </CardContent>
-            </Card>
+              </section>
+            ))}
           </div>
         </main>
       </div>
