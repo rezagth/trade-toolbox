@@ -71,12 +71,15 @@ type AnalyticsData = {
   nonTeste: number
   winrate: number
   avgRR: number
+  startingBalance: number
   byPattern: BreakdownItem[]
   bySession: BreakdownItem[]
   byCassureDr: BreakdownItem[]
   bySmt: BreakdownItem[]
   byPair: BreakdownItem[]
   byRR: BreakdownItem[]
+  byTag: BreakdownItem[]
+  byPlaybook: BreakdownItem[]
   capitalCurve: Array<{ date: string; equity: number; tradeNum: number }>
   byDate: DayData[]
   byHour: HourData[]
@@ -618,7 +621,7 @@ export default function AnalyticsPage() {
 
   const curveColor = (() => {
     if (!data || data.capitalCurve.length < 2) return "#22d3ee"
-    return data.capitalCurve[data.capitalCurve.length - 1].equity >= 10000 ? "#27e6a3" : "#ff4d6d"
+    return data.capitalCurve[data.capitalCurve.length - 1].equity >= (data.startingBalance ?? 10000) ? "#27e6a3" : "#ff4d6d"
   })()
 
   return (
@@ -670,7 +673,7 @@ export default function AnalyticsPage() {
                   <Card className="card-elevated border-border/80"><CardContent className="pt-4">
                     <p className="text-xs text-muted-foreground">Capital curve</p>
                     <p className="mt-1 text-3xl font-bold tabular-nums" style={{ color: curveColor }}>
-                      {data.capitalCurve.length > 0 ? `${((data.capitalCurve[data.capitalCurve.length - 1].equity / 10000 - 1) * 100).toFixed(1)}%` : "—"}
+                      {data.capitalCurve.length > 0 ? `${((data.capitalCurve[data.capitalCurve.length - 1].equity / (data.startingBalance ?? 10000) - 1) * 100).toFixed(1)}%` : "—"}
                     </p>
                     <p className="mt-1 text-xs text-muted-foreground">performance composée</p>
                   </CardContent></Card>
@@ -716,6 +719,12 @@ export default function AnalyticsPage() {
                     <WinrateChart title="SMT" data={data.bySmt} />
                     <WinrateChart title="Par paire" data={data.byPair} />
                     <WinrateChart title="Par Risk/Reward" data={data.byRR} />
+                    {(data.byTag ?? []).filter((t) => t.key !== "Sans tag").length > 0 && (
+                      <WinrateChart title="Par tag" data={(data.byTag ?? []).filter((t) => t.key !== "Sans tag")} />
+                    )}
+                    {(data.byPlaybook ?? []).length > 0 && (
+                      <WinrateChart title="Par playbook" data={data.byPlaybook} />
+                    )}
                   </div>
                 </div>
 

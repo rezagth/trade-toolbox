@@ -16,6 +16,9 @@ export type TrackerEntry = {
   commentaire: string | null
   screenshot_base64: string | null
   trade_id: string | null
+  playbook_id: string | null
+  plan_respected: boolean | null
+  entry_quality: number | null
   created_at: string
   updated_at: string
 }
@@ -64,6 +67,7 @@ export type TrackerPayload = {
   commentaire: string | null
   screenshot_base64: string | null
   trade_id: string | null
+  playbook_id?: string | null
 }
 
 type TrackerState = {

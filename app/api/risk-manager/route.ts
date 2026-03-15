@@ -47,29 +47,28 @@ export async function GET() {
   const monday = new Date(Date.UTC(nowUtc.getUTCFullYear(), nowUtc.getUTCMonth(), nowUtc.getUTCDate() - dayOfWeek))
   const mondayStr = monday.toISOString().split("T")[0]
 
-  // Compute P&L in R for daily and weekly
+  // Compute P&L in R and % per trade (use each trade's own riskPercent)
   let dailyPnlR = 0
   let weeklyPnlR = 0
+  let dailyPnlPctRaw = 0
+  let weeklyPnlPctRaw = 0
   let dailyTrades = 0
   let weeklyTrades = 0
 
   for (const t of trackers) {
     const dateStr = t.dateTime.toISOString().split("T")[0]
     const setup = t.tradeId ? setupMap.get(t.tradeId) : null
-    const risk = setup?.riskPercent ?? 1
+    const riskPct = setup?.riskPercent ?? settings.riskPerTrade
     const rr = setup?.rrRatio ?? 1.5
     const pnlR = t.resultat === "TP" ? (rr > 0 ? rr : 1) : -1
+    const pnlPct = t.resultat === "TP" ? riskPct * (rr > 0 ? rr : 1) : -riskPct
 
-    if (dateStr === todayStr) { dailyPnlR += pnlR; dailyTrades++ }
-    if (dateStr >= mondayStr) { weeklyPnlR += pnlR; weeklyTrades++ }
-
-    void risk // used for future % calc
+    if (dateStr === todayStr) { dailyPnlR += pnlR; dailyPnlPctRaw += pnlPct; dailyTrades++ }
+    if (dateStr >= mondayStr) { weeklyPnlR += pnlR; weeklyPnlPctRaw += pnlPct; weeklyTrades++ }
   }
 
-  // Convert R to % of account using riskPerTrade setting
-  const riskPct = settings.riskPerTrade
-  const dailyPnlPct  = Number((dailyPnlR  * riskPct).toFixed(2))
-  const weeklyPnlPct = Number((weeklyPnlR * riskPct).toFixed(2))
+  const dailyPnlPct  = Number(dailyPnlPctRaw.toFixed(2))
+  const weeklyPnlPct = Number(weeklyPnlPctRaw.toFixed(2))
 
   // Circuit breaker state
   const dailyLimitHit   = dailyPnlPct  <= -settings.dailyLimitPct

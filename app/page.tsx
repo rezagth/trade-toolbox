@@ -2,6 +2,7 @@ import Link from "next/link"
 import { Header } from "@/components/smc/header"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { LiveWidget } from "@/components/smc/live-widget"
 import {
   BookOpen,
   TrendingUp,
@@ -198,7 +199,9 @@ export default function Home() {
             </p>
           </div>
 
-          <div className="space-y-8">
+          <LiveWidget />
+
+          <div className="mt-8 space-y-8">
             {SECTIONS.map(({ label, tools }) => (
               <section key={label}>
                 <h3 className="mb-4 text-xs font-semibold uppercase tracking-widest text-muted-foreground">

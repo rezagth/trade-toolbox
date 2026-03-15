@@ -1,5 +1,7 @@
 import { prisma } from "@/lib/prisma"
 
+let purgeCounter = 0
+
 export async function getCached<T>(key: string): Promise<T | null> {
   try {
     const entry = await prisma.cacheEntry.findUnique({ where: { key } })
@@ -18,4 +20,10 @@ export async function setCached<T>(key: string, data: T, ttlMs: number): Promise
     update: { data: data as object, expiresAt },
     create: { key, data: data as object, expiresAt },
   })
+  // Auto-purge expired entries every 20 writes (fire-and-forget)
+  purgeCounter++
+  if (purgeCounter % 20 === 0) {
+    prisma.cacheEntry.deleteMany({ where: { expiresAt: { lt: new Date() } } }).catch(() => {})
+  }
 }
+

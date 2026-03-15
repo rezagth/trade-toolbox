@@ -52,17 +52,26 @@ export async function GET() {
   const userId = await getAuthenticatedUserId()
   if (!userId) return unauthorized()
 
-  const trackers = await prisma.tracker.findMany({
-    where: { userId, deletedAt: null },
-    orderBy: { dateTime: "asc" },
-  })
+  const [trackers, setups, riskSettings, playbooks] = await Promise.all([
+    prisma.tracker.findMany({
+      where: { userId, deletedAt: null },
+      orderBy: { dateTime: "asc" },
+    }),
+    prisma.setup.findMany({
+      where: { userId, deletedAt: null },
+      select: { id: true, paire: true, rrRatio: true, riskPercent: true, tags: true },
+    }),
+    prisma.riskSettings.findUnique({ where: { userId } }),
+    prisma.playbook.findMany({
+      where: { userId, deletedAt: null },
+      select: { id: true, name: true },
+    }),
+  ])
 
-  const setups = await prisma.setup.findMany({
-    where: { userId, deletedAt: null },
-    select: { id: true, paire: true, rrRatio: true, riskPercent: true },
-  })
+  const startingBalance = riskSettings?.accountBalance ?? 10000
 
   const setupMap = new Map(setups.map((s) => [s.id, s]))
+  const playbookMap = new Map(playbooks.map((p) => [p.id, p.name]))
 
   const enriched = trackers.map((t) => {
     const setup = t.tradeId ? setupMap.get(t.tradeId) : null
@@ -71,6 +80,8 @@ export async function GET() {
       paire: setup?.paire ?? "N/A",
       rrRatio: setup?.rrRatio ?? 0,
       riskPercent: setup?.riskPercent ?? 1,
+      tags: setup?.tags ?? null,
+      playbookName: t.playbookId ? (playbookMap.get(t.playbookId) ?? null) : null,
     }
   })
 
@@ -88,8 +99,8 @@ export async function GET() {
       ? Number((tpRRs.reduce((s, r) => s + r, 0) / tpRRs.length).toFixed(2))
       : 0
 
-  // Capital curve (compound, starting at 10 000)
-  let equity = 10000
+  // Capital curve (compound, starting at user's account balance)
+  let equity = startingBalance
   const capitalCurve: Array<{ date: string; equity: number; tradeNum: number }> = []
   let tradeNum = 0
 
@@ -222,6 +233,28 @@ export async function GET() {
     totalWithPostMortem: withPlanField.length,
   }
 
+  // ── Par tag (depuis Setup.tags, virgule-séparé) ──────────────────────────────
+  // Expand trades with multiple tags into one entry per tag
+  const tagEnriched: Array<{ resultat: string; tag: string }> = []
+  for (const t of enriched) {
+    if (t.resultat === "Non testé") continue
+    const rawTags = t.tags?.trim()
+    if (!rawTags) {
+      tagEnriched.push({ resultat: t.resultat, tag: "Sans tag" })
+    } else {
+      for (const tag of rawTags.split(",").map((s) => s.trim()).filter(Boolean)) {
+        tagEnriched.push({ resultat: t.resultat, tag })
+      }
+    }
+  }
+  const byTag = groupByWinrate(tagEnriched, (t) => t.tag)
+
+  // ── Par playbook ─────────────────────────────────────────────────────────────
+  const byPlaybook = groupByWinrate(
+    enriched.filter((t) => t.resultat !== "Non testé" && t.playbookName),
+    (t) => t.playbookName ?? "Inconnu"
+  )
+
   return NextResponse.json({
     total,
     tp,
@@ -229,12 +262,15 @@ export async function GET() {
     nonTeste: enriched.length - decidedTrades.length,
     winrate,
     avgRR,
+    startingBalance,
     byPattern: groupByWinrate(enriched, (t) => t.pattern),
     bySession: groupByWinrate(enriched, (t) => t.session),
     byCassureDr: groupByWinrate(enriched, (t) => t.cassureDr),
     bySmt: groupByWinrate(enriched, (t) => (t.smt ? "Avec SMT" : "Sans SMT")),
     byPair: groupByWinrate(enriched, (t) => t.paire),
     byRR: groupByWinrate(enriched, (t) => bucketRR(t.rrRatio)),
+    byTag,
+    byPlaybook,
     capitalCurve,
     byDate,
     byHour,

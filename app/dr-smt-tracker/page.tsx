@@ -60,6 +60,12 @@ type TrackerForm = {
   commentaire: string
   screenshot_base64: string
   trade_id: string
+  playbook_id: string
+}
+
+type PlaybookEntry = {
+  id: string
+  name: string
 }
 
 type ValidatedSetup = {
@@ -88,6 +94,7 @@ const EMPTY_FORM: TrackerForm = {
   commentaire: "",
   screenshot_base64: "",
   trade_id: "",
+  playbook_id: "",
 }
 
 function toPayload(form: TrackerForm): TrackerPayload {
@@ -103,6 +110,7 @@ function toPayload(form: TrackerForm): TrackerPayload {
     commentaire: form.commentaire.trim() || null,
     screenshot_base64: form.screenshot_base64 || null,
     trade_id: form.trade_id.trim() || null,
+    playbook_id: form.playbook_id.trim() || null,
   }
 }
 
@@ -119,6 +127,7 @@ function fromEntry(entry: TrackerEntry): TrackerForm {
     commentaire: entry.commentaire ?? "",
     screenshot_base64: entry.screenshot_base64 ?? "",
     trade_id: entry.trade_id ?? "",
+    playbook_id: entry.playbook_id ?? "",
   }
 }
 
@@ -158,6 +167,7 @@ export default function DrSmtTrackerPage() {
   const [form, setForm] = useState<TrackerForm>(EMPTY_FORM)
   const [formError, setFormError] = useState("")
   const [validatedSetups, setValidatedSetups] = useState<ValidatedSetup[]>([])
+  const [playbooks, setPlaybooks] = useState<PlaybookEntry[]>([])
   const [postMortemTrade, setPostMortemTrade] = useState<{ id: string; resultat: string; pattern: string; session: string; dateTime: string; commentaire?: string | null } | null>(null)
 
   useEffect(() => {
@@ -192,7 +202,15 @@ export default function DrSmtTrackerPage() {
       setValidatedSetups(setups)
     }
 
+    const loadPlaybooks = async () => {
+      const res = await fetch("/api/playbooks")
+      if (!res.ok) return
+      const data = (await res.json()) as PlaybookEntry[]
+      setPlaybooks(data)
+    }
+
     loadValidatedSetups()
+    loadPlaybooks()
   }, [mounted])
 
   const patternOptions = useMemo(
@@ -206,6 +224,11 @@ export default function DrSmtTrackerPage() {
         new Set(entries.map((item) => item.niveau).filter((item): item is string => !!item))
       ).sort((a, b) => a.localeCompare(b)),
     [entries]
+  )
+
+  const playbookMap = useMemo(
+    () => new Map(playbooks.map((pb) => [pb.id, pb.name])),
+    [playbooks]
   )
 
   const sessionPatternHeatmap = useMemo(() => {
@@ -604,10 +627,12 @@ export default function DrSmtTrackerPage() {
                     <TableHead>Session</TableHead>
                     <TableHead>Pattern</TableHead>
                     <TableHead>Lien Validator</TableHead>
+                    <TableHead>Playbook</TableHead>
                     <TableHead>DR</TableHead>
                     <TableHead>SMT</TableHead>
                     <TableHead>Niveau</TableHead>
                     <TableHead>Résultat</TableHead>
+                    <TableHead>PM</TableHead>
                     <TableHead>Screenshot</TableHead>
                     <TableHead>Actions</TableHead>
                   </TableRow>
@@ -629,11 +654,33 @@ export default function DrSmtTrackerPage() {
                           "-"
                         )}
                       </TableCell>
+                      <TableCell>
+                        {item.playbook_id ? (
+                          <Badge variant="outline" className="text-[10px]">
+                            {playbookMap.get(item.playbook_id) ?? item.playbook_id.slice(0, 8)}
+                          </Badge>
+                        ) : (
+                          "-"
+                        )}
+                      </TableCell>
                       <TableCell>{item.cassure_dr}</TableCell>
                       <TableCell>{item.smt ? "Oui" : "Non"}</TableCell>
                       <TableCell>{item.niveau ?? "-"}</TableCell>
                       <TableCell>
                         <Badge variant="outline">{item.resultat}</Badge>
+                      </TableCell>
+                      <TableCell>
+                        <span
+                          title={
+                            item.plan_respected !== null
+                              ? `Plan: ${item.plan_respected ? "✓" : "✗"}${item.entry_quality ? ` · Qualité: ${item.entry_quality}/5` : ""}`
+                              : "Post-mortem non rempli"
+                          }
+                          className="text-sm"
+                          style={{ color: item.plan_respected !== null || item.entry_quality !== null ? "#27e6a3" : "#4b5563" }}
+                        >
+                          {item.plan_respected !== null || item.entry_quality !== null ? "✓" : "—"}
+                        </span>
                       </TableCell>
                       <TableCell>
                         {item.screenshot_base64 ? (
@@ -774,6 +821,18 @@ export default function DrSmtTrackerPage() {
                 <p className="text-[11px] text-muted-foreground">
                   Si aucun setup n’est sélectionné, un setup validator est créé automatiquement.
                 </p>
+              </div>
+              <div className="space-y-2">
+                <label className="text-xs text-muted-foreground">Playbook (optionnel)</label>
+                <Select value={form.playbook_id || "__none__"} onValueChange={(v) => setForm((prev) => ({ ...prev, playbook_id: v === "__none__" ? "" : v }))}>
+                  <SelectTrigger><SelectValue placeholder="Associer un playbook" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">Aucun playbook</SelectItem>
+                    {playbooks.map((pb) => (
+                      <SelectItem key={pb.id} value={pb.id}>{pb.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
               <div className="space-y-2 md:col-span-2">
                 <label className="text-xs text-muted-foreground">Commentaire</label>

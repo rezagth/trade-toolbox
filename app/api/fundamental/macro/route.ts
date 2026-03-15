@@ -63,66 +63,39 @@ export async function GET() {
   const currencies = ["USD", "EUR", "GBP"] as const
   const results: Record<string, { score: number; indicators: Array<{ name: string; value: number; trend: string; contribution: number }> }> = {}
 
-  for (const currency of currencies) {
-    const series = FRED_SERIES[currency]
-    const [rateVals, cpiVals, gdpVals, unempVals] = await Promise.all([
-      fetchFREDSeries(series.interestRate, apiKey, 1),
-      fetchFREDSeries(series.cpi, apiKey, 4),
-      fetchFREDSeries(series.gdp, apiKey, 2),
-      fetchFREDSeries(series.unemployment, apiKey, 4),
-    ])
-
-    const interestRate = rateVals[0] ?? 0
-    const gdpGrowthLatest = gdpVals[gdpVals.length - 1] ?? 0
-
-    const inputs: MacroInputs = {
-      interestRate,
-      gdpGrowthLatest,
-      cpiValues: cpiVals,
-      unempValues: unempVals,
-    }
-
-    const score = computeMacroScore(inputs)
-
-    // CPI trend
-    const cpiFirst = cpiVals[0] ?? 0
-    const cpiLast = cpiVals[cpiVals.length - 1] ?? 0
-    const cpiTrendDown = cpiFirst > 0 && cpiLast < cpiFirst
-    // Unemployment trend
-    const unempFirst = unempVals[0] ?? 0
-    const unempLast = unempVals[unempVals.length - 1] ?? 0
-    const unempRising = unempFirst > 0 && unempLast > unempFirst
-
-    results[currency] = {
-      score,
-      indicators: [
-        {
-          name: "Interest Rate",
-          value: +interestRate.toFixed(2),
-          trend: interestRate > 3 ? "High" : interestRate > 1 ? "Medium" : "Low",
-          contribution: interestRate > 3 ? 2 : 0,
-        },
-        {
-          name: "GDP Growth",
-          value: +gdpGrowthLatest.toFixed(2),
-          trend: gdpGrowthLatest > 0 ? "up" : "down",
-          contribution: gdpGrowthLatest > 0 ? 1 : 0,
-        },
-        {
-          name: "CPI Inflation",
-          value: +cpiLast.toFixed(2),
-          trend: cpiTrendDown ? "down" : "up",
-          contribution: cpiTrendDown ? 1 : 0,
-        },
-        {
-          name: "Unemployment",
-          value: +unempLast.toFixed(2),
-          trend: unempRising ? "up" : "down",
-          contribution: unempRising ? -1 : 0,
-        },
-      ],
-    }
-  }
+  // Fetch all 3 currencies in parallel (3× faster than sequential)
+  const currencyResults = await Promise.all(
+    currencies.map(async (currency) => {
+      const series = FRED_SERIES[currency]
+      const [rateVals, cpiVals, gdpVals, unempVals] = await Promise.all([
+        fetchFREDSeries(series.interestRate, apiKey, 1),
+        fetchFREDSeries(series.cpi, apiKey, 4),
+        fetchFREDSeries(series.gdp, apiKey, 2),
+        fetchFREDSeries(series.unemployment, apiKey, 4),
+      ])
+      const interestRate = rateVals[0] ?? 0
+      const gdpGrowthLatest = gdpVals[gdpVals.length - 1] ?? 0
+      const inputs: MacroInputs = { interestRate, gdpGrowthLatest, cpiValues: cpiVals, unempValues: unempVals }
+      const score = computeMacroScore(inputs)
+      const cpiFirst = cpiVals[0] ?? 0
+      const cpiLast = cpiVals[cpiVals.length - 1] ?? 0
+      const cpiTrendDown = cpiFirst > 0 && cpiLast < cpiFirst
+      const unempFirst = unempVals[0] ?? 0
+      const unempLast = unempVals[unempVals.length - 1] ?? 0
+      const unempRising = unempFirst > 0 && unempLast > unempFirst
+      return {
+        currency,
+        score,
+        indicators: [
+          { name: "Interest Rate", value: +interestRate.toFixed(2), trend: interestRate > 3 ? "High" : interestRate > 1 ? "Medium" : "Low", contribution: interestRate > 3 ? 2 : 0 },
+          { name: "GDP Growth",    value: +gdpGrowthLatest.toFixed(2), trend: gdpGrowthLatest > 0 ? "up" : "down", contribution: gdpGrowthLatest > 0 ? 1 : 0 },
+          { name: "CPI Inflation", value: +cpiLast.toFixed(2), trend: cpiTrendDown ? "down" : "up", contribution: cpiTrendDown ? 1 : 0 },
+          { name: "Unemployment",  value: +unempLast.toFixed(2), trend: unempRising ? "up" : "down", contribution: unempRising ? -1 : 0 },
+        ],
+      }
+    })
+  )
+  for (const d of currencyResults) results[d.currency] = { score: d.score, indicators: d.indicators }
 
   const usdScore = results["USD"]?.score ?? 0
   const eurScore = results["EUR"]?.score ?? 0

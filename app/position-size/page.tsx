@@ -1,10 +1,10 @@
 "use client"
 
-import { useState, useMemo } from "react"
+import { useState, useMemo, useEffect } from "react"
 import { Header } from "@/components/smc/header"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
-import { Calculator, AlertCircle } from "lucide-react"
+import { Calculator, AlertCircle, Zap } from "lucide-react"
 
 type Pair = "EURUSD" | "GBPUSD" | "USDJPY" | "XAUUSD"
 
@@ -93,6 +93,20 @@ export default function PositionSizePage() {
   const [riskPct, setRiskPct] = useState("1")
   const [entry, setEntry] = useState("")
   const [sl, setSl] = useState("")
+  const [autoFilled, setAutoFilled] = useState(false)
+
+  // Auto-fill balance and risk% from saved RiskSettings
+  useEffect(() => {
+    fetch("/api/risk-manager")
+      .then((r) => r.ok ? r.json() : null)
+      .then((data) => {
+        if (!data?.settings) return
+        setBalance(String(data.settings.accountBalance))
+        setRiskPct(String(data.settings.riskPerTrade))
+        setAutoFilled(true)
+      })
+      .catch(() => {})
+  }, [])
 
   const config = PAIRS[pair]
 
@@ -158,9 +172,16 @@ export default function PositionSizePage() {
           {/* Inputs */}
           <Card className="card-elevated border-border/80">
             <CardHeader className="pb-3">
-              <CardTitle className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                <Calculator className="h-4 w-4 text-primary" />
-                Paramètres — {config.label}
+              <CardTitle className="flex items-center justify-between text-sm font-semibold text-foreground">
+                <span className="flex items-center gap-2">
+                  <Calculator className="h-4 w-4 text-primary" />
+                  Paramètres — {config.label}
+                </span>
+                {autoFilled && (
+                  <span className="flex items-center gap-1 text-[10px] font-normal text-[#27e6a3]">
+                    <Zap className="h-3 w-3" /> Auto-rempli depuis Risk Manager
+                  </span>
+                )}
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">

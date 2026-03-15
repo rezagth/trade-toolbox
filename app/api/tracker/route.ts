@@ -22,6 +22,7 @@ type TrackerPayload = {
   commentaire?: string | null
   screenshot_base64?: string | null
   trade_id?: string | null
+  playbook_id?: string | null
 }
 
 function unauthorized() {
@@ -44,6 +45,9 @@ function mapTracker(tracker: {
   commentaire: string | null
   screenshotBase64: string | null
   tradeId: string | null
+  playbookId: string | null
+  planRespected: boolean | null
+  entryQuality: number | null
   createdAt: Date
   updatedAt: Date
 }) {
@@ -59,6 +63,9 @@ function mapTracker(tracker: {
     commentaire: tracker.commentaire,
     screenshot_base64: tracker.screenshotBase64,
     trade_id: tracker.tradeId,
+    playbook_id: tracker.playbookId,
+    plan_respected: tracker.planRespected,
+    entry_quality: tracker.entryQuality,
     created_at: tracker.createdAt.toISOString(),
     updated_at: tracker.updatedAt.toISOString(),
   }
@@ -127,6 +134,7 @@ function validatePayload(payload: TrackerPayload) {
       commentaire: normalizeString(payload.commentaire),
       screenshotBase64: screenshot,
       tradeId: normalizeString(payload.trade_id),
+      playbookId: normalizeString(payload.playbook_id),
     },
   }
 }
@@ -482,6 +490,7 @@ export async function POST(req: Request) {
       commentaire: validated.data.commentaire,
       screenshotBase64: validated.data.screenshotBase64,
       tradeId: linked.tradeId,
+      playbookId: validated.data.playbookId,
     },
   })
 
@@ -555,6 +564,7 @@ export async function PUT(req: Request) {
       commentaire: validated.data.commentaire,
       screenshotBase64: validated.data.screenshotBase64,
       tradeId: linked.tradeId,
+      playbookId: validated.data.playbookId,
     },
   })
 

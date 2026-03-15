@@ -27,7 +27,8 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url)
   const pair = (searchParams.get("pair") ?? "EURUSD").toUpperCase()
 
-  if (!["EURUSD", "GBPUSD"].includes(pair)) {
+  const SUPPORTED_PAIRS = ["EURUSD", "GBPUSD", "USDJPY", "XAUUSD"]
+  if (!SUPPORTED_PAIRS.includes(pair)) {
     return NextResponse.json({ error: "Invalid pair" }, { status: 400 })
   }
 
@@ -53,15 +54,37 @@ export async function GET(req: Request) {
   // Extract biases
   const newsRisk: NewsRisk = (calendarData as { newsRisk?: string })?.newsRisk as NewsRisk ?? "Low"
 
-  const macroBiasRaw: string =
-    pair === "EURUSD"
-      ? ((macroData as { eurusdBias?: string })?.eurusdBias ?? "Neutral")
-      : ((macroData as { gbpusdBias?: string })?.gbpusdBias ?? "Neutral")
+  const usdScore: number = (macroData as { scores?: { USD?: { score?: number } } })?.scores?.USD?.score ?? 0
 
-  const dxyBiasRaw: string =
-    pair === "EURUSD"
-      ? ((dxyData as { eurusdImplication?: string })?.eurusdImplication ?? "Neutral")
-      : ((dxyData as { gbpusdImplication?: string })?.gbpusdImplication ?? "Neutral")
+  // Macro bias depends on the pair semantics
+  let macroBiasRaw: string
+  if (pair === "EURUSD") {
+    macroBiasRaw = (macroData as { eurusdBias?: string })?.eurusdBias ?? "Neutral"
+  } else if (pair === "GBPUSD") {
+    macroBiasRaw = (macroData as { gbpusdBias?: string })?.gbpusdBias ?? "Neutral"
+  } else if (pair === "USDJPY") {
+    // USD strong → USDJPY bullish (no JPY data, proxy: USD score direction)
+    macroBiasRaw = usdScore > 1 ? "Bullish" : usdScore < 0 ? "Bearish" : "Neutral"
+  } else {
+    // XAUUSD: USD strong → Gold bearish (inverse)
+    macroBiasRaw = usdScore > 1 ? "Bearish" : usdScore < 0 ? "Bullish" : "Neutral"
+  }
+
+  // DXY implication depends on the pair
+  let dxyBiasRaw: string
+  if (pair === "EURUSD") {
+    dxyBiasRaw = (dxyData as { eurusdImplication?: string })?.eurusdImplication ?? "Neutral"
+  } else if (pair === "GBPUSD") {
+    dxyBiasRaw = (dxyData as { gbpusdImplication?: string })?.gbpusdImplication ?? "Neutral"
+  } else if (pair === "USDJPY") {
+    // DXY and USDJPY move together
+    const dxyTrend: string = (dxyData as { trend?: string })?.trend ?? "Neutral"
+    dxyBiasRaw = dxyTrend === "Bullish" ? "Bullish" : dxyTrend === "Bearish" ? "Bearish" : "Neutral"
+  } else {
+    // XAUUSD inverse of DXY
+    const dxyTrend: string = (dxyData as { trend?: string })?.trend ?? "Neutral"
+    dxyBiasRaw = dxyTrend === "Bullish" ? "Bearish" : dxyTrend === "Bearish" ? "Bullish" : "Neutral"
+  }
 
   const htfBiasRaw: string = (htfData as { finalBias?: string })?.finalBias ?? "Neutral"
 
