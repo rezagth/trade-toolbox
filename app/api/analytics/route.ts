@@ -110,6 +110,25 @@ export async function GET() {
     })
   }
 
+  // Group by date for calendar view
+  const dateMap: Record<string, { tp: number; sl: number }> = {}
+  for (const t of enriched) {
+    if (t.resultat === "Non testé") continue
+    const date = t.dateTime.toISOString().split("T")[0]
+    if (!dateMap[date]) dateMap[date] = { tp: 0, sl: 0 }
+    if (t.resultat === "TP") dateMap[date].tp++
+    else dateMap[date].sl++
+  }
+  const byDate = Object.entries(dateMap)
+    .map(([date, v]) => ({
+      date,
+      tp: v.tp,
+      sl: v.sl,
+      total: v.tp + v.sl,
+      winrate: v.tp + v.sl > 0 ? Number(((v.tp / (v.tp + v.sl)) * 100).toFixed(1)) : 0,
+    }))
+    .sort((a, b) => a.date.localeCompare(b.date))
+
   return NextResponse.json({
     total,
     tp,
@@ -124,5 +143,6 @@ export async function GET() {
     byPair: groupByWinrate(enriched, (t) => t.paire),
     byRR: groupByWinrate(enriched, (t) => bucketRR(t.rrRatio)),
     capitalCurve,
+    byDate,
   })
 }

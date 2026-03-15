@@ -12,6 +12,8 @@ import {
   Clock,
   Layers,
   Dices,
+  Calculator,
+  GitFork,
 } from "lucide-react"
 
 type Tool = {
@@ -46,15 +48,27 @@ const SECTIONS: Array<{ label: string; tools: Tool[] }> = [
     tools: [
       {
         title: "Fundamental Engine",
-        description: "Analyse macro, DXY et biais HTF pour EURUSD et GBPUSD.",
+        description: "Analyse macro, DXY et biais HTF pour EURUSD, GBPUSD, USDJPY et XAUUSD.",
         href: "/fundamental",
         icon: Globe,
+      },
+      {
+        title: "Corrélation",
+        description: "Matrice de corrélation 30j entre EUR, GBP, JPY, Gold et DXY. Évite la sur-exposition.",
+        href: "/correlation",
+        icon: GitFork,
       },
     ],
   },
   {
     label: "Exécution & Validation",
     tools: [
+      {
+        title: "Position Size",
+        description: "Calcule le lot size optimal selon le capital, le risque % et la distance SL.",
+        href: "/position-size",
+        icon: Calculator,
+      },
       {
         title: "SMC Validator",
         description: "Valide un setup SMC et journalise automatiquement.",
@@ -85,7 +99,7 @@ const SECTIONS: Array<{ label: string; tools: Tool[] }> = [
     tools: [
       {
         title: "Edge Analyzer",
-        description: "Winrate par pattern, session, RR et paire. Courbe de capital composée.",
+        description: "Winrate par pattern, session, RR et paire. Courbe de capital + calendrier de performance.",
         href: "/analytics",
         icon: BarChart2,
       },

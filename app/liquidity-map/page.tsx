@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback, type ReactNode } from "react"
 import { Header } from "@/components/smc/header"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -19,6 +19,7 @@ type AutoData = {
   asiaLow: number | null
   eqHighs: number[]
   eqLows: number[]
+  currentPrice: number | null
   lastUpdated: string
 }
 
@@ -164,6 +165,19 @@ function AutoLevelCard({
             ? price.toFixed(decimals)
             : formatPrice(price, pair)
           : "—"}
+      </span>
+    </div>
+  )
+}
+
+function CurrentPriceMarker({ price, pair }: { price: number; pair: Pair }) {
+  return (
+    <div className="flex items-center gap-3 py-2">
+      <div className="w-2 h-2 rounded-full shrink-0 bg-[#f59e0b] animate-pulse" />
+      <span className="text-xs font-semibold text-[#f59e0b] w-20 shrink-0">▶ Cours actuel</span>
+      <div className="flex-1 border-t border-dashed border-[#f59e0b]/50" />
+      <span className="font-mono text-sm font-bold tabular-nums text-[#f59e0b]">
+        {formatPrice(price, pair)}
       </span>
     </div>
   )
@@ -349,6 +363,17 @@ export default function LiquidityMapPage() {
                         <AutoLevelCard label="Daily Open" price={autoData.dailyOpen} type="neutral" pair={pair} />
                         <AutoLevelCard label="Asia High" price={autoData.asiaHigh} type="resistance" pair={pair} />
                         <AutoLevelCard label="Asia Low" price={autoData.asiaLow} type="support" pair={pair} />
+                        {autoData.currentPrice != null && (
+                          <div className="flex items-center justify-between rounded-lg border border-[#f59e0b]/40 bg-[#f59e0b]/10 px-3 py-2">
+                            <div className="flex items-center gap-2">
+                              <div className="h-2 w-2 rounded-full bg-[#f59e0b] animate-pulse" />
+                              <span className="text-xs text-[#f59e0b]/80">Cours actuel</span>
+                            </div>
+                            <span className="font-mono text-sm font-bold tabular-nums text-[#f59e0b]">
+                              {formatPrice(autoData.currentPrice, pair)}
+                            </span>
+                          </div>
+                        )}
                       </div>
 
                       {(autoData.eqHighs.length > 0 || autoData.eqLows.length > 0) && (
@@ -470,15 +495,34 @@ export default function LiquidityMapPage() {
                     <div>
                       {/* Ordered level list with pip distances */}
                       <div className="divide-y divide-border/30">
-                        {levels.map((level, i) => (
-                          <LevelRow
-                            key={`${level.label}-${level.price}`}
-                            level={level}
-                            pair={pair}
-                            isLast={i === levels.length - 1}
-                            nextPrice={levels[i + 1]?.price}
-                          />
-                        ))}
+                        {(() => {
+                          const cp = autoData?.currentPrice ?? null
+                          const rows: ReactNode[] = []
+                          let cpInserted = false
+
+                          for (let i = 0; i < levels.length; i++) {
+                            const level = levels[i]
+                            // Levels are sorted descending; insert marker when we fall below cp
+                            if (!cpInserted && cp !== null && level.price < cp) {
+                              rows.push(<CurrentPriceMarker key="cp-marker" price={cp} pair={pair} />)
+                              cpInserted = true
+                            }
+                            rows.push(
+                              <LevelRow
+                                key={`${level.label}-${level.price}`}
+                                level={level}
+                                pair={pair}
+                                isLast={i === levels.length - 1 && cpInserted}
+                                nextPrice={levels[i + 1]?.price}
+                              />
+                            )
+                          }
+                          // cp is below all levels
+                          if (!cpInserted && cp !== null) {
+                            rows.push(<CurrentPriceMarker key="cp-marker" price={cp} pair={pair} />)
+                          }
+                          return rows
+                        })()}
                       </div>
 
                       {/* Legend */}

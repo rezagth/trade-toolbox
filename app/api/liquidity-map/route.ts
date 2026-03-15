@@ -115,7 +115,7 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "Paire non supportée" }, { status: 400 })
   }
 
-  const cacheKey = `liquidity-map:${pair}`
+  const cacheKey = `liquidity-map:v2:${pair}`
   const cached = await getCached<object>(cacheKey)
   if (cached) return NextResponse.json(cached)
 
@@ -202,6 +202,9 @@ export async function GET(req: Request) {
       asiaLow: asiaLow !== null ? parseFloat(asiaLow.toFixed(decimals)) : null,
       eqHighs: eqHighs.slice(0, 3),
       eqLows: eqLows.slice(0, 3),
+      currentPrice: hourlyCandles.length > 0
+        ? parseFloat(hourlyCandles[hourlyCandles.length - 1].close.toFixed(decimals))
+        : null,
       lastUpdated: new Date().toISOString(),
     }
 

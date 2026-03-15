@@ -9,6 +9,8 @@ const TTL_MS = 5 * 60 * 1000 // 5 minutes
 const PAIR_SYMBOLS: Record<string, string> = {
   EURUSD: "EUR/USD",
   GBPUSD: "GBP/USD",
+  USDJPY: "USD/JPY",
+  XAUUSD: "XAU/USD",
 }
 
 const INTERVALS = ["1week", "1day", "4h"] as const
@@ -50,7 +52,7 @@ export async function GET(req: Request) {
   const pair = (searchParams.get("pair") ?? "EURUSD").toUpperCase()
 
   if (!PAIR_SYMBOLS[pair]) {
-    return NextResponse.json({ error: "Invalid pair. Use EURUSD or GBPUSD." }, { status: 400 })
+    return NextResponse.json({ error: "Paire invalide. Utilise EURUSD, GBPUSD, USDJPY ou XAUUSD." }, { status: 400 })
   }
 
   const cacheKey = `fundamental:htf:${pair}`
