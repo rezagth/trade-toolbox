@@ -129,6 +129,99 @@ export async function GET() {
     }))
     .sort((a, b) => a.date.localeCompare(b.date))
 
+  // ── Heatmap par heure UTC (0-23) ────────────────────────────────────────────
+  const hourMap: Record<number, { tp: number; sl: number }> = {}
+  for (let h = 0; h < 24; h++) hourMap[h] = { tp: 0, sl: 0 }
+  for (const t of decidedTrades) {
+    const h = new Date(t.dateTime).getUTCHours()
+    if (t.resultat === "TP") hourMap[h].tp++
+    else hourMap[h].sl++
+  }
+  const byHour = Array.from({ length: 24 }, (_, h) => {
+    const v = hourMap[h]
+    const tot = v.tp + v.sl
+    return {
+      hour: h,
+      label: `${String(h).padStart(2, "0")}:00`,
+      tp: v.tp,
+      sl: v.sl,
+      total: tot,
+      winrate: tot > 0 ? Number(((v.tp / tot) * 100).toFixed(1)) : 0,
+    }
+  })
+
+  // ── Performance mensuelle (YYYY-MM) ─────────────────────────────────────────
+  const monthMap: Record<string, { tp: number; sl: number; pnlR: number }> = {}
+  for (const t of enriched) {
+    if (t.resultat === "Non testé") continue
+    const month = t.dateTime.toISOString().slice(0, 7)
+    if (!monthMap[month]) monthMap[month] = { tp: 0, sl: 0, pnlR: 0 }
+    if (t.resultat === "TP") {
+      monthMap[month].tp++
+      monthMap[month].pnlR += t.rrRatio > 0 ? t.rrRatio : 1
+    } else {
+      monthMap[month].sl++
+      monthMap[month].pnlR -= 1
+    }
+  }
+  const byMonth = Object.entries(monthMap)
+    .map(([month, v]) => {
+      const tot = v.tp + v.sl
+      return {
+        month,
+        tp: v.tp,
+        sl: v.sl,
+        total: tot,
+        winrate: tot > 0 ? Number(((v.tp / tot) * 100).toFixed(1)) : 0,
+        pnlR: Number(v.pnlR.toFixed(2)),
+      }
+    })
+    .sort((a, b) => a.month.localeCompare(b.month))
+
+  // ── Métriques de discipline ──────────────────────────────────────────────────
+  // Trades par jour
+  const tradesPerDay = Object.values(dateMap).map((v) => v.tp + v.sl)
+  const avgTradesPerDay = tradesPerDay.length > 0
+    ? Number((tradesPerDay.reduce((a, b) => a + b, 0) / tradesPerDay.length).toFixed(2))
+    : 0
+  const maxTradesInDay = tradesPerDay.length > 0 ? Math.max(...tradesPerDay) : 0
+  const overtradingDays = tradesPerDay.filter((n) => n > 3).length
+
+  // Séquences consécutives
+  let maxConsecLosses = 0
+  let maxConsecWins = 0
+  let curLoss = 0
+  let curWin = 0
+  for (const t of decidedTrades) {
+    if (t.resultat === "SL") { curLoss++; curWin = 0 }
+    else { curWin++; curLoss = 0 }
+    if (curLoss > maxConsecLosses) maxConsecLosses = curLoss
+    if (curWin > maxConsecWins) maxConsecWins = curWin
+  }
+
+  // Plan respected rate (from new postMortem fields)
+  const withPlanField = enriched.filter((t) => t.planRespected !== null && t.planRespected !== undefined)
+  const planRespectedRate = withPlanField.length > 0
+    ? Number(((withPlanField.filter((t) => t.planRespected).length / withPlanField.length) * 100).toFixed(1))
+    : null
+
+  // Avg entry quality
+  const withQuality = enriched.filter((t) => t.entryQuality !== null && t.entryQuality !== undefined)
+  const avgEntryQuality = withQuality.length > 0
+    ? Number((withQuality.reduce((s, t) => s + (t.entryQuality ?? 0), 0) / withQuality.length).toFixed(2))
+    : null
+
+  const discipline = {
+    avgTradesPerDay,
+    maxTradesInDay,
+    overtradingDays,
+    maxConsecutiveLosses: maxConsecLosses,
+    maxConsecutiveWins: maxConsecWins,
+    planRespectedRate,
+    avgEntryQuality,
+    totalWithPostMortem: withPlanField.length,
+  }
+
   return NextResponse.json({
     total,
     tp,
@@ -144,5 +237,9 @@ export async function GET() {
     byRR: groupByWinrate(enriched, (t) => bucketRR(t.rrRatio)),
     capitalCurve,
     byDate,
+    byHour,
+    byMonth,
+    discipline,
   })
 }
+

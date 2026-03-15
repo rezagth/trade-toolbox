@@ -13,6 +13,7 @@ import {
   type Pattern,
 } from "@/lib/store"
 import { CheckCircle } from "lucide-react"
+import { NewsAlert } from "@/components/smc/news-alert"
 
 export function ValidateButton() {
   const store = useStore()
@@ -89,6 +90,7 @@ export function ValidateButton() {
 
   return (
     <div className="flex flex-col items-center gap-2">
+      <NewsAlert />
       <Button
         onClick={handleValidate}
         disabled={false}

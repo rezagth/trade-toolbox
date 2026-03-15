@@ -51,10 +51,12 @@ model User {
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
-  setups    Setup[]
-  trackers  Tracker[]
+  setups        Setup[]
+  trackers      Tracker[]
   trackerRevisions TrackerRevision[]
-  playbooks Playbook[]
+  playbooks     Playbook[]
+  dailyNotes    DailyNote[]
+  riskSettings  RiskSettings?
 
   @@index([createdAt])
 }
@@ -72,6 +74,10 @@ model Tracker {
   commentaire      String?
   screenshotBase64 String?           @map("screenshot_base64")
   tradeId          String?           @map("trade_id")
+  // Post-mortem fields
+  postMortem       String?           @map("post_mortem") @db.Text
+  planRespected    Boolean?          @map("plan_respected")
+  entryQuality     Int?              @map("entry_quality") // 1-5
   createdAt        DateTime          @default(now()) @map("created_at")
   updatedAt        DateTime          @updatedAt @map("updated_at")
   deletedAt        DateTime?         @map("deleted_at")
@@ -134,4 +140,35 @@ model Playbook {
   @@index([userId])
   @@index([userId, deletedAt])
   @@map("playbooks")
+}
+
+model DailyNote {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  date      String   // YYYY-MM-DD
+  content   String   @db.Text
+  mood      String?  // "great" | "good" | "neutral" | "bad" | "terrible"
+  lessons   String?  @db.Text
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+  @@index([userId])
+  @@index([userId, date])
+  @@map("daily_notes")
+}
+
+model RiskSettings {
+  id             String   @id @default(cuid())
+  userId         String   @unique @map("user_id")
+  accountBalance Float    @default(10000) @map("account_balance")
+  riskPerTrade   Float    @default(1.0) @map("risk_per_trade")
+  dailyLimitPct  Float    @default(2.0) @map("daily_limit_pct")
+  weeklyLimitPct Float    @default(5.0) @map("weekly_limit_pct")
+  maxTradesDay   Int      @default(3) @map("max_trades_day")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("risk_settings")
 }

@@ -42,10 +42,11 @@ import {
   XAxis,
   YAxis,
 } from "recharts"
-import { Download, FileSpreadsheet, FileText, Filter, History, Image as ImageIcon, Pencil, Trash2 } from "lucide-react"
+import { Download, FileSpreadsheet, FileText, Filter, History, Image as ImageIcon, Pencil, Shield, Trash2 } from "lucide-react"
 import * as XLSX from "xlsx"
 import jsPDF from "jspdf"
 import autoTable from "jspdf-autotable"
+import { PostMortemModal } from "@/components/smc/post-mortem-modal"
 
 type TrackerForm = {
   id?: string
@@ -157,6 +158,7 @@ export default function DrSmtTrackerPage() {
   const [form, setForm] = useState<TrackerForm>(EMPTY_FORM)
   const [formError, setFormError] = useState("")
   const [validatedSetups, setValidatedSetups] = useState<ValidatedSetup[]>([])
+  const [postMortemTrade, setPostMortemTrade] = useState<{ id: string; resultat: string; pattern: string; session: string; dateTime: string; commentaire?: string | null } | null>(null)
 
   useEffect(() => {
     setMounted(true)
@@ -646,6 +648,16 @@ export default function DrSmtTrackerPage() {
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center gap-1">
+                          <Button variant="ghost" size="icon" title="Post-mortem" onClick={() => setPostMortemTrade({
+                            id: item.id,
+                            resultat: item.resultat,
+                            pattern: item.pattern,
+                            session: item.session,
+                            dateTime: item.date_time,
+                            commentaire: item.commentaire,
+                          })}>
+                            <Shield className="h-4 w-4 text-muted-foreground hover:text-primary" />
+                          </Button>
                           <Button variant="ghost" size="icon" onClick={() => handleEdit(item)}>
                             <Pencil className="h-4 w-4" />
                           </Button>
@@ -833,6 +845,14 @@ export default function DrSmtTrackerPage() {
           </div>
         </DialogContent>
       </Dialog>
+
+      {postMortemTrade && (
+        <PostMortemModal
+          trade={postMortemTrade}
+          onClose={() => setPostMortemTrade(null)}
+          onSaved={() => loadEntries()}
+        />
+      )}
     </div>
   )
 }

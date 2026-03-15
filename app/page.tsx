@@ -15,6 +15,11 @@ import {
   Calculator,
   GitFork,
   Newspaper,
+  CalendarDays,
+  FileText,
+  Sun,
+  Shield,
+  BookText,
 } from "lucide-react"
 
 type Tool = {
@@ -54,6 +59,24 @@ const SECTIONS: Array<{ label: string; tools: Tool[] }> = [
         icon: Globe,
       },
       {
+        title: "Calendrier Macro",
+        description: "Calendrier économique complet multi-semaine : CPI, NFP, FOMC, ECB, BoE — filtres devise et impact.",
+        href: "/macro-calendar",
+        icon: CalendarDays,
+      },
+      {
+        title: "Briefing Journalier",
+        description: "Briefing du matin : sessions actives, biais EURUSD & GBPUSD, checklist trade, news du jour.",
+        href: "/daily-report",
+        icon: Sun,
+      },
+      {
+        title: "Rapport Hebdomadaire",
+        description: "Rapport macro fondamental complet : biais EURUSD & GBPUSD, scores USD/EUR/GBP, DXY, calendrier semaine prochaine. Export PDF.",
+        href: "/weekly-report",
+        icon: FileText,
+      },
+      {
         title: "Corrélation",
         description: "Matrice de corrélation 30j entre EUR, GBP, JPY, Gold et DXY. Évite la sur-exposition.",
         href: "/correlation",
@@ -72,15 +95,32 @@ const SECTIONS: Array<{ label: string; tools: Tool[] }> = [
       },
       {
         title: "SMC Validator",
-        description: "Valide un setup SMC et journalise automatiquement.",
+        description: "Valide un setup SMC et journalise automatiquement. Alerte news HIGH impact en temps réel.",
         href: "/validator",
         icon: TrendingUp,
       },
       {
         title: "DR + SMT Tracker",
-        description: "Ajoute, filtre et analyse tes setups backtestés avec statistiques DR/SMT.",
+        description: "Ajoute, filtre et analyse tes setups backtestés avec statistiques DR/SMT. Post-mortem par trade.",
         href: "/dr-smt-tracker",
         icon: LineChart,
+      },
+    ],
+  },
+  {
+    label: "Discipline & Gestion du risque",
+    tools: [
+      {
+        title: "Risk Manager",
+        description: "Circuit breaker automatique : suivi P&L journalier/hebdomadaire, limits de perte, alertes série de SL.",
+        href: "/risk-manager",
+        icon: Shield,
+      },
+      {
+        title: "Journal de Trading",
+        description: "Notes quotidiennes avec mood, analyse post-session et leçons. Calendrier visuel des jours tradés.",
+        href: "/daily-journal",
+        icon: BookText,
       },
     ],
   },
@@ -100,7 +140,7 @@ const SECTIONS: Array<{ label: string; tools: Tool[] }> = [
     tools: [
       {
         title: "Edge Analyzer",
-        description: "Winrate par pattern, session, RR et paire. Courbe de capital + calendrier de performance.",
+        description: "Winrate par pattern, session, RR, paire, heure UTC. Performance mensuelle, discipline et courbe de capital.",
         href: "/analytics",
         icon: BarChart2,
       },
