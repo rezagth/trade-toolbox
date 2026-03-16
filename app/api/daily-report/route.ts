@@ -79,8 +79,24 @@ function getSessionInfo(nowUtc: Date): {
 
 type CalEvent = { date: string; event: string; currency: string; time: string; impact: string; isFuture: boolean; forecast: string | null }
 type BiasData = { finalBias: string; confidence: number; macroBias: string; dxyBias: string; htfBias: string; newsRisk: string }
-type HTFData  = { weekly?: { bias: string }; daily?: { bias: string }; h4?: { bias: string }; finalBias?: string }
+type HTFData  = {
+  weekly?: { bias: string }
+  daily?: { bias: string }
+  h4?: { bias: string }
+  timeframes?: {
+    Weekly?: { bias: string }
+    Daily?: { bias: string }
+    H4?: { bias: string }
+  }
+  finalBias?: string
+}
 type DXYData  = { price: number; trend: string; ema200: number; ema50: number }
+
+function getHTFBias(htf: HTFData, frame: "weekly" | "daily" | "h4") {
+  if (frame === "weekly") return htf.weekly?.bias ?? htf.timeframes?.Weekly?.bias
+  if (frame === "daily") return htf.daily?.bias ?? htf.timeframes?.Daily?.bias
+  return htf.h4?.bias ?? htf.timeframes?.H4?.bias
+}
 
 function generateDailyInsights(
   pair: string,
@@ -94,7 +110,7 @@ function generateDailyInsights(
   const conf = Math.round((bias.confidence ?? 0) * 100)
 
   // HTF
-  const frames = [htf.weekly?.bias, htf.daily?.bias, htf.h4?.bias]
+  const frames = [getHTFBias(htf, "weekly"), getHTFBias(htf, "daily"), getHTFBias(htf, "h4")]
   const bullish = frames.filter((b) => b === "Bullish").length
   const bearish = frames.filter((b) => b === "Bearish").length
   if (bullish === 3) insights.push(`Structure W1-D1-H4 entièrement haussière — favoriser les longs sur pullback`)
@@ -206,7 +222,15 @@ export async function GET(req: Request) {
   const checklistGB = buildChecklist(biasGB as BiasData, todayHighFuture.length, activeSessions)
 
   // Biais macro
-  const macroD = macro as { USD?: { score: number }; EUR?: { score: number }; GBP?: { score: number }; eurusdBias?: string; gbpusdBias?: string }
+  const macroD = macro as {
+    scores?: {
+      USD?: { score?: number }
+      EUR?: { score?: number }
+      GBP?: { score?: number }
+    }
+    eurusdBias?: string
+    gbpusdBias?: string
+  }
 
   // Niveau de vigilance global du jour
   const vigilance: "Maximale" | "Élevée" | "Normale" = (
@@ -232,22 +256,30 @@ export async function GET(req: Request) {
     },
     // Macro scores résumés
     macro: {
-      USD: macroD.USD?.score ?? null,
-      EUR: macroD.EUR?.score ?? null,
-      GBP: macroD.GBP?.score ?? null,
+      USD: macroD.scores?.USD?.score ?? null,
+      EUR: macroD.scores?.EUR?.score ?? null,
+      GBP: macroD.scores?.GBP?.score ?? null,
       eurusdBias: macroD.eurusdBias ?? "Neutral",
       gbpusdBias: macroD.gbpusdBias ?? "Neutral",
     },
     // Paires
     eurusd: {
       bias: biasEU as BiasData,
-      htf: { weekly: (htfEU as HTFData).weekly?.bias, daily: (htfEU as HTFData).daily?.bias, h4: (htfEU as HTFData).h4?.bias },
+      htf: {
+        weekly: getHTFBias(htfEU as HTFData, "weekly"),
+        daily: getHTFBias(htfEU as HTFData, "daily"),
+        h4: getHTFBias(htfEU as HTFData, "h4"),
+      },
       insights: insightsEU,
       checklist: checklistEU,
     },
     gbpusd: {
       bias: biasGB as BiasData,
-      htf: { weekly: (htfGB as HTFData).weekly?.bias, daily: (htfGB as HTFData).daily?.bias, h4: (htfGB as HTFData).h4?.bias },
+      htf: {
+        weekly: getHTFBias(htfGB as HTFData, "weekly"),
+        daily: getHTFBias(htfGB as HTFData, "daily"),
+        h4: getHTFBias(htfGB as HTFData, "h4"),
+      },
       insights: insightsGB,
       checklist: checklistGB,
     },

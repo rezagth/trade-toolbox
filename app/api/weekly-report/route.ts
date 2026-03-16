@@ -15,18 +15,43 @@ async function getAuthenticatedUserId() {
 // ─── Types internes ───────────────────────────────────────────────────────────
 
 type HTFFrame = { bias: string; ema50: number; ema200: number; close: number }
-type HTFData  = { pair: string; weekly: HTFFrame; daily: HTFFrame; h4: HTFFrame; finalBias: string }
+type HTFData  = {
+  pair: string
+  weekly?: HTFFrame
+  daily?: HTFFrame
+  h4?: HTFFrame
+  timeframes?: {
+    Weekly?: HTFFrame
+    Daily?: HTFFrame
+    H4?: HTFFrame
+  }
+  finalBias: string
+}
 type MacroIndicator = { score: number; interestRate: number; gdp: number; cpi: number; unemployment: number }
-type MacroData = { USD: MacroIndicator; EUR: MacroIndicator; GBP: MacroIndicator; eurusdBias: string; gbpusdBias: string }
+type MacroData = {
+  scores?: {
+    USD?: MacroIndicator
+    EUR?: MacroIndicator
+    GBP?: MacroIndicator
+  }
+  eurusdBias: string
+  gbpusdBias: string
+}
 type DXYData   = { price: number; trend: string; ema50: number; ema200: number; eurusdImplication: string; gbpusdImplication: string; strength: number }
 type BiasData  = { pair: string; finalBias: string; confidence: number; macroBias: string; dxyBias: string; htfBias: string; newsRisk: string }
 type CalEvent  = { date: string; time: string; event: string; currency: string; flag: string; impact: string; isFuture: boolean; actual: string | null; forecast: string | null; surpriseDir: string | null }
 type CalWeek   = { weekStart: string; weekEnd: string; events: CalEvent[]; summary: { newsRisk: string; futureHighImpact: number; highImpact: number } }
 
+function getHTFBias(htf: HTFData, frame: "weekly" | "daily" | "h4") {
+  if (frame === "weekly") return htf.weekly?.bias ?? htf.timeframes?.Weekly?.bias
+  if (frame === "daily") return htf.daily?.bias ?? htf.timeframes?.Daily?.bias
+  return htf.h4?.bias ?? htf.timeframes?.H4?.bias
+}
+
 // ─── Génération des insights ──────────────────────────────────────────────────
 
 function htfInsight(htf: HTFData, pair: string): string {
-  const frames = [htf.weekly?.bias, htf.daily?.bias, htf.h4?.bias]
+  const frames = [getHTFBias(htf, "weekly"), getHTFBias(htf, "daily"), getHTFBias(htf, "h4")]
   const bullish = frames.filter((b) => b === "Bullish").length
   const bearish = frames.filter((b) => b === "Bearish").length
 
@@ -38,18 +63,22 @@ function htfInsight(htf: HTFData, pair: string): string {
 }
 
 function macroInsight(macro: MacroData, pair: string): string {
+  const usd = macro.scores?.USD?.score ?? 0
+  const eur = macro.scores?.EUR?.score ?? 0
+  const gbp = macro.scores?.GBP?.score ?? 0
+
   if (pair === "EURUSD") {
-    const diff = (macro.USD?.score ?? 0) - (macro.EUR?.score ?? 0)
-    if (diff > 15) return `Dollar macro nettement dominant (USD ${macro.USD?.score ?? 0} vs EUR ${macro.EUR?.score ?? 0}) — contexte fondamental bearish pour EURUSD`
-    if (diff > 5)  return `Légère dominance macro USD (${macro.USD?.score ?? 0} vs ${macro.EUR?.score ?? 0}) — avantage modéré pour le dollar`
-    if (diff < -15) return `Euro macro dominant (EUR ${macro.EUR?.score ?? 0} vs USD ${macro.USD?.score ?? 0}) — contexte fondamental bullish pour EURUSD`
+    const diff = usd - eur
+    if (diff > 15) return `Dollar macro nettement dominant (USD ${usd} vs EUR ${eur}) — contexte fondamental bearish pour EURUSD`
+    if (diff > 5)  return `Légère dominance macro USD (${usd} vs ${eur}) — avantage modéré pour le dollar`
+    if (diff < -15) return `Euro macro dominant (EUR ${eur} vs USD ${usd}) — contexte fondamental bullish pour EURUSD`
     if (diff < -5)  return `Légère dominance macro EUR — avantage modéré pour l'euro`
     return `Équilibre macro USD/EUR — pas d'avantage fondamental clair, suivre le momentum technique`
   } else {
-    const diff = (macro.USD?.score ?? 0) - (macro.GBP?.score ?? 0)
-    if (diff > 15) return `Dollar macro nettement dominant (USD ${macro.USD?.score ?? 0} vs GBP ${macro.GBP?.score ?? 0}) — contexte fondamental bearish pour GBPUSD`
-    if (diff > 5)  return `Légère dominance macro USD (${macro.USD?.score ?? 0} vs ${macro.GBP?.score ?? 0}) — avantage modéré pour le dollar`
-    if (diff < -15) return `Sterling macro dominant (GBP ${macro.GBP?.score ?? 0} vs USD ${macro.USD?.score ?? 0}) — contexte fondamental bullish pour GBPUSD`
+    const diff = usd - gbp
+    if (diff > 15) return `Dollar macro nettement dominant (USD ${usd} vs GBP ${gbp}) — contexte fondamental bearish pour GBPUSD`
+    if (diff > 5)  return `Légère dominance macro USD (${usd} vs ${gbp}) — avantage modéré pour le dollar`
+    if (diff < -15) return `Sterling macro dominant (GBP ${gbp} vs USD ${usd}) — contexte fondamental bullish pour GBPUSD`
     if (diff < -5)  return `Légère dominance macro GBP — avantage modéré pour la livre`
     return `Équilibre macro USD/GBP — pas d'avantage fondamental clair, suivre le momentum technique`
   }
@@ -166,9 +195,9 @@ export async function GET(req: Request) {
     generatedAt: new Date().toISOString(),
     // ── Macro global ──
     macro: {
-      USD: macroD.USD ?? null,
-      EUR: macroD.EUR ?? null,
-      GBP: macroD.GBP ?? null,
+      USD: macroD.scores?.USD ?? null,
+      EUR: macroD.scores?.EUR ?? null,
+      GBP: macroD.scores?.GBP ?? null,
       eurusdBias: macroD.eurusdBias ?? "Neutral",
       gbpusdBias: macroD.gbpusdBias ?? "Neutral",
     },
@@ -183,7 +212,12 @@ export async function GET(req: Request) {
     },
     // ── EURUSD ──
     eurusd: {
-      htf: { weekly: htfEUD.weekly?.bias, daily: htfEUD.daily?.bias, h4: htfEUD.h4?.bias, final: htfEUD.finalBias },
+      htf: {
+        weekly: getHTFBias(htfEUD, "weekly"),
+        daily: getHTFBias(htfEUD, "daily"),
+        h4: getHTFBias(htfEUD, "h4"),
+        final: htfEUD.finalBias,
+      },
       bias: biasEUD,
       recommendation: recoEU.reco,
       recommendationDetail: recoEU.detail,
@@ -196,7 +230,12 @@ export async function GET(req: Request) {
     },
     // ── GBPUSD ──
     gbpusd: {
-      htf: { weekly: htfGBD.weekly?.bias, daily: htfGBD.daily?.bias, h4: htfGBD.h4?.bias, final: htfGBD.finalBias },
+      htf: {
+        weekly: getHTFBias(htfGBD, "weekly"),
+        daily: getHTFBias(htfGBD, "daily"),
+        h4: getHTFBias(htfGBD, "h4"),
+        final: htfGBD.finalBias,
+      },
       bias: biasGBD,
       recommendation: recoGB.reco,
       recommendationDetail: recoGB.detail,
