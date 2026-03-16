@@ -89,7 +89,7 @@ function HTFBadge({ label, bias }: { label: string; bias: string }) {
 }
 
 function ConfidenceRing({ confidence }: { confidence: number }) {
-  const pct = Math.round(confidence * 100)
+  const pct = Math.round(confidence)
   const color = pct >= 65 ? "#27e6a3" : pct >= 40 ? "#f59e0b" : "#ff4d6d"
   return (
     <div className="flex flex-col items-center gap-1">

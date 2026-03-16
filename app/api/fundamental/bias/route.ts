@@ -101,7 +101,7 @@ export async function GET(req: Request) {
     dxyBias: dxyBiasRaw,
     htfBias: htfBiasRaw,
     newsRisk,
-    finalBias: result.direction,
+    finalBias: result.direction === "BUY" ? "Bullish" : result.direction === "SELL" ? "Bearish" : "Neutral",
     confidence: result.confidence,
     rawScore: result.rawScore,
     breakdown: {

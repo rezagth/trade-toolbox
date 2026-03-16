@@ -84,18 +84,22 @@ type HTFData  = {
   daily?: { bias: string }
   h4?: { bias: string }
   timeframes?: {
-    Weekly?: { bias: string }
-    Daily?: { bias: string }
-    H4?: { bias: string }
+    Weekly?: string
+    Daily?: string
+    H4?: string
   }
   finalBias?: string
 }
 type DXYData  = { price: number; trend: string; ema200: number; ema50: number }
 
-function getHTFBias(htf: HTFData, frame: "weekly" | "daily" | "h4") {
-  if (frame === "weekly") return htf.weekly?.bias ?? htf.timeframes?.Weekly?.bias
-  if (frame === "daily") return htf.daily?.bias ?? htf.timeframes?.Daily?.bias
-  return htf.h4?.bias ?? htf.timeframes?.H4?.bias
+function normalizeMacroScore(raw: number): number {
+  return Math.round(((raw + 1) / 5) * 100)
+}
+
+function getHTFBias(htf: HTFData, frame: "weekly" | "daily" | "h4"): string | undefined {
+  if (frame === "weekly") return htf.weekly?.bias ?? htf.timeframes?.Weekly
+  if (frame === "daily") return htf.daily?.bias ?? htf.timeframes?.Daily
+  return htf.h4?.bias ?? htf.timeframes?.H4
 }
 
 function generateDailyInsights(
@@ -107,9 +111,7 @@ function generateDailyInsights(
 ): string[] {
   const insights: string[] = []
   const dir = bias.finalBias
-  const conf = Math.round((bias.confidence ?? 0) * 100)
-
-  // HTF
+  const conf = bias.confidence ?? 0
   const frames = [getHTFBias(htf, "weekly"), getHTFBias(htf, "daily"), getHTFBias(htf, "h4")]
   const bullish = frames.filter((b) => b === "Bullish").length
   const bearish = frames.filter((b) => b === "Bearish").length
@@ -157,7 +159,7 @@ function buildChecklist(
   activeSessions: string[]
 ): Array<{ label: string; ok: boolean }> {
   const dir = bias.finalBias
-  const conf = Math.round((bias.confidence ?? 0) * 100)
+  const conf = bias.confidence ?? 0
   const hasSession = activeSessions.some((s) => s.includes("London") || s.includes("New York"))
 
   return [
@@ -254,11 +256,11 @@ export async function GET(req: Request) {
       ema50: (dxy as DXYData).ema50 ?? null,
       ema200: (dxy as DXYData).ema200 ?? null,
     },
-    // Macro scores résumés
+    // Macro scores résumés (normalized -1..4 → 0..100 for UI progress bars)
     macro: {
-      USD: macroD.scores?.USD?.score ?? null,
-      EUR: macroD.scores?.EUR?.score ?? null,
-      GBP: macroD.scores?.GBP?.score ?? null,
+      USD: macroD.scores?.USD?.score != null ? normalizeMacroScore(macroD.scores.USD.score) : null,
+      EUR: macroD.scores?.EUR?.score != null ? normalizeMacroScore(macroD.scores.EUR.score) : null,
+      GBP: macroD.scores?.GBP?.score != null ? normalizeMacroScore(macroD.scores.GBP.score) : null,
       eurusdBias: macroD.eurusdBias ?? "Neutral",
       gbpusdBias: macroD.gbpusdBias ?? "Neutral",
     },

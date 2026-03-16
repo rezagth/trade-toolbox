@@ -214,7 +214,7 @@ function TradeChecklist({ items, pair }: { items: CheckItem[]; pair: string }) {
 
 function PairCard({ pair, data }: { pair: string; data: PairData }) {
   const dir = data.bias?.finalBias ?? "Neutral"
-  const conf = Math.round((data.bias?.confidence ?? 0) * 100)
+  const conf = data.bias?.confidence ?? 0
   const color = biasColor(dir)
 
   return (

@@ -21,18 +21,19 @@ type HTFData  = {
   daily?: HTFFrame
   h4?: HTFFrame
   timeframes?: {
-    Weekly?: HTFFrame
-    Daily?: HTFFrame
-    H4?: HTFFrame
+    Weekly?: string
+    Daily?: string
+    H4?: string
   }
   finalBias: string
 }
+type MacroAPIEntry = { score: number; indicators: Array<{ name: string; value: number; trend: string; contribution: number }> }
 type MacroIndicator = { score: number; interestRate: number; gdp: number; cpi: number; unemployment: number }
 type MacroData = {
   scores?: {
-    USD?: MacroIndicator
-    EUR?: MacroIndicator
-    GBP?: MacroIndicator
+    USD?: MacroAPIEntry
+    EUR?: MacroAPIEntry
+    GBP?: MacroAPIEntry
   }
   eurusdBias: string
   gbpusdBias: string
@@ -42,10 +43,26 @@ type BiasData  = { pair: string; finalBias: string; confidence: number; macroBia
 type CalEvent  = { date: string; time: string; event: string; currency: string; flag: string; impact: string; isFuture: boolean; actual: string | null; forecast: string | null; surpriseDir: string | null }
 type CalWeek   = { weekStart: string; weekEnd: string; events: CalEvent[]; summary: { newsRisk: string; futureHighImpact: number; highImpact: number } }
 
-function getHTFBias(htf: HTFData, frame: "weekly" | "daily" | "h4") {
-  if (frame === "weekly") return htf.weekly?.bias ?? htf.timeframes?.Weekly?.bias
-  if (frame === "daily") return htf.daily?.bias ?? htf.timeframes?.Daily?.bias
-  return htf.h4?.bias ?? htf.timeframes?.H4?.bias
+function normalizeMacroScore(raw: number): number {
+  return Math.round(((raw + 1) / 5) * 100)
+}
+
+function getHTFBias(htf: HTFData, frame: "weekly" | "daily" | "h4"): string | undefined {
+  if (frame === "weekly") return htf.weekly?.bias ?? htf.timeframes?.Weekly
+  if (frame === "daily") return htf.daily?.bias ?? htf.timeframes?.Daily
+  return htf.h4?.bias ?? htf.timeframes?.H4
+}
+
+function buildMacroIndicator(entry: MacroAPIEntry | undefined): MacroIndicator | null {
+  if (!entry) return null
+  const find = (name: string) => entry.indicators?.find((i) => i.name === name)?.value ?? 0
+  return {
+    score: normalizeMacroScore(entry.score),
+    interestRate: find("Interest Rate"),
+    gdp: find("GDP Growth"),
+    cpi: find("CPI Inflation"),
+    unemployment: find("Unemployment"),
+  }
 }
 
 // ─── Génération des insights ──────────────────────────────────────────────────
@@ -63,9 +80,9 @@ function htfInsight(htf: HTFData, pair: string): string {
 }
 
 function macroInsight(macro: MacroData, pair: string): string {
-  const usd = macro.scores?.USD?.score ?? 0
-  const eur = macro.scores?.EUR?.score ?? 0
-  const gbp = macro.scores?.GBP?.score ?? 0
+  const usd = normalizeMacroScore(macro.scores?.USD?.score ?? 0)
+  const eur = normalizeMacroScore(macro.scores?.EUR?.score ?? 0)
+  const gbp = normalizeMacroScore(macro.scores?.GBP?.score ?? 0)
 
   if (pair === "EURUSD") {
     const diff = usd - eur
@@ -118,11 +135,11 @@ function globalReco(bias: BiasData): { reco: string; detail: string } {
   const conf = bias.confidence ?? 0
   const dir = bias.finalBias
 
-  if (dir === "Bullish" && conf >= 0.65) return { reco: "LONG privilégié", detail: `Confiance ${Math.round(conf * 100)}% — chercher setups haussiers sur pullback, invalidation si bris de structure baissier` }
-  if (dir === "Bullish" && conf >= 0.4)  return { reco: "Tendance LONG modérée", detail: `Confiance ${Math.round(conf * 100)}% — biais haussier mais signal mixte, privilégier les setups haute conviction` }
-  if (dir === "Bearish" && conf >= 0.65) return { reco: "SHORT privilégié", detail: `Confiance ${Math.round(conf * 100)}% — chercher setups baissiers sur retracement, invalidation si bris de structure haussier` }
-  if (dir === "Bearish" && conf >= 0.4)  return { reco: "Tendance SHORT modérée", detail: `Confiance ${Math.round(conf * 100)}% — biais baissier mais signal mixte, privilégier les setups haute conviction` }
-  return { reco: "NEUTRE — pas de biais", detail: `Confiance ${Math.round(conf * 100)}% — conditions macro/HTF contradictoires, rester observateur ou réduire la taille des positions` }
+  if (dir === "Bullish" && conf >= 65) return { reco: "LONG privilégié", detail: `Confiance ${conf}% — chercher setups haussiers sur pullback, invalidation si bris de structure baissier` }
+  if (dir === "Bullish" && conf >= 40)  return { reco: "Tendance LONG modérée", detail: `Confiance ${conf}% — biais haussier mais signal mixte, privilégier les setups haute conviction` }
+  if (dir === "Bearish" && conf >= 65) return { reco: "SHORT privilégié", detail: `Confiance ${conf}% — chercher setups baissiers sur retracement, invalidation si bris de structure haussier` }
+  if (dir === "Bearish" && conf >= 40)  return { reco: "Tendance SHORT modérée", detail: `Confiance ${conf}% — biais baissier mais signal mixte, privilégier les setups haute conviction` }
+  return { reco: "NEUTRE — pas de biais", detail: `Confiance ${conf}% — conditions macro/HTF contradictoires, rester observateur ou réduire la taille des positions` }
 }
 
 function surpriseSummary(events: CalEvent[]): string[] {
@@ -195,9 +212,9 @@ export async function GET(req: Request) {
     generatedAt: new Date().toISOString(),
     // ── Macro global ──
     macro: {
-      USD: macroD.scores?.USD ?? null,
-      EUR: macroD.scores?.EUR ?? null,
-      GBP: macroD.scores?.GBP ?? null,
+      USD: buildMacroIndicator(macroD.scores?.USD),
+      EUR: buildMacroIndicator(macroD.scores?.EUR),
+      GBP: buildMacroIndicator(macroD.scores?.GBP),
       eurusdBias: macroD.eurusdBias ?? "Neutral",
       gbpusdBias: macroD.gbpusdBias ?? "Neutral",
     },
