@@ -14,11 +14,12 @@ import {
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-type NewsItem = {
+type CalEvent = {
   time: string
   event: string
   currency: string
-  impact: "HIGH" | "MEDIUM" | "LOW"
+  impact: string   // "high" | "medium" | "low" (lowercase depuis l'API)
+  isFuture: boolean
 }
 
 type ChecklistItem = {
@@ -26,14 +27,8 @@ type ChecklistItem = {
   ok: boolean
 }
 
-type Checklist = {
-  passed: number
-  total: number
-  items: ChecklistItem[]
-}
-
 type PairBias = {
-  finalBias: "Haussier" | "Baissier" | "Neutre"
+  finalBias: "BUY" | "SELL" | "NEUTRAL"  // valeurs brutes API
   confidence: number
 }
 
@@ -46,14 +41,94 @@ type SubBiases = {
 type PairData = {
   bias: PairBias
   subBiases: SubBiases
-  checklist: Checklist
+  checklist: ChecklistItem[]  // tableau, pas objet
 }
 
 type CockpitData = {
-  vigilance: "Normale" | "Elevee" | "Maximale"
+  vigilance: "Normale" | "Élevée" | "Maximale"  // accent correct
   eurusd: PairData
   gbpusd: PairData
-  newsToday: NewsItem[]
+  todayEvents: CalEvent[]  // renommé depuis newsToday
+}
+
+type LegacyChecklist = {
+  passed?: number
+  total?: number
+  items?: ChecklistItem[]
+}
+
+type RawPairData = {
+  bias?: {
+    finalBias?: string
+    confidence?: number
+    macroBias?: string
+    dxyBias?: string
+    htfBias?: string
+  }
+  subBiases?: {
+    macro?: string
+    dxy?: string
+    htf?: string
+  }
+  checklist?: ChecklistItem[] | LegacyChecklist
+}
+
+type RawCockpitData = {
+  vigilance?: string
+  eurusd?: RawPairData
+  gbpusd?: RawPairData
+  todayEvents?: CalEvent[]
+  newsToday?: Array<{ time: string; event: string; currency: string; impact: string; isFuture?: boolean }>
+}
+
+// Traduction finalBias API → libellé français
+const FR_BIAS: Record<string, "Haussier" | "Baissier" | "Neutre"> = {
+  BUY: "Haussier", SELL: "Baissier", NEUTRAL: "Neutre",
+}
+
+function toPct(confidence?: number): number {
+  if (typeof confidence !== "number") return 0
+  return confidence <= 1 ? Math.round(confidence * 100) : Math.round(confidence)
+}
+
+function normalizePair(raw?: RawPairData): PairData {
+  const final = (raw?.bias?.finalBias ?? "NEUTRAL").toUpperCase()
+  const finalBias: PairBias["finalBias"] =
+    final === "BULLISH" || final === "BUY"
+      ? "BUY"
+      : final === "BEARISH" || final === "SELL"
+      ? "SELL"
+      : "NEUTRAL"
+
+  const checklistRaw = raw?.checklist
+  const checklist = Array.isArray(checklistRaw)
+    ? checklistRaw
+    : (checklistRaw?.items ?? [])
+
+  return {
+    bias: {
+      finalBias,
+      confidence: toPct(raw?.bias?.confidence),
+    },
+    subBiases: {
+      macro: raw?.subBiases?.macro ?? raw?.bias?.macroBias ?? "Neutral",
+      dxy: raw?.subBiases?.dxy ?? raw?.bias?.dxyBias ?? "Neutral",
+      htf: raw?.subBiases?.htf ?? raw?.bias?.htfBias ?? "Neutral",
+    },
+    checklist,
+  }
+}
+
+function normalizeCockpitData(raw: RawCockpitData): CockpitData {
+  const vigilance = raw?.vigilance === "Elevee" ? "Élevée" : (raw?.vigilance ?? "Normale")
+  const todayEvents = raw?.todayEvents ?? (raw?.newsToday ?? []).map((n) => ({ ...n, isFuture: n.isFuture ?? true }))
+
+  return {
+    vigilance: (vigilance === "Maximale" || vigilance === "Élevée" || vigilance === "Normale") ? vigilance : "Normale",
+    eurusd: normalizePair(raw?.eurusd),
+    gbpusd: normalizePair(raw?.gbpusd),
+    todayEvents,
+  }
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -66,14 +141,14 @@ function biasColor(b: string): string {
 
 function subBiasColor(val: string): string {
   const v = val?.toLowerCase() ?? ""
-  if (v.includes("hauss") || v.includes("bull") || v.includes("positif") || v.includes("fort")) return "#27e6a3"
-  if (v.includes("baiss") || v.includes("bear") || v.includes("négatif") || v.includes("faible")) return "#ff4d6d"
+  if (v.includes("hauss") || v.includes("bull") || v.includes("buy") || v.includes("positif") || v.includes("fort")) return "#27e6a3"
+  if (v.includes("baiss") || v.includes("bear") || v.includes("sell") || v.includes("négatif") || v.includes("faible")) return "#ff4d6d"
   return "#9ca3af"
 }
 
 function BiasIcon({ bias, cls = "h-4 w-4" }: { bias: string; cls?: string }) {
-  if (bias === "Haussier") return <TrendingUp className={`${cls} text-[#27e6a3]`} />
-  if (bias === "Baissier") return <TrendingDown className={`${cls} text-[#ff4d6d]`} />
+  if (bias === "Haussier" || bias === "BUY") return <TrendingUp className={`${cls} text-[#27e6a3]`} />
+  if (bias === "Baissier" || bias === "SELL") return <TrendingDown className={`${cls} text-[#ff4d6d]`} />
   return <Minus className={`${cls} text-muted-foreground`} />
 }
 
@@ -88,7 +163,7 @@ function VigilanceBanner({ vigilance }: { vigilance: string }) {
       </div>
     )
   }
-  if (vigilance === "Elevee") {
+  if (vigilance === "Élevée") {
     return (
       <div className="flex items-center gap-2 rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-sm font-semibold text-amber-400">
         <AlertTriangle className="h-4 w-4 shrink-0" />
@@ -113,14 +188,14 @@ function PairCard({
 }: {
   pairLabel: string
   data: PairData
-  highNews: NewsItem[]
+  highNews: CalEvent[]
 }) {
-  const finalBias = data?.bias?.finalBias ?? "Neutre"
+  const finalBias = FR_BIAS[data?.bias?.finalBias ?? ""] ?? "Neutre"
   const confidence = data?.bias?.confidence ?? 0
   const color = biasColor(finalBias)
-  const checklist = data?.checklist
-  const passed = checklist?.passed ?? 0
-  const total = checklist?.total ?? 0
+  const checklistItems = data?.checklist ?? []
+  const passed = checklistItems.filter((i) => i.ok).length
+  const total = checklistItems.length
   const progressPct = total > 0 ? Math.round((passed / total) * 100) : 0
   const progressColor =
     passed >= total ? "#27e6a3" : passed >= Math.ceil(total / 2) ? "#f59e0b" : "#ff4d6d"
@@ -228,9 +303,9 @@ function PairCard({
             />
           </div>
           {/* Items */}
-          {checklist?.items && checklist.items.length > 0 && (
+          {checklistItems.length > 0 && (
             <div className="mt-1 space-y-1">
-              {checklist.items.map((item, i) => (
+              {checklistItems.map((item, i) => (
                 <div key={i} className="flex items-center gap-2 text-[11px]">
                   {item.ok ? (
                     <CheckCircle className="h-3 w-3 shrink-0 text-[#27e6a3]" />
@@ -287,7 +362,7 @@ export default function CockpitPage() {
           return
         }
         const json = await res.json()
-        setData(json)
+        setData(normalizeCockpitData(json as RawCockpitData))
       })
       .catch(() => setData(null))
       .finally(() => setLoading(false))
@@ -305,7 +380,7 @@ export default function CockpitPage() {
     return () => clearInterval(id)
   }, [mounted, load])
 
-  const allHighNews: NewsItem[] = data?.newsToday?.filter((n) => n.impact === "HIGH") ?? []
+  const allHighNews: CalEvent[] = (data?.todayEvents ?? []).filter((n) => n.impact === "high" && n.isFuture)
   const eurHighNews = allHighNews.filter(
     (n) => n.currency?.toUpperCase() === "EUR" || n.currency?.toUpperCase() === "EURUSD",
   )

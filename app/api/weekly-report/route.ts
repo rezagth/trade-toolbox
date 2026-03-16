@@ -4,6 +4,7 @@ import { AUTH_COOKIE_NAME, parseSessionValue } from "@/lib/auth"
 import { getCached, setCached } from "@/lib/fundamental-cache"
 
 const CACHE_TTL_MS = 15 * 60 * 1000 // 15 min
+const CACHE_SCHEMA_VERSION = "v2"
 
 async function getAuthenticatedUserId() {
   const cookieStore = await cookies()
@@ -112,7 +113,7 @@ export async function GET(req: Request) {
   const userId = await getAuthenticatedUserId()
   if (!userId) return NextResponse.json({ error: "Non authentifié" }, { status: 401 })
 
-  const cacheKey = `weekly-report:${new Date().toISOString().slice(0, 13)}` // cache par heure
+  const cacheKey = `weekly-report:${CACHE_SCHEMA_VERSION}:${new Date().toISOString().slice(0, 13)}` // cache par heure
   const cached = await getCached<object>(cacheKey)
   if (cached) return NextResponse.json(cached)
 
@@ -142,12 +143,63 @@ export async function GET(req: Request) {
     fetch(`${origin}/api/macro-calendar?weekStart=${nextMondayStr}`, fwd).then((r) => r.ok ? r.json() : null),
   ])
 
-  const macroD  = macro  as MacroData
-  const dxyD    = dxy    as DXYData
-  const htfEUD  = htfEU  as HTFData
-  const htfGBD  = htfGB  as HTFData
-  const biasEUD = biasEU as BiasData
-  const biasGBD = biasGB as BiasData
+  // macro API returns { scores: { USD, EUR, GBP }, eurusdBias, gbpusdBias }
+  // but MacroData expects { USD, EUR, GBP, eurusdBias, gbpusdBias } with flat indicator fields
+  type RawMacroEntry = { score: number; indicators: Array<{ name: string; value: number }> }
+  type RawMacro = { scores: Record<string, RawMacroEntry>; eurusdBias: string; gbpusdBias: string }
+  const rawMacro = macro as RawMacro
+  const extractMacro = (d?: RawMacroEntry): MacroIndicator => ({
+    score:        d?.score ?? 0,
+    interestRate: d?.indicators?.find((i) => i.name === "Interest Rate")?.value ?? 0,
+    gdp:          d?.indicators?.find((i) => i.name === "GDP Growth")?.value ?? 0,
+    cpi:          d?.indicators?.find((i) => i.name === "CPI Inflation")?.value ?? 0,
+    unemployment: d?.indicators?.find((i) => i.name === "Unemployment")?.value ?? 0,
+  })
+  const macroD: MacroData = {
+    USD: extractMacro(rawMacro.scores?.USD),
+    EUR: extractMacro(rawMacro.scores?.EUR),
+    GBP: extractMacro(rawMacro.scores?.GBP),
+    eurusdBias: rawMacro.eurusdBias ?? "Neutral",
+    gbpusdBias: rawMacro.gbpusdBias ?? "Neutral",
+  }
+  // DXY API returns currentPrice not price
+  type RawDXY = { currentPrice?: number; trend?: string; ema50?: number; ema200?: number; strength?: number; eurusdImplication?: string; gbpusdImplication?: string }
+  const rawDxy = dxy as RawDXY
+  const dxyD: DXYData = {
+    price:              rawDxy.currentPrice           ?? 0,
+    trend:              rawDxy.trend                  ?? "Neutral",
+    ema50:              rawDxy.ema50                  ?? 0,
+    ema200:             rawDxy.ema200                 ?? 0,
+    strength:           rawDxy.strength               ?? 0,
+    eurusdImplication:  rawDxy.eurusdImplication      ?? "Neutral",
+    gbpusdImplication:  rawDxy.gbpusdImplication      ?? "Neutral",
+  }
+  // HTF API returns { timeframes: { Weekly, Daily, H4 }, finalBias } not { weekly: { bias }, ... }
+  const normalizeHTF = (h: object): HTFData => {
+    const raw = h as Record<string, Record<string, string>>
+    return {
+      pair:      (h as Record<string, string>).pair ?? "",
+      weekly:    { bias: raw.timeframes?.["Weekly"] ?? "Neutral", ema50: 0, ema200: 0, close: 0 },
+      daily:     { bias: raw.timeframes?.["Daily"]  ?? "Neutral", ema50: 0, ema200: 0, close: 0 },
+      h4:        { bias: raw.timeframes?.["H4"]     ?? "Neutral", ema50: 0, ema200: 0, close: 0 },
+      finalBias: (h as Record<string, string>).finalBias ?? "Neutral",
+    }
+  }
+  const htfEUD  = normalizeHTF(htfEU)
+  const htfGBD  = normalizeHTF(htfGB)
+  // bias API returns finalBias as "BUY"/"SELL"/"NEUTRAL" and confidence as 0-95 integer
+  // normalize to "Bullish"/"Bearish"/"Neutral" and confidence as 0-1 decimal
+  const normalizeBias = (b: object): BiasData => {
+    const raw = b as Record<string, unknown>
+    const dir = raw.finalBias as string
+    return {
+      ...(raw as BiasData),
+      finalBias: dir === "BUY" ? "Bullish" : dir === "SELL" ? "Bearish" : "Neutral",
+      confidence: typeof raw.confidence === "number" && raw.confidence > 1 ? raw.confidence / 100 : (raw.confidence as number) ?? 0,
+    }
+  }
+  const biasEUD = normalizeBias(biasEU)
+  const biasGBD = normalizeBias(biasGB)
   const calThisD = calThis as CalWeek | null
   const calNextD = calNext as CalWeek | null
 
