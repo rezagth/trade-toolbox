@@ -14,11 +14,13 @@ import {
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-type NewsItem = {
+type CalEvent = {
   time: string
   event: string
   currency: string
-  impact: "HIGH" | "MEDIUM" | "LOW"
+  flag: string
+  impact: string
+  isFuture: boolean
 }
 
 type ChecklistItem = {
@@ -26,41 +28,35 @@ type ChecklistItem = {
   ok: boolean
 }
 
-type Checklist = {
-  passed: number
-  total: number
-  items: ChecklistItem[]
-}
-
-type PairBias = {
-  finalBias: "Haussier" | "Baissier" | "Neutre"
-  confidence: number
-}
-
-type SubBiases = {
-  macro: string
-  dxy: string
-  htf: string
+type BiasData = {
+  finalBias: string
+  confidence: number  // 0-1 float
+  macroBias: string
+  dxyBias: string
+  htfBias: string
+  newsRisk: string
 }
 
 type PairData = {
-  bias: PairBias
-  subBiases: SubBiases
-  checklist: Checklist
+  bias: BiasData
+  htf: { weekly: string; daily: string; h4: string }
+  insights: string[]
+  checklist: ChecklistItem[]
 }
 
 type CockpitData = {
-  vigilance: "Normale" | "Elevee" | "Maximale"
+  vigilance: string
   eurusd: PairData
   gbpusd: PairData
-  newsToday: NewsItem[]
+  todayEvents: CalEvent[]
+  todayHighCount: number
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function biasColor(b: string): string {
-  if (b === "Haussier") return "#27e6a3"
-  if (b === "Baissier") return "#ff4d6d"
+  if (b === "Haussier" || b === "Bullish") return "#27e6a3"
+  if (b === "Baissier" || b === "Bearish") return "#ff4d6d"
   return "#9ca3af"
 }
 
@@ -72,8 +68,8 @@ function subBiasColor(val: string): string {
 }
 
 function BiasIcon({ bias, cls = "h-4 w-4" }: { bias: string; cls?: string }) {
-  if (bias === "Haussier") return <TrendingUp className={`${cls} text-[#27e6a3]`} />
-  if (bias === "Baissier") return <TrendingDown className={`${cls} text-[#ff4d6d]`} />
+  if (bias === "Haussier" || bias === "Bullish") return <TrendingUp className={`${cls} text-[#27e6a3]`} />
+  if (bias === "Baissier" || bias === "Bearish") return <TrendingDown className={`${cls} text-[#ff4d6d]`} />
   return <Minus className={`${cls} text-muted-foreground`} />
 }
 
@@ -88,7 +84,7 @@ function VigilanceBanner({ vigilance }: { vigilance: string }) {
       </div>
     )
   }
-  if (vigilance === "Elevee") {
+  if (vigilance === "Elevee" || vigilance === "Élevée") {
     return (
       <div className="flex items-center gap-2 rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-sm font-semibold text-amber-400">
         <AlertTriangle className="h-4 w-4 shrink-0" />
@@ -113,23 +109,22 @@ function PairCard({
 }: {
   pairLabel: string
   data: PairData
-  highNews: NewsItem[]
+  highNews: CalEvent[]
 }) {
-  const finalBias = data?.bias?.finalBias ?? "Neutre"
-  const confidence = data?.bias?.confidence ?? 0
+  const finalBias = data?.bias?.finalBias ?? "Neutral"
+  const confidence = Math.round((data?.bias?.confidence ?? 0) * 100)
   const color = biasColor(finalBias)
-  const checklist = data?.checklist
-  const passed = checklist?.passed ?? 0
-  const total = checklist?.total ?? 0
+  const checklistItems = data?.checklist ?? []
+  const passed = checklistItems.filter((i) => i.ok).length
+  const total = checklistItems.length
   const progressPct = total > 0 ? Math.round((passed / total) * 100) : 0
   const progressColor =
     passed >= total ? "#27e6a3" : passed >= Math.ceil(total / 2) ? "#f59e0b" : "#ff4d6d"
 
-  const subBiases = data?.subBiases ?? {}
-  const subRows: { label: string; key: keyof SubBiases }[] = [
-    { label: "Macro", key: "macro" },
-    { label: "DXY", key: "dxy" },
-    { label: "HTF", key: "htf" },
+  const subRows = [
+    { label: "Macro", val: data?.bias?.macroBias },
+    { label: "DXY",   val: data?.bias?.dxyBias },
+    { label: "HTF",   val: data?.bias?.htfBias },
   ]
 
   return (
@@ -190,13 +185,12 @@ function PairCard({
               </tr>
             </thead>
             <tbody className="divide-y divide-border/30">
-              {subRows.map(({ label, key }) => {
-                const val = subBiases[key] ?? "—"
-                const dotColor = subBiasColor(val)
+              {subRows.map(({ label, val }) => {
+                const dotColor = subBiasColor(val ?? "")
                 return (
-                  <tr key={key} className="bg-background/20">
+                  <tr key={label} className="bg-background/20">
                     <td className="px-3 py-2 font-medium text-muted-foreground">{label}</td>
-                    <td className="px-3 py-2 text-foreground">{val}</td>
+                    <td className="px-3 py-2 text-foreground">{val ?? "—"}</td>
                     <td className="px-3 py-2 text-center">
                       <span
                         className="inline-block h-2 w-2 rounded-full"
@@ -228,9 +222,9 @@ function PairCard({
             />
           </div>
           {/* Items */}
-          {checklist?.items && checklist.items.length > 0 && (
+          {checklistItems.length > 0 && (
             <div className="mt-1 space-y-1">
-              {checklist.items.map((item, i) => (
+              {checklistItems.map((item, i) => (
                 <div key={i} className="flex items-center gap-2 text-[11px]">
                   {item.ok ? (
                     <CheckCircle className="h-3 w-3 shrink-0 text-[#27e6a3]" />
@@ -305,7 +299,7 @@ export default function CockpitPage() {
     return () => clearInterval(id)
   }, [mounted, load])
 
-  const allHighNews: NewsItem[] = data?.newsToday?.filter((n) => n.impact === "HIGH") ?? []
+  const allHighNews: CalEvent[] = data?.todayEvents?.filter((n) => n.impact === "high" && n.isFuture) ?? []
   const eurHighNews = allHighNews.filter(
     (n) => n.currency?.toUpperCase() === "EUR" || n.currency?.toUpperCase() === "EURUSD",
   )

@@ -15,18 +15,42 @@ async function getAuthenticatedUserId() {
 // ─── Types internes ───────────────────────────────────────────────────────────
 
 type HTFFrame = { bias: string; ema50: number; ema200: number; close: number }
-type HTFData  = { pair: string; weekly: HTFFrame; daily: HTFFrame; h4: HTFFrame; finalBias: string }
+// Keys match INTERVAL_LABELS used in /api/fundamental/htf: "Weekly", "Daily", "H4"
+type HTFData  = { pair: string; timeframes?: { Weekly?: HTFFrame; Daily?: HTFFrame; H4?: HTFFrame }; finalBias: string }
 type MacroIndicator = { score: number; interestRate: number; gdp: number; cpi: number; unemployment: number }
 type MacroData = { USD: MacroIndicator; EUR: MacroIndicator; GBP: MacroIndicator; eurusdBias: string; gbpusdBias: string }
+type MacroAPIRaw = { scores?: { USD?: { score: number; indicators: Array<{ name: string; value: number }> }; EUR?: { score: number; indicators: Array<{ name: string; value: number }> }; GBP?: { score: number; indicators: Array<{ name: string; value: number }> } }; eurusdBias?: string; gbpusdBias?: string }
 type DXYData   = { price: number; trend: string; ema50: number; ema200: number; eurusdImplication: string; gbpusdImplication: string; strength: number }
 type BiasData  = { pair: string; finalBias: string; confidence: number; macroBias: string; dxyBias: string; htfBias: string; newsRisk: string }
 type CalEvent  = { date: string; time: string; event: string; currency: string; flag: string; impact: string; isFuture: boolean; actual: string | null; forecast: string | null; surpriseDir: string | null }
 type CalWeek   = { weekStart: string; weekEnd: string; events: CalEvent[]; summary: { newsRisk: string; futureHighImpact: number; highImpact: number } }
 
+function transformMacroData(raw: MacroAPIRaw): MacroData {
+  const extract = (currency: "USD" | "EUR" | "GBP"): MacroIndicator => {
+    const curr = raw.scores?.[currency]
+    const indicators = curr?.indicators ?? []
+    const byName = (name: string) => indicators.find((i) => i.name === name)?.value ?? 0
+    return {
+      score: curr?.score ?? 0,
+      interestRate: byName("Interest Rate"),
+      gdp: byName("GDP Growth"),
+      cpi: byName("CPI Inflation"),
+      unemployment: byName("Unemployment"),
+    }
+  }
+  return {
+    USD: extract("USD"),
+    EUR: extract("EUR"),
+    GBP: extract("GBP"),
+    eurusdBias: raw.eurusdBias ?? "Neutral",
+    gbpusdBias: raw.gbpusdBias ?? "Neutral",
+  }
+}
+
 // ─── Génération des insights ──────────────────────────────────────────────────
 
 function htfInsight(htf: HTFData, pair: string): string {
-  const frames = [htf.weekly?.bias, htf.daily?.bias, htf.h4?.bias]
+  const frames = [htf.timeframes?.Weekly?.bias, htf.timeframes?.Daily?.bias, htf.timeframes?.H4?.bias]
   const bullish = frames.filter((b) => b === "Bullish").length
   const bearish = frames.filter((b) => b === "Bearish").length
 
@@ -142,7 +166,7 @@ export async function GET(req: Request) {
     fetch(`${origin}/api/macro-calendar?weekStart=${nextMondayStr}`, fwd).then((r) => r.ok ? r.json() : null),
   ])
 
-  const macroD  = macro  as MacroData
+  const macroD  = transformMacroData(macro as MacroAPIRaw)
   const dxyD    = dxy    as DXYData
   const htfEUD  = htfEU  as HTFData
   const htfGBD  = htfGB  as HTFData
@@ -166,11 +190,11 @@ export async function GET(req: Request) {
     generatedAt: new Date().toISOString(),
     // ── Macro global ──
     macro: {
-      USD: macroD.USD ?? null,
-      EUR: macroD.EUR ?? null,
-      GBP: macroD.GBP ?? null,
-      eurusdBias: macroD.eurusdBias ?? "Neutral",
-      gbpusdBias: macroD.gbpusdBias ?? "Neutral",
+      USD: macroD.USD,
+      EUR: macroD.EUR,
+      GBP: macroD.GBP,
+      eurusdBias: macroD.eurusdBias,
+      gbpusdBias: macroD.gbpusdBias,
     },
     dxy: {
       price: dxyD.price ?? null,
@@ -183,7 +207,7 @@ export async function GET(req: Request) {
     },
     // ── EURUSD ──
     eurusd: {
-      htf: { weekly: htfEUD.weekly?.bias, daily: htfEUD.daily?.bias, h4: htfEUD.h4?.bias, final: htfEUD.finalBias },
+      htf: { weekly: htfEUD.timeframes?.Weekly?.bias, daily: htfEUD.timeframes?.Daily?.bias, h4: htfEUD.timeframes?.H4?.bias, final: htfEUD.finalBias },
       bias: biasEUD,
       recommendation: recoEU.reco,
       recommendationDetail: recoEU.detail,
@@ -196,7 +220,7 @@ export async function GET(req: Request) {
     },
     // ── GBPUSD ──
     gbpusd: {
-      htf: { weekly: htfGBD.weekly?.bias, daily: htfGBD.daily?.bias, h4: htfGBD.h4?.bias, final: htfGBD.finalBias },
+      htf: { weekly: htfGBD.timeframes?.Weekly?.bias, daily: htfGBD.timeframes?.Daily?.bias, h4: htfGBD.timeframes?.H4?.bias, final: htfGBD.finalBias },
       bias: biasGBD,
       recommendation: recoGB.reco,
       recommendationDetail: recoGB.detail,
