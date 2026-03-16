@@ -56,6 +56,20 @@ type CockpitData = {
   newsToday: NewsItem[]
 }
 
+type DailyReportShape = {
+  vigilance?: "Normale" | "Élevée" | "Elevee" | "Maximale"
+  eurusd?: {
+    bias?: { finalBias?: string; confidence?: number; macroBias?: string; dxyBias?: string; htfBias?: string }
+    checklist?: Array<{ label: string; ok: boolean }>
+  }
+  gbpusd?: {
+    bias?: { finalBias?: string; confidence?: number; macroBias?: string; dxyBias?: string; htfBias?: string }
+    checklist?: Array<{ label: string; ok: boolean }>
+  }
+  newsToday?: NewsItem[]
+  todayEvents?: Array<{ time: string; event: string; currency: string; impact: string }>
+}
+
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function biasColor(b: string): string {
@@ -75,6 +89,55 @@ function BiasIcon({ bias, cls = "h-4 w-4" }: { bias: string; cls?: string }) {
   if (bias === "Haussier") return <TrendingUp className={`${cls} text-[#27e6a3]`} />
   if (bias === "Baissier") return <TrendingDown className={`${cls} text-[#ff4d6d]`} />
   return <Minus className={`${cls} text-muted-foreground`} />
+}
+
+function toFrenchBias(bias: string | undefined): PairBias["finalBias"] {
+  if (bias === "Bullish" || bias === "Haussier") return "Haussier"
+  if (bias === "Bearish" || bias === "Baissier") return "Baissier"
+  return "Neutre"
+}
+
+function normalizePairData(pair?: DailyReportShape["eurusd"]): PairData {
+  const confidenceRaw = pair?.bias?.confidence ?? 0
+  const confidence = confidenceRaw <= 1 ? Math.round(confidenceRaw * 100) : Math.round(confidenceRaw)
+  const items = (pair?.checklist ?? []).map((item) => ({ label: item.label, ok: item.ok }))
+  const passed = items.filter((item) => item.ok).length
+
+  return {
+    bias: {
+      finalBias: toFrenchBias(pair?.bias?.finalBias),
+      confidence,
+    },
+    subBiases: {
+      macro: pair?.bias?.macroBias ?? "Neutre",
+      dxy: pair?.bias?.dxyBias ?? "Neutre",
+      htf: pair?.bias?.htfBias ?? "Neutre",
+    },
+    checklist: {
+      passed,
+      total: items.length,
+      items,
+    },
+  }
+}
+
+function normalizeCockpitData(raw: DailyReportShape): CockpitData {
+  const vigilance = raw.vigilance === "Élevée" ? "Elevee" : raw.vigilance ?? "Normale"
+
+  const events = raw.newsToday ??
+    (raw.todayEvents ?? []).map((e) => ({
+      time: e.time,
+      event: e.event,
+      currency: e.currency,
+      impact: (e.impact ?? "LOW").toUpperCase() as NewsItem["impact"],
+    }))
+
+  return {
+    vigilance,
+    eurusd: normalizePairData(raw.eurusd),
+    gbpusd: normalizePairData(raw.gbpusd),
+    newsToday: events,
+  }
 }
 
 // ─── Vigilance banner ─────────────────────────────────────────────────────────
@@ -286,8 +349,8 @@ export default function CockpitPage() {
           window.location.href = "/login"
           return
         }
-        const json = await res.json()
-        setData(json)
+        const json = (await res.json()) as DailyReportShape
+        setData(normalizeCockpitData(json))
       })
       .catch(() => setData(null))
       .finally(() => setLoading(false))
