@@ -58,7 +58,11 @@ export async function GET() {
   for (const t of trackers) {
     const dateStr = t.dateTime.toISOString().split("T")[0]
     const setup = t.tradeId ? setupMap.get(t.tradeId) : null
-    const riskPct = setup?.riskPercent ?? settings.riskPerTrade
+    const setupRiskPct = setup?.riskPercent ?? 0
+    // Ignore invalid setup risk values (0/negative) and fallback to global risk setting.
+    const riskPct = setupRiskPct > 0
+      ? setupRiskPct
+      : (settings.riskPerTrade > 0 ? settings.riskPerTrade : 1)
     const rr = setup?.rrRatio ?? 1.5
     const pnlR = t.resultat === "TP" ? (rr > 0 ? rr : 1) : -1
     const pnlPct = t.resultat === "TP" ? riskPct * (rr > 0 ? rr : 1) : -riskPct

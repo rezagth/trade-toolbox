@@ -73,6 +73,8 @@ export async function GET() {
     lastUpdated: new Date().toISOString(),
     eurusdImplication: analysis.trend === "Bullish" ? "Bearish" : analysis.trend === "Bearish" ? "Bullish" : "Neutral",
     gbpusdImplication: analysis.trend === "Bullish" ? "Bearish" : analysis.trend === "Bearish" ? "Bullish" : "Neutral",
+    // Add weekly change calculation for extra insight
+    weeklyChange: candles.length >= 5 ? ((candles[candles.length - 1].close - candles[candles.length - 5].close) / candles[candles.length - 5].close) * 100 : 0,
   }
 
   await setCached(CACHE_KEY, payload, TTL_MS)

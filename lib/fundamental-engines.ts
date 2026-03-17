@@ -93,6 +93,8 @@ export function computeDXYAnalysis(candles: Candle[]): {
   ema200: number
   currentPrice: number
   strength: "High" | "Medium" | "Low"
+  dailyChange: number
+  dailyChangePct: number
 } {
   const closes = candles.map((c) => c.close)
   const ema50arr = computeEMA(closes, 50)
@@ -101,6 +103,11 @@ export function computeDXYAnalysis(candles: Candle[]): {
   const price = closes[last]
   const e50 = ema50arr[last]
   const e200 = ema200arr[last]
+
+  // Calculate daily change (current vs previous close)
+  const previousClose = last > 0 ? closes[last - 1] : price
+  const dailyChange = price - previousClose
+  const dailyChangePct = previousClose !== 0 ? (dailyChange / previousClose) * 100 : 0
 
   let trend: Bias = "Neutral"
   if (!isNaN(e50) && !isNaN(e200)) {
@@ -112,7 +119,15 @@ export function computeDXYAnalysis(candles: Candle[]): {
   const gap = Math.abs(price - e200) / e200
   const strength = gap > 0.02 ? "High" : gap > 0.005 ? "Medium" : "Low"
 
-  return { trend, ema50: +e50.toFixed(4), ema200: +e200.toFixed(4), currentPrice: +price.toFixed(4), strength }
+  return {
+    trend,
+    ema50: +e50.toFixed(4),
+    ema200: +e200.toFixed(4),
+    currentPrice: +price.toFixed(4),
+    strength,
+    dailyChange: +dailyChange.toFixed(4),
+    dailyChangePct: +dailyChangePct.toFixed(2)
+  }
 }
 
 // ─── Bias aggregation (per PRD weights) ────────
