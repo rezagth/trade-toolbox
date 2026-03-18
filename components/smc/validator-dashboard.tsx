@@ -1,5 +1,4 @@
 "use client"
-
 import { DashboardStats } from "@/components/smc/dashboard-stats"
 import { DocsPanel } from "@/components/smc/docs-panel"
 import { SetupChart } from "@/components/smc/setup-chart"
@@ -12,11 +11,9 @@ export function ValidatorDashboard() {
         <DashboardStats />
         <DocsPanel />
       </div>
-
       <div>
         <SetupChart />
       </div>
-
       <div className="pb-6">
         <h2 className="mb-3 text-sm font-semibold text-foreground">
           Historique des setups
