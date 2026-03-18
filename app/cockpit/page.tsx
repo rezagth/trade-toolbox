@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
+import { Header } from "@/components/smc/header"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   AlertTriangle,
@@ -395,6 +396,14 @@ export default function CockpitPage() {
 
   return (
     <div className="flex h-screen flex-col bg-background">
+      <Header
+        showNewSetup={false}
+        showBack={true}
+        variant="toolbox"
+        title="Multi-Pair Cockpit"
+        subtitle="EURUSD · GBPUSD"
+      />
+
       <main className="flex-1 overflow-y-auto p-4 lg:p-6">
         {!mounted || loading ? (
           <div className="flex h-64 items-center justify-center">

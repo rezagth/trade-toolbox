@@ -86,5 +86,5 @@ export default function FundamentalPage() {
             <span className="text-primary font-medium">SMC Entry</span>
           </div>
         </main>
-
+  )
 }

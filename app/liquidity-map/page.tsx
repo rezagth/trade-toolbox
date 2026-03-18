@@ -628,7 +628,7 @@ export default function LiquidityMapPage() {
                           <Badge variant="outline" className="text-xs px-1 py-0 h-4 border-primary/30 text-primary/70">
                             Live
                           </Badge>
-                          = Twelve Data
+                          <span className="text-xs text-muted-foreground">© Twelve Data</span>
                         </div>
                       </div>
                     </div>
@@ -639,6 +639,5 @@ export default function LiquidityMapPage() {
           </div>
         )}
       </main>
-    </div>
   )
 }

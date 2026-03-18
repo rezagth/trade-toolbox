@@ -725,6 +725,5 @@ export default function NewsImpactPage() {
           </div>
         )}
       </main>
-    </div>
   )
 }

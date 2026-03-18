@@ -1,5 +1,4 @@
 import Link from "next/link"
-import { Header } from "@/components/smc/header"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { LiveWidget } from "@/components/smc/live-widget"
@@ -199,41 +198,67 @@ const SECTIONS: Array<{ label: string; tools: Tool[] }> = [
 
 export default function Home() {
   return (
-    <div className="flex h-screen flex-col bg-background">
-      <Header
-        showNewSetup={false}
-        showBack={false}
-        variant="toolbox"
-        title="Trading Toolbox"
-        subtitle="Choisis un outil"
-      />
-
-      <div className="flex flex-1 flex-col overflow-hidden">
-        <main className="flex-1 overflow-y-auto p-4 lg:p-6">
-          <div className="mb-6">
-            <h2 className="text-lg font-semibold text-foreground">Trading Operating System</h2>
-            <p className="text-sm text-muted-foreground">
+    <div className="w-full h-full">
+      <div className="h-full overflow-y-auto">
+        <div className="p-4 md:p-6 lg:p-8 max-w-7xl mx-auto space-y-12">
+          {/* Hero Section */}
+          <div className="space-y-3 pt-2 pb-4">
+            <h1 className="text-4xl md:text-5xl font-bold bg-gradient-to-r from-foreground to-foreground/70 bg-clip-text text-transparent">
+              Trading Operating System
+            </h1>
+            <p className="text-base md:text-lg text-muted-foreground max-w-2xl">
               Analyse → Setup → Validation → Execution → Review → Optimisation
             </p>
           </div>
 
-          <LiveWidget />
-
-          <div className="mt-8 space-y-8">
-            {SECTIONS.map(({ label, tools }) => (
-              <section key={label}>
-                <h3 className="mb-4 text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-                  {label}
-                </h3>
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  {tools.map((tool) => (
-                    <ToolCard key={tool.href} {...tool} />
-                  ))}
-                </div>
-              </section>
-            ))}
+          {/* Live Widget */}
+          <div className="mt-8 mb-8">
+            <LiveWidget />
           </div>
-        </main>
+
+          {/* Tools Sections */}
+          <div className="space-y-16 pb-12">
+            {SECTIONS.map(({ label, tools }) => {
+              const sectionIcons: Record<string, React.ReactNode> = {
+                "Analyse & Contexte": <Globe className="h-5 w-5" />,
+                "Exécution & Validation": <TrendingUp className="h-5 w-5" />,
+                "Discipline & Gestion du risque": <Shield className="h-5 w-5" />,
+                "Apprentissage": <BookOpen className="h-5 w-5" />,
+                "Optimisation": <BarChart2 className="h-5 w-5" />,
+              }
+
+              return (
+                <section key={label} className="space-y-6">
+                  {/* Section Header */}
+                  <div className="flex items-center gap-3 pb-2 border-b border-border/50">
+                    <div className="flex items-center justify-center h-10 w-10 rounded-lg bg-primary/10">
+                      <span className="text-primary">
+                        {sectionIcons[label]}
+                      </span>
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <h2 className="text-lg font-semibold text-foreground tracking-tight">
+                        {label}
+                      </h2>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        {tools.length} {tools.length === 1 ? "outil" : "outils"}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Tools Grid */}
+                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    {tools.map((tool) => (
+                      <div key={tool.href}>
+                        <ToolCard {...tool} />
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )
+            })}
+          </div>
+        </div>
       </div>
     </div>
   )

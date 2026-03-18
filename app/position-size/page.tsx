@@ -319,6 +319,5 @@ export default function PositionSizePage() {
           </p>
         </div>
       </main>
-    </div>
   )
 }

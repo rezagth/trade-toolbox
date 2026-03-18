@@ -475,7 +475,8 @@ export default function PlaybooksPage() {
   }
 
   return (
-    <main className="overflow-y-auto p-4 lg:p-6">
+    <>
+      <main className="overflow-y-auto p-4 lg:p-6">
         {!mounted || loading ? (
           <div className="flex h-64 items-center justify-center">
             <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
@@ -563,6 +564,6 @@ export default function PlaybooksPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </>
   )
 }

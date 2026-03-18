@@ -759,6 +759,5 @@ export default function AnalyticsPage() {
           </div>
         )}
       </main>
-    </div>
   )
 }

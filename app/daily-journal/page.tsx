@@ -351,6 +351,5 @@ export default function DailyJournalPage() {
           </div>
         )}
       </main>
-    </div>
   )
 }

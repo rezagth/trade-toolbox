@@ -4,6 +4,12 @@ import Script from "next/script"
 import { Analytics } from "@vercel/analytics/next"
 import "./globals.css"
 
+import { SidebarProvider } from "@/components/ui/sidebar"
+import { AppSidebar } from "@/components/layout/app-sidebar"
+import { HeaderNavbar } from "@/components/layout/header-navbar"
+import { SidebarInset } from "@/components/ui/sidebar"
+import { Toaster } from "@/components/ui/toaster"
+
 const spaceGrotesk = Space_Grotesk({
   subsets: ["latin"],
   variable: "--font-space-grotesk",
@@ -86,7 +92,20 @@ export default function RootLayout({
         <Script id="strip-extension-attrs" strategy="beforeInteractive">
           {stripExtensionAttrsScript}
         </Script>
-        {children}
+
+        <SidebarProvider>
+          <div className="flex h-screen w-full overflow-hidden">
+            <AppSidebar />
+            <SidebarInset className="flex flex-col w-full">
+              <HeaderNavbar />
+              <main className="flex-1 overflow-auto">
+                {children}
+              </main>
+            </SidebarInset>
+          </div>
+        </SidebarProvider>
+
+        <Toaster />
         <Analytics />
       </body>
     </html>

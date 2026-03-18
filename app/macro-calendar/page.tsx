@@ -358,6 +358,5 @@ export default function MacroCalendarPage() {
           )}
         </div>
       </main>
-    </div>
   )
 }

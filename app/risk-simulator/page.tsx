@@ -516,6 +516,5 @@ export default function RiskSimulatorPage() {
           )}
         </div>
       </main>
-    </div>
   )
 }

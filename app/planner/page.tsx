@@ -650,6 +650,5 @@ export default function PlannerPage() {
           </div>
         )}
       </main>
-    </div>
   )
 }

@@ -287,6 +287,5 @@ export default function RiskManagerPage() {
           </div>
         )}
       </main>
-    </div>
   )
 }
