@@ -203,6 +203,11 @@ export async function GET(req: Request) {
     fetch(`${origin}/api/macro-calendar?weekStart=${mondayStr}`, fwd).then((r) => r.ok ? r.json() : null),
   ])
 
+  const [perfEU, perfGB] = await Promise.all([
+    fetch(`${origin}/api/fundamental/performance?pair=EURUSD&windowDays=30`, fwd).then((r) => r.ok ? r.json() : null),
+    fetch(`${origin}/api/fundamental/performance?pair=GBPUSD&windowDays=30`, fwd).then((r) => r.ok ? r.json() : null),
+  ])
+
   // Keep real endpoint payload only; avoid synthetic random values in reports.
   const dxy = (dxyRaw && !dxyRaw.error ? dxyRaw : {}) as DXYResponse
 
@@ -219,6 +224,7 @@ export async function GET(req: Request) {
 
   // Types pour accéder aux réponses des APIs internes
   type MacroResponse = { scores?: { USD?: { score?: number }; EUR?: { score?: number }; GBP?: { score?: number } }; eurusdBias?: string; gbpusdBias?: string }
+  type MacroResponseExtended = MacroResponse & { methodology?: string }
   type HTFResponse   = { timeframes?: { Weekly?: string; Daily?: string; H4?: string }; finalBias?: string }
 
   // Faits API — on reshape le HTF pour correspondre au type HTFData attendu
@@ -261,7 +267,7 @@ export async function GET(req: Request) {
   const normBiasGB = normalizeBias(biasGB)
 
   // Biais macro — structure réelle : { scores: { USD, EUR, GBP }, eurusdBias, gbpusdBias }
-  const macroD = macro as MacroResponse
+  const macroD = macro as MacroResponseExtended
 
   // Niveau de vigilance global du jour
   const vigilance: "Maximale" | "Élevée" | "Normale" = (
@@ -289,6 +295,24 @@ export async function GET(req: Request) {
     date: todayYMD,
     dateLabel: nowUtc.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }),
     generatedAt: nowUtc.toISOString(),
+    dataQuality: {
+      macroMethodology: macroD.methodology ?? "unknown",
+      dxySymbol: (dxyRaw as { symbol?: string })?.symbol ?? "DX-Y.NYB",
+      dxyLastUpdated: (dxyRaw as { lastUpdated?: string })?.lastUpdated ?? null,
+      dxyCandleCount: (dxyRaw as { dataQuality?: { candleCount?: number } })?.dataQuality?.candleCount ?? null,
+      eurusdRegimeChanged: (biasEU as { regimeChange?: { changed?: boolean } })?.regimeChange?.changed ?? false,
+      gbpusdRegimeChanged: (biasGB as { regimeChange?: { changed?: boolean } })?.regimeChange?.changed ?? false,
+    },
+    modelHealth: {
+      eurusd: {
+        quality: (perfEU as { stats?: { signalQualityScore?: number } })?.stats?.signalQualityScore ?? null,
+        stability: (perfEU as { stats?: { stabilityScore?: number } })?.stats?.stabilityScore ?? null,
+      },
+      gbpusd: {
+        quality: (perfGB as { stats?: { signalQualityScore?: number } })?.stats?.signalQualityScore ?? null,
+        stability: (perfGB as { stats?: { stabilityScore?: number } })?.stats?.stabilityScore ?? null,
+      },
+    },
     vigilance,
     // Sessions
     sessions,

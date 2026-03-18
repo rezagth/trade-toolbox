@@ -24,6 +24,7 @@ type BiasData = {
   finalBias: string
   confidence: number
   confidenceLabel?: string
+  regimeChange?: { changed?: boolean; from?: string | null; to?: string | null }
   macroBias: string
   dxyBias: string
   htfBias: string
@@ -105,6 +106,18 @@ type ReportData = {
   date: string
   dateLabel: string
   generatedAt: string
+  dataQuality?: {
+    macroMethodology?: string
+    dxySymbol?: string
+    dxyLastUpdated?: string | null
+    dxyCandleCount?: number | null
+    eurusdRegimeChanged?: boolean
+    gbpusdRegimeChanged?: boolean
+  }
+  modelHealth?: {
+    eurusd?: { quality?: number | null; stability?: number | null }
+    gbpusd?: { quality?: number | null; stability?: number | null }
+  }
   vigilance: "Maximale" | "Élevée" | "Normale"
   sessions: SessionInfo[]
   activeSessions: string[]
@@ -293,6 +306,11 @@ function PairCard({ pair, data }: { pair: string; data: PairData }) {
           <div>
             <p className="text-[10px] text-muted-foreground uppercase tracking-wide">Biais du jour</p>
             <p className="text-2xl font-black" style={{ color }}>{dir}</p>
+            {data.bias?.regimeChange?.changed && (
+              <p className="mt-0.5 text-[10px] font-semibold text-amber-400">
+                Changement de régime: {data.bias?.regimeChange?.from ?? "—"} → {data.bias?.regimeChange?.to ?? dir}
+              </p>
+            )}
             <div className="mt-0.5 flex gap-3 text-[11px] text-muted-foreground">
               <span>Macro: <span style={{ color: biasColor(data.bias?.macroBias) }}>{data.bias?.macroBias?.slice(0, 4)}</span></span>
               <span>DXY: <span style={{ color: biasColor(data.bias?.dxyBias) }}>{data.bias?.dxyBias?.slice(0, 4)}</span></span>
@@ -661,6 +679,7 @@ export default function DailyReportPage() {
         `EUR/USD ${biasFr(data.eurusd.bias?.finalBias)} ${biasArrow(data.eurusd.bias?.finalBias)} · Confiance API ${eurConf}% · News risk ${data.eurusd.bias?.newsRisk ?? "—"}.`,
         `GBP/USD ${biasFr(data.gbpusd.bias?.finalBias)} ${biasArrow(data.gbpusd.bias?.finalBias)} · Confiance API ${gbpConf}% · News risk ${data.gbpusd.bias?.newsRisk ?? "—"}.`,
         `Vigilance du jour: ${data.vigilance} · ${data.todayHighCount} événements high impact à venir aujourd'hui.`,
+        `Qualité: macro ${data.dataQuality?.macroMethodology ?? "—"} · DXY ${data.dataQuality?.dxySymbol ?? "DX-Y.NYB"} (${data.dataQuality?.dxyCandleCount ?? "—"} candles).`,
       ]
       let cursor = bulletList(execBullets, margin, 40, pageW - margin * 2, 6)
       cursor += 6
@@ -949,6 +968,14 @@ export default function DailyReportPage() {
                   <UtcClock />
                   <span className="text-xs text-muted-foreground/50">·</span>
                   <span className="text-xs text-muted-foreground">{data.nextSessionEvent}</span>
+                  <span className="text-xs text-muted-foreground/50">·</span>
+                  <span className="text-xs text-muted-foreground">
+                    {data.dataQuality?.dxySymbol ?? "DX-Y.NYB"} · {data.dataQuality?.dxyCandleCount ?? "—"} candles
+                  </span>
+                  <span className="text-xs text-muted-foreground/50">·</span>
+                  <span className="text-xs text-muted-foreground">
+                    MH EU {data.modelHealth?.eurusd?.quality ?? "—"}/{data.modelHealth?.eurusd?.stability ?? "—"}
+                  </span>
                 </div>
               </div>
               <div className="flex items-center gap-2">

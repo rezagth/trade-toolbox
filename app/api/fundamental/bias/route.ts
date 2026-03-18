@@ -1,7 +1,28 @@
 import { NextResponse } from "next/server"
 import { cookies } from "next/headers"
 import { AUTH_COOKIE_NAME, parseSessionValue } from "@/lib/auth"
+import { getCached, setCached } from "@/lib/fundamental-cache"
 import { aggregateBias, biasToScore, type Bias, type NewsRisk } from "@/lib/fundamental-engines"
+
+const LAST_SIGNAL_TTL_MS = 7 * 24 * 60 * 60 * 1000
+const HISTORY_TTL_MS = 365 * 24 * 60 * 60 * 1000
+const HISTORY_LIMIT = 1500
+
+type BiasHistoryEntry = {
+  pair: string
+  timestamp: string
+  finalBias: "BUY" | "SELL" | "NEUTRAL"
+  confidence: number
+  rawScore: number
+  macroBias: string
+  dxyBias: string
+  htfBias: string
+  newsRisk: NewsRisk
+  macroScore: number
+  dxyScore: number
+  htfScore: number
+  regimeChanged: boolean
+}
 
 async function getAuthenticatedUserId() {
   const cookieStore = await cookies()
@@ -114,6 +135,16 @@ export async function GET(req: Request) {
     `News risk: ${newsRisk}`,
   ]
 
+  const previousKey = `fundamental:bias:last:${pair}`
+  const previous = await getCached<{ finalBias: string; confidence: number; rawScore: number }>(previousKey)
+  const regimeChange = {
+    changed: previous ? previous.finalBias !== result.direction : false,
+    from: previous?.finalBias ?? null,
+    to: result.direction,
+    confidenceDelta: previous ? +(result.confidence - previous.confidence).toFixed(2) : 0,
+    scoreDelta: previous ? +(result.rawScore - previous.rawScore).toFixed(4) : 0,
+  }
+
   const payload = {
     pair,
     macroBias: macroBiasRaw,
@@ -140,8 +171,57 @@ export async function GET(req: Request) {
         newsRisk,
       },
     },
+    regimeChange,
+    dataQuality: {
+      macroMethodology: (macroData as { methodology?: string })?.methodology ?? "unknown",
+      dxySymbol: (dxyData as { symbol?: string })?.symbol ?? "DX-Y.NYB",
+      dxyLastUpdated: (dxyData as { lastUpdated?: string })?.lastUpdated ?? null,
+      dxyCandleCount: (dxyData as { dataQuality?: { candleCount?: number } })?.dataQuality?.candleCount ?? null,
+      htfFinalBias: (htfData as { finalBias?: string })?.finalBias ?? "Neutral",
+    },
     lastUpdated: new Date().toISOString(),
   }
+
+  const historyKey = `fundamental:bias:history:${pair}`
+  const existingHistory = await getCached<BiasHistoryEntry[]>(historyKey)
+  const history = Array.isArray(existingHistory) ? existingHistory : []
+
+  const nowIso = new Date().toISOString()
+  const latest = history.length > 0 ? history[history.length - 1] : null
+  const minutesSinceLast = latest ? (Date.now() - new Date(latest.timestamp).getTime()) / 60000 : Number.POSITIVE_INFINITY
+  const shouldAppend =
+    !latest ||
+    latest.finalBias !== result.direction ||
+    Math.abs(latest.confidence - result.confidence) >= 5 ||
+    Math.abs(latest.rawScore - result.rawScore) >= 0.05 ||
+    minutesSinceLast >= 30
+
+  if (shouldAppend) {
+    const entry: BiasHistoryEntry = {
+      pair,
+      timestamp: nowIso,
+      finalBias: result.direction,
+      confidence: result.confidence,
+      rawScore: result.rawScore,
+      macroBias: macroBiasRaw,
+      dxyBias: dxyBiasRaw,
+      htfBias: htfBiasRaw,
+      newsRisk,
+      macroScore,
+      dxyScore,
+      htfScore,
+      regimeChanged: regimeChange.changed,
+    }
+
+    const trimmed = [...history, entry].slice(-HISTORY_LIMIT)
+    await setCached(historyKey, trimmed, HISTORY_TTL_MS)
+  }
+
+  await setCached(
+    previousKey,
+    { finalBias: result.direction, confidence: result.confidence, rawScore: result.rawScore },
+    LAST_SIGNAL_TTL_MS,
+  )
 
   return NextResponse.json(payload)
 }

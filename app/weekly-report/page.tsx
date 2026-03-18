@@ -29,6 +29,7 @@ type BiasData = {
   finalBias: string
   confidence: number
   confidenceLabel?: string
+  regimeChange?: { changed?: boolean; from?: string | null; to?: string | null }
   macroBias: string
   dxyBias: string
   htfBias: string
@@ -58,6 +59,18 @@ type COTPosition = { pair: string; netPosition: number; change: number; signal: 
 type ReportData = {
   weekLabel: string
   generatedAt: string
+  dataQuality?: {
+    macroMethodology?: string
+    dxySymbol?: string
+    dxyLastUpdated?: string | null
+    dxyCandleCount?: number | null
+    eurusdRegimeChanged?: boolean
+    gbpusdRegimeChanged?: boolean
+  }
+  modelHealth?: {
+    eurusd?: { quality?: number | null; stability?: number | null }
+    gbpusd?: { quality?: number | null; stability?: number | null }
+  }
   marketRisk?: MarketRiskData
   geopolitical?: GeopoliticalData
   macroIndicators?: MacroIndicatorsDetail
@@ -183,6 +196,11 @@ function PairCard({ pair, data }: { pair: string; data: PairSection }) {
           <div>
             <p className="text-[10px] text-muted-foreground uppercase tracking-wide">Recommandation</p>
             <p className={`text-lg font-bold ${rStyle.text}`}>{data.recommendation}</p>
+            {data.bias?.regimeChange?.changed && (
+              <p className="text-[10px] font-semibold text-amber-400 mt-0.5">
+                Changement de régime: {data.bias?.regimeChange?.from ?? "—"} → {data.bias?.regimeChange?.to ?? data.bias?.finalBias}
+              </p>
+            )}
             <p className="text-[11px] text-muted-foreground mt-0.5 max-w-[220px]">{data.recommendationDetail}</p>
           </div>
           <ConfidenceRing confidence={data.bias?.confidence ?? 0} />
@@ -774,6 +792,7 @@ export default function WeeklyReportPage() {
         `EUR/USD ${biasFr(data.eurusd.bias?.finalBias)} (${ctEu}%) → ${data.eurusd.recommendation}`,
         `GBP/USD ${biasFr(data.gbpusd.bias?.finalBias)} (${ctGb}%) → ${data.gbpusd.recommendation}`,
         `Risque news prochain: ${data.nextWeek?.summary?.newsRisk} (${data.nextWeek?.summary?.futureHighImpact} high-impact).`,
+        `Qualité data: macro ${data.dataQuality?.macroMethodology ?? "—"} · DXY ${data.dataQuality?.dxySymbol ?? "DX-Y.NYB"} (${data.dataQuality?.dxyCandleCount ?? "—"} candles).`,
       ]
       cursor = bulletList(corerecs, margin, cursor, pageW - margin * 2, 5)
       cursor += 6
@@ -1319,7 +1338,10 @@ export default function WeeklyReportPage() {
               <div>
                 <h1 className="text-xl font-bold text-foreground">{data.weekLabel}</h1>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  Généré à {genTime} · Mis en cache 15 min
+                  Généré à {genTime} · Mis en cache 15 min · {data.dataQuality?.dxySymbol ?? "DX-Y.NYB"} ({data.dataQuality?.dxyCandleCount ?? "—"} candles)
+                </p>
+                <p className="text-[11px] text-muted-foreground mt-0.5">
+                  Model health · EURUSD {data.modelHealth?.eurusd?.quality ?? "—"}/{data.modelHealth?.eurusd?.stability ?? "—"} · GBPUSD {data.modelHealth?.gbpusd?.quality ?? "—"}/{data.modelHealth?.gbpusd?.stability ?? "—"}
                 </p>
               </div>
               <div className="flex items-center gap-2">

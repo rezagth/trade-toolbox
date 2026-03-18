@@ -138,6 +138,11 @@ export async function GET(req: Request) {
     fetch(`${origin}/api/macro-calendar?weekStart=${nextMondayStr}`, fwd).then((r) => r.ok ? r.json() : null),
   ])
 
+  const [perfEU, perfGB] = await Promise.all([
+    fetch(`${origin}/api/fundamental/performance?pair=EURUSD&windowDays=30`, fwd).then((r) => r.ok ? r.json() : null),
+    fetch(`${origin}/api/fundamental/performance?pair=GBPUSD&windowDays=30`, fwd).then((r) => r.ok ? r.json() : null),
+  ])
+
   // Intelligent DXY fallback: if endpoint failed, log warning and use placeholder
   const dxy = dxyRaw && !dxyRaw.error ? dxyRaw : (
     console.warn("[Weekly-Report] DXY endpoint failed, using placeholder values"),
@@ -155,7 +160,7 @@ export async function GET(req: Request) {
   // macro API returns { scores: { USD, EUR, GBP }, eurusdBias, gbpusdBias }
   // but MacroData expects { USD, EUR, GBP, eurusdBias, gbpusdBias } with flat indicator fields
   type RawMacroEntry = { score: number; indicators: Array<{ name: string; value: number }> }
-  type RawMacro = { scores: Record<string, RawMacroEntry>; eurusdBias: string; gbpusdBias: string }
+  type RawMacro = { scores: Record<string, RawMacroEntry>; eurusdBias: string; gbpusdBias: string; methodology?: string }
   const rawMacro = macro as RawMacro
   const extractMacro = (d?: RawMacroEntry): MacroIndicator => ({
     score:        d?.score ?? 0,
@@ -257,6 +262,24 @@ export async function GET(req: Request) {
   const payload = {
     weekLabel,
     generatedAt: new Date().toISOString(),
+    dataQuality: {
+      macroMethodology: rawMacro.methodology ?? "unknown",
+      dxySymbol: (rawDxy as { symbol?: string })?.symbol ?? "DX-Y.NYB",
+      dxyLastUpdated: (rawDxy as { lastUpdated?: string })?.lastUpdated ?? null,
+      dxyCandleCount: (rawDxy as { dataQuality?: { candleCount?: number } })?.dataQuality?.candleCount ?? null,
+      eurusdRegimeChanged: (biasEU as { regimeChange?: { changed?: boolean } })?.regimeChange?.changed ?? false,
+      gbpusdRegimeChanged: (biasGB as { regimeChange?: { changed?: boolean } })?.regimeChange?.changed ?? false,
+    },
+    modelHealth: {
+      eurusd: {
+        quality: (perfEU as { stats?: { signalQualityScore?: number } })?.stats?.signalQualityScore ?? null,
+        stability: (perfEU as { stats?: { stabilityScore?: number } })?.stats?.stabilityScore ?? null,
+      },
+      gbpusd: {
+        quality: (perfGB as { stats?: { signalQualityScore?: number } })?.stats?.signalQualityScore ?? null,
+        stability: (perfGB as { stats?: { stabilityScore?: number } })?.stats?.stabilityScore ?? null,
+      },
+    },
     // ── Market Risk Assessment ──
     marketRisk: {
       riskLevel: marketRisk.riskLevel,
