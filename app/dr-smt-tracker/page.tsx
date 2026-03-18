@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
-import { Header } from "@/components/smc/header"
 import { useTrackerStore, type TrackerEntry, type TrackerPayload } from "@/lib/tracker-store"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -641,13 +640,6 @@ export default function DrSmtTrackerPage() {
 
   return (
     <div className="flex h-screen flex-col bg-background">
-      <Header
-        onNewSetup={handleOpenCreate}
-        variant="tool"
-        title="DR + SMT Tracker"
-        subtitle="Backtesting, stats et edge historique"
-      />
-
       <main className="flex-1 overflow-y-auto p-4 lg:p-6">
         <div className="space-y-6 pb-6">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

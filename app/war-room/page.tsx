@@ -1,7 +1,6 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
-import { Header } from "@/components/smc/header"
 import { Download, Plus, X, Save, CheckCircle2 } from "lucide-react"
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -276,14 +275,6 @@ export default function WarRoomPage() {
 
   return (
     <div className="flex h-screen flex-col bg-background">
-      <Header
-        showNewSetup={false}
-        showBack={true}
-        variant="toolbox"
-        title="War Room"
-        subtitle="Préparation pré-session"
-      />
-
       <main className="flex-1 overflow-y-auto p-4 pb-24 lg:p-6 lg:pb-28">
         {!mounted ? (
           <div className="flex h-64 items-center justify-center">

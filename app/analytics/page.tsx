@@ -1,7 +1,6 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { Header } from "@/components/smc/header"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   AreaChart,
@@ -627,10 +626,7 @@ export default function AnalyticsPage() {
   })()
 
   return (
-    <div className="flex h-screen flex-col bg-background">
-      <Header title="Edge Analyzer" subtitle="Performance & statistiques" showBack showNewSetup={false} />
-
-      <main className="flex-1 overflow-y-auto p-4 lg:p-6">
+    <main className="overflow-y-auto p-4 lg:p-6">
         {!mounted || loading ? (
           <div className="flex h-64 items-center justify-center">
             <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />

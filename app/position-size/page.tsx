@@ -1,7 +1,6 @@
 "use client"
 
 import { useState, useMemo, useEffect } from "react"
-import { Header } from "@/components/smc/header"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Calculator, AlertCircle, Zap } from "lucide-react"
@@ -141,15 +140,7 @@ export default function PositionSizePage() {
   const directionColor = result?.direction === "BUY" ? "#27e6a3" : "#ff4d6d"
 
   return (
-    <div className="flex h-screen flex-col bg-background">
-      <Header
-        title="Position Size"
-        subtitle="Calculateur de lot size"
-        showBack
-        showNewSetup={false}
-      />
-
-      <main className="flex-1 overflow-y-auto p-4 lg:p-6">
+    <main className="overflow-y-auto p-4 lg:p-6">
         <div className="mx-auto max-w-xl space-y-4">
 
           {/* Pair selector */}

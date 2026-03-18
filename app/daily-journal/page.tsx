@@ -1,7 +1,6 @@
 "use client"
 
 import { useState, useEffect, useCallback, useRef } from "react"
-import { Header } from "@/components/smc/header"
 import { Card, CardContent } from "@/components/ui/card"
 import { ChevronLeft, ChevronRight, BookOpen, Lightbulb, Save, Search } from "lucide-react"
 
@@ -221,10 +220,7 @@ export default function DailyJournalPage() {
   const isToday = selectedDate === toYMD(new Date())
 
   return (
-    <div className="flex h-screen flex-col bg-background">
-      <Header title="Journal de Trading" subtitle="Notes quotidiennes · mindset · leçons" showBack showNewSetup={false} />
-
-      <main className="flex-1 overflow-y-auto p-4 lg:p-6">
+    <main className="overflow-y-auto p-4 lg:p-6">
         {!mounted ? (
           <div className="flex h-64 items-center justify-center">
             <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />

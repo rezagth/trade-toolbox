@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react"
 import { useStore } from "@/lib/store"
-import { Header } from "@/components/smc/header"
 import { SetupModal } from "@/components/smc/setup-modal"
 import { ValidatorDashboard } from "@/components/smc/validator-dashboard"
 
@@ -18,7 +17,7 @@ export default function ValidatorPage() {
 
   if (!mounted) {
     return (
-      <div className="flex h-screen items-center justify-center bg-background">
+      <div className="flex h-full items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-3">
           <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
           <p className="text-sm text-muted-foreground">Chargement...</p>
@@ -28,19 +27,10 @@ export default function ValidatorPage() {
   }
 
   return (
-    <div className="flex h-screen flex-col bg-background">
-      <Header
-        onNewSetup={() => setModalOpen(true)}
-        variant="tool"
-        title="SMC Setup Lab"
-        subtitle="Validation Smart Money Concept"
-      />
-
-      <div className="flex flex-1 flex-col overflow-hidden">
-        <main className="flex-1 overflow-y-auto p-4 lg:p-6">
-          <ValidatorDashboard />
-        </main>
-      </div>
+    <div className="flex h-full flex-col bg-background p-4 lg:p-6">
+      <main className="flex-1 overflow-y-auto">
+        <ValidatorDashboard />
+      </main>
 
       <SetupModal open={modalOpen} onOpenChange={setModalOpen} />
     </div>

@@ -1,7 +1,6 @@
 "use client"
 
 import { useEffect } from "react"
-import { Header } from "@/components/smc/header"
 import { Button } from "@/components/ui/button"
 import { RefreshCw } from "lucide-react"
 import { useFundamentalStore, type FundamentalPair } from "@/lib/fundamental-store"
@@ -23,17 +22,7 @@ export default function FundamentalPage() {
   }, [])
 
   return (
-    <div className="flex h-screen flex-col bg-background">
-      <Header
-        title="Fundamental Engine"
-        subtitle="Macro · DXY · HTF · Biais marché"
-        showBack
-        showNewSetup={false}
-        variant="tool"
-      />
-
-      <div className="flex flex-1 flex-col overflow-hidden">
-        <main className="flex-1 overflow-y-auto p-4 lg:p-6 space-y-4">
+    <main className="overflow-y-auto p-4 lg:p-6 space-y-4">
           {/* Controls */}
           <div className="flex items-center justify-between gap-3">
             {/* Pair selector */}
@@ -97,7 +86,5 @@ export default function FundamentalPage() {
             <span className="text-primary font-medium">SMC Entry</span>
           </div>
         </main>
-      </div>
-    </div>
-  )
+
 }

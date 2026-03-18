@@ -1,7 +1,6 @@
 "use client"
 
 import { useState, useMemo } from "react"
-import { Header } from "@/components/smc/header"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -178,16 +177,7 @@ export default function DrawdownRecoveryPage() {
   const fmtDollars = (n: number) => `$${fmt(n)}`
 
   return (
-    <div className="flex h-screen flex-col bg-background">
-      <Header
-        showNewSetup={false}
-        showBack={true}
-        variant="toolbox"
-        title="Drawdown Recovery"
-        subtitle="Calcul de récupération"
-      />
-
-      <main className="flex-1 overflow-y-auto p-4 lg:p-6">
+    <main className="overflow-y-auto p-4 lg:p-6">
         <div className="space-y-6">
 
           {/* ── Top layout: inputs left / key stats right ── */}

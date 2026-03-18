@@ -1,7 +1,6 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
-import { Header } from "@/components/smc/header"
 import { Card, CardContent } from "@/components/ui/card"
 import { ChevronLeft, ChevronRight, Calendar, RefreshCw } from "lucide-react"
 
@@ -233,15 +232,7 @@ export default function MacroCalendarPage() {
   const isCurrentWeek = mondayYMD === toYMD(getMonday(new Date()))
 
   return (
-    <div className="flex h-screen flex-col bg-background">
-      <Header
-        title="Calendrier Macro"
-        subtitle="Événements économiques · toutes devises"
-        showBack
-        showNewSetup={false}
-      />
-
-      <main className="flex-1 overflow-y-auto p-4 lg:p-6">
+    <main className="overflow-y-auto p-4 lg:p-6">
         <div className="space-y-4 max-w-4xl mx-auto">
 
           {/* Week navigation */}

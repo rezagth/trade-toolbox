@@ -1,7 +1,6 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { Header } from "@/components/smc/header"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { GitFork, Loader2, WifiOff } from "lucide-react"
 
@@ -71,15 +70,7 @@ export default function CorrelationPage() {
     : null
 
   return (
-    <div className="flex h-screen flex-col bg-background">
-      <Header
-        title="Corrélation"
-        subtitle={`Matrice ${period}j — EUR GBP JPY Gold DXY`}
-        showBack
-        showNewSetup={false}
-      />
-
-      <main className="flex-1 overflow-y-auto p-4 lg:p-6">
+    <main className="overflow-y-auto p-4 lg:p-6">
 
         {/* Period selector — always visible once mounted */}
         {mounted && (

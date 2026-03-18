@@ -1,7 +1,6 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
-import { Header } from "@/components/smc/header"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   TrendingUp, TrendingDown, Minus, RefreshCw,
@@ -940,13 +939,6 @@ export default function DailyReportPage() {
 
   return (
     <div className="flex h-screen flex-col bg-background">
-      <Header
-        title="Briefing Journalier"
-        subtitle="Analyse du jour · Sessions · Biais · Checklist"
-        showBack
-        showNewSetup={false}
-      />
-
       <main className="flex-1 overflow-y-auto p-4 lg:p-6">
         {!mounted || loading ? (
           <div className="flex h-64 items-center justify-center">

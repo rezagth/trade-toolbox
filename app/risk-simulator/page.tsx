@@ -1,7 +1,6 @@
 "use client"
 
 import { useState, useCallback } from "react"
-import { Header } from "@/components/smc/header"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -250,15 +249,7 @@ export default function RiskSimulatorPage() {
   )
 
   return (
-    <div className="flex h-screen flex-col bg-background">
-      <Header
-        title="Risk Simulator"
-        subtitle="Monte Carlo"
-        showBack
-        showNewSetup={false}
-      />
-
-      <main className="flex-1 overflow-y-auto p-4 lg:p-6">
+    <main className="overflow-y-auto p-4 lg:p-6">
         <div className="space-y-6">
           {/* Params */}
           <Card className="card-elevated border-border/80">
