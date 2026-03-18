@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   TrendingUp, TrendingDown, Minus, RefreshCw,
   CheckCircle, XCircle, Clock, AlertTriangle,
-  Zap, Activity,
+  Zap, Activity, Download, Globe, Target, Shield,
 } from "lucide-react"
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -23,10 +23,21 @@ type SessionInfo = {
 type BiasData = {
   finalBias: string
   confidence: number
+  confidenceLabel?: string
   macroBias: string
   dxyBias: string
   htfBias: string
   newsRisk: string
+  reasons?: string[]
+  explanation?: {
+    summary?: string
+    drivers?: {
+      macro?: string
+      dxy?: string
+      htf?: string
+      newsRisk?: string
+    }
+  }
 }
 
 type CalEvent = {
@@ -52,6 +63,44 @@ type PairData = {
   checklist: CheckItem[]
 }
 
+type MarketRiskData = {
+  riskLevel: "Low" | "Medium" | "High"
+  vixLevel: "Normal" | "Elevated" | "Extreme"
+  signals: string[]
+  vixValue?: number
+}
+
+type GeopoliticalEvent = {
+  region: string
+  description: string
+  impact: "Critical" | "High" | "Medium" | "Low"
+  affectedCurrencies: string[]
+  probability: "Imminent" | "High" | "Medium" | "Low"
+}
+
+type GeopoliticalData = {
+  events: GeopoliticalEvent[]
+  overallRisk: "Critical" | "High" | "Medium" | "Low"
+  tradingImplications: string
+}
+
+type MarketScenario = {
+  name: string
+  probability: number
+  conditions: string[]
+  targets: Record<string, { eurusd: number; gbpusd: number }>
+  volatility: "Low" | "Medium" | "High"
+}
+
+type COTPosition = {
+  pair: string
+  netPosition: number
+  change: number
+  signal: "Bullish" | "Bearish" | "Neutral"
+  extremity: "Record" | "Elevated" | "Neutral" | "Extreme Short"
+  interpretation: string
+}
+
 type ReportData = {
   date: string
   dateLabel: string
@@ -62,6 +111,10 @@ type ReportData = {
   nextSessionEvent: string
   dxy: { price: number; trend: string; ema50: number; ema200: number }
   macro: { USD: number; EUR: number; GBP: number; eurusdBias: string; gbpusdBias: string }
+  marketRisk?: MarketRiskData
+  geopolitical?: GeopoliticalData
+  scenarios?: MarketScenario[]
+  positioning?: COTPosition[]
   eurusd: PairData
   gbpusd: PairData
   todayEvents: CalEvent[]
@@ -275,6 +328,112 @@ function PairCard({ pair, data }: { pair: string; data: PairData }) {
             </div>
           ))}
         </div>
+
+        {/* Pourquoi ce biais */}
+        {data.bias?.reasons && data.bias.reasons.length > 0 && (
+          <div className="space-y-1.5 rounded-lg bg-secondary/20 px-3 py-2">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground/70">Pourquoi ce biais</p>
+            {data.bias.reasons.slice(0, 4).map((reason, i) => (
+              <div key={i} className="flex items-start gap-2 text-[11px] text-muted-foreground">
+                <span className="text-primary">▸</span>
+                <span>{reason}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+function RiskContextCard({ risk }: { risk?: MarketRiskData }) {
+  if (!risk) return null
+  const color = risk.riskLevel === "High" ? "text-[#ff4d6d]" : risk.riskLevel === "Medium" ? "text-amber-400" : "text-[#27e6a3]"
+
+  return (
+    <Card className="card-elevated border-border/80">
+      <CardHeader className="pb-2">
+        <CardTitle className="flex items-center gap-2 text-sm font-semibold text-foreground">
+          <AlertTriangle className="h-4 w-4 text-primary" />
+          Risque Marché
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-2 text-xs">
+        <p className="text-muted-foreground">Niveau global: <span className={`font-bold ${color}`}>{risk.riskLevel}</span></p>
+        <p className="text-muted-foreground">VIX: <span className="text-foreground font-semibold">{risk.vixValue?.toFixed(2) ?? "—"}</span> ({risk.vixLevel})</p>
+        {(risk.signals ?? []).slice(0, 2).map((s, i) => (
+          <div key={i} className="flex items-start gap-2 text-muted-foreground">
+            <span className="text-primary">▸</span>
+            <span>{s}</span>
+          </div>
+        ))}
+      </CardContent>
+    </Card>
+  )
+}
+
+function GeopoliticalCard({ geopolitical }: { geopolitical?: GeopoliticalData }) {
+  if (!geopolitical) return null
+  return (
+    <Card className="card-elevated border-border/80">
+      <CardHeader className="pb-2">
+        <CardTitle className="flex items-center gap-2 text-sm font-semibold text-foreground">
+          <Globe className="h-4 w-4 text-primary" />
+          Géopolitique
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-2 text-xs text-muted-foreground">
+        <p>Risque global: <span className="font-semibold text-foreground">{geopolitical.overallRisk}</span></p>
+        {(geopolitical.events ?? []).slice(0, 2).map((e, i) => (
+          <div key={i} className="rounded-lg bg-secondary/20 p-2">
+            <p className="font-semibold text-foreground">{e.region} · {e.probability}</p>
+            <p>{e.description}</p>
+          </div>
+        ))}
+      </CardContent>
+    </Card>
+  )
+}
+
+function ScenarioCard({ scenarios }: { scenarios?: MarketScenario[] }) {
+  if (!scenarios || scenarios.length === 0) return null
+  return (
+    <Card className="card-elevated border-border/80">
+      <CardHeader className="pb-2">
+        <CardTitle className="flex items-center gap-2 text-sm font-semibold text-foreground">
+          <Target className="h-4 w-4 text-primary" />
+          Scénarios
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-2 text-xs text-muted-foreground">
+        {scenarios.slice(0, 2).map((s, i) => (
+          <div key={i} className="rounded-lg bg-secondary/20 p-2">
+            <p className="font-semibold text-foreground">{s.name} ({s.probability}%)</p>
+            <p className="mt-1">EUR/USD cible: {s.targets?.target?.eurusd?.toFixed(4) ?? "—"} · GBP/USD: {s.targets?.target?.gbpusd?.toFixed(4) ?? "—"}</p>
+          </div>
+        ))}
+      </CardContent>
+    </Card>
+  )
+}
+
+function COTCard({ positioning }: { positioning?: COTPosition[] }) {
+  if (!positioning || positioning.length === 0) return null
+  return (
+    <Card className="card-elevated border-border/80">
+      <CardHeader className="pb-2">
+        <CardTitle className="flex items-center gap-2 text-sm font-semibold text-foreground">
+          <Shield className="h-4 w-4 text-primary" />
+          Positionnement COT
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-2 text-xs text-muted-foreground">
+        {positioning.slice(0, 2).map((p, i) => (
+          <div key={i} className="rounded-lg bg-secondary/20 p-2">
+            <p className="font-semibold text-foreground">{p.pair} · {p.signal}</p>
+            <p>Position: {p.netPosition > 0 ? `+${p.netPosition}` : p.netPosition}K · Δ {p.change > 0 ? `+${p.change}` : p.change}K</p>
+          </div>
+        ))}
       </CardContent>
     </Card>
   )
@@ -313,6 +472,7 @@ export default function DailyReportPage() {
   const [mounted, setMounted] = useState(false)
   const [loading, setLoading] = useState(true)
   const [data, setData] = useState<ReportData | null>(null)
+  const [exporting, setExporting] = useState(false)
 
   const load = useCallback(() => {
     setLoading(true)
@@ -334,6 +494,428 @@ export default function DailyReportPage() {
     const id = setInterval(load, 5 * 60 * 1000)
     return () => clearInterval(id)
   }, [mounted, load])
+
+  const exportPDF = async () => {
+    if (!data) return
+    setExporting(true)
+    try {
+      const { default: jsPDF } = await import("jspdf")
+      const { default: autoTable } = await import("jspdf-autotable")
+
+      const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" })
+      const pageW = doc.internal.pageSize.getWidth()
+      const pageH = doc.internal.pageSize.getHeight()
+      const margin = 14
+
+      const palette = {
+        ink: [17, 24, 39] as [number, number, number],
+        muted: [100, 116, 139] as [number, number, number],
+        accent: [14, 165, 233] as [number, number, number],
+        deep: [15, 23, 42] as [number, number, number],
+        line: [203, 213, 225] as [number, number, number],
+      }
+
+      const biasFr = (v?: string) => {
+        if (v === "Bullish") return "HAUSSIER"
+        if (v === "Bearish") return "BAISSIER"
+        return "NEUTRE"
+      }
+
+      const biasArrow = (v?: string) => {
+        if (v === "Bullish") return "▲"
+        if (v === "Bearish") return "▼"
+        return "►"
+      }
+
+      const sectionHeader = (index: string, title: string, y: number) => {
+        doc.setDrawColor(...palette.line)
+        doc.setLineWidth(0.3)
+        doc.line(margin, y + 2, pageW - margin, y + 2)
+        doc.setFont("helvetica", "bold")
+        doc.setFontSize(11)
+        doc.setTextColor(...palette.muted)
+        doc.text(`${index}  —  ${title.toUpperCase()}`, margin, y)
+      }
+
+      const paragraph = (text: string, x: number, y: number, width: number, maxLines = 10) => {
+        doc.setFont("helvetica", "normal")
+        doc.setFontSize(10)
+        doc.setTextColor(...palette.ink)
+        const lines = (doc.splitTextToSize(text, width) as string[]).slice(0, maxLines)
+        doc.text(lines, x, y)
+        return y + lines.length * 4.8
+      }
+
+      const bulletList = (items: string[], x: number, y: number, width: number, maxItems = 6) => {
+        let cursor = y
+        items.slice(0, maxItems).forEach((item) => {
+          const lines = doc.splitTextToSize(item, width - 5) as string[]
+          doc.setFont("helvetica", "normal")
+          doc.setFontSize(10)
+          doc.setTextColor(...palette.ink)
+          doc.text("▸", x, cursor)
+          doc.text(lines, x + 5, cursor)
+          cursor += lines.length * 4.7 + 1.5
+        })
+        return cursor
+      }
+
+      const addFooter = (label = "TRADE TOOLBOX — BRIEFING JOURNALIER") => {
+        const pageCount = doc.getNumberOfPages()
+        for (let i = 1; i <= pageCount; i++) {
+          doc.setPage(i)
+          doc.setDrawColor(...palette.line)
+          doc.setLineWidth(0.2)
+          doc.line(margin, pageH - 12, pageW - margin, pageH - 12)
+          doc.setFont("helvetica", "normal")
+          doc.setFontSize(8)
+          doc.setTextColor(...palette.muted)
+          doc.text(label, margin, pageH - 8)
+          doc.text(`${i}`, pageW - margin, pageH - 8, { align: "right" })
+        }
+      }
+
+      const eurConf = Math.round((data.eurusd.bias?.confidence ?? 0) * 100)
+      const gbpConf = Math.round((data.gbpusd.bias?.confidence ?? 0) * 100)
+
+      // Page 1: cover
+      doc.setFillColor(...palette.deep)
+      doc.rect(0, 0, pageW, 38, "F")
+      doc.setFillColor(241, 245, 249)
+      doc.rect(0, 38, pageW, pageH - 38, "F")
+      doc.setDrawColor(...palette.accent)
+      doc.setLineWidth(1.3)
+      doc.line(margin, 47, pageW - margin, 47)
+
+      doc.setFont("helvetica", "bold")
+      doc.setFontSize(17)
+      doc.setTextColor(255, 255, 255)
+      doc.text("T R A D E   T O O L B O X", margin, 22)
+
+      doc.setFont("helvetica", "bold")
+      doc.setFontSize(28)
+      doc.setTextColor(...palette.ink)
+      doc.text("BRIEFING JOURNALIER", margin, 78)
+
+      doc.setFont("helvetica", "bold")
+      doc.setFontSize(14)
+      doc.setTextColor(...palette.muted)
+      doc.text(data.dateLabel.toUpperCase(), margin, 90)
+
+      doc.setFont("helvetica", "normal")
+      doc.setFontSize(11)
+      doc.setTextColor(...palette.ink)
+      doc.text("ANALYSE FONDAMENTALE INTRADAY", margin, 104)
+      doc.text("EUR/USD  ·  GBP/USD  ·  DOLLAR INDEX", margin, 112)
+
+      doc.setFillColor(255, 255, 255)
+      doc.setDrawColor(...palette.line)
+      doc.roundedRect(margin, 128, pageW - margin * 2, 56, 2, 2, "FD")
+
+      doc.setFont("helvetica", "bold")
+      doc.setFontSize(10)
+      doc.setTextColor(...palette.muted)
+      doc.text("SYNTHÈSE API", margin + 4, 136)
+
+      doc.setFont("helvetica", "bold")
+      doc.setFontSize(13)
+      doc.setTextColor(...palette.ink)
+      doc.text(`VIGILANCE: ${data.vigilance.toUpperCase()}`, margin + 4, 146)
+      doc.text(`EUR/USD: ${biasFr(data.eurusd.bias?.finalBias)} ${biasArrow(data.eurusd.bias?.finalBias)} (${eurConf}%)`, margin + 4, 154)
+      doc.text(`GBP/USD: ${biasFr(data.gbpusd.bias?.finalBias)} ${biasArrow(data.gbpusd.bias?.finalBias)} (${gbpConf}%)`, margin + 4, 162)
+
+      doc.setFont("helvetica", "normal")
+      doc.setFontSize(9)
+      doc.setTextColor(...palette.muted)
+      doc.text(`DXY ${data.dxy?.trend ?? "—"} ${data.dxy?.price?.toFixed(2) ?? "—"} · Events HIGH aujourd'hui: ${data.todayHighCount}`, margin + 4, 172)
+
+      // Page 2: table des matières
+      doc.addPage()
+      sectionHeader("00", "Table des matières", 24)
+      doc.setFont("helvetica", "normal")
+      doc.setFontSize(12)
+      doc.setTextColor(...palette.ink)
+      const toc = [
+        "01 Résumé Exécutif",
+        "02 Sessions & Vigilance",
+        "03 Risque Marché",
+        "04 Événements Géopolitiques",
+        "05 Scénarios de Marché",
+        "06 Positionnement COT",
+        "07 Analyse EUR/USD",
+        "08 Analyse GBP/USD",
+        "09 Calendrier du Jour",
+        "10 Tableau Macro Intraday",
+      ]
+      let tocY = 42
+      toc.forEach((line) => {
+        doc.text(line, margin, tocY)
+        tocY += 13
+      })
+
+      // Page 3: résumé
+      doc.addPage()
+      sectionHeader("01", "Résumé Exécutif", 24)
+      const execBullets = [
+        `DXY ${data.dxy?.trend ?? "Neutral"} à ${data.dxy?.price?.toFixed(2) ?? "—"} (EMA50 ${data.dxy?.ema50?.toFixed(2) ?? "—"} / EMA200 ${data.dxy?.ema200?.toFixed(2) ?? "—"}).`,
+        `EUR/USD ${biasFr(data.eurusd.bias?.finalBias)} ${biasArrow(data.eurusd.bias?.finalBias)} · Confiance API ${eurConf}% · News risk ${data.eurusd.bias?.newsRisk ?? "—"}.`,
+        `GBP/USD ${biasFr(data.gbpusd.bias?.finalBias)} ${biasArrow(data.gbpusd.bias?.finalBias)} · Confiance API ${gbpConf}% · News risk ${data.gbpusd.bias?.newsRisk ?? "—"}.`,
+        `Vigilance du jour: ${data.vigilance} · ${data.todayHighCount} événements high impact à venir aujourd'hui.`,
+      ]
+      let cursor = bulletList(execBullets, margin, 40, pageW - margin * 2, 6)
+      cursor += 6
+      doc.setFont("helvetica", "bold")
+      doc.setFontSize(11)
+      doc.setTextColor(...palette.muted)
+      doc.text("Insights API prioritaires", margin, cursor)
+      cursor += 7
+      const topInsights = [
+        ...(data.eurusd.insights ?? []).slice(0, 2),
+        ...(data.gbpusd.insights ?? []).slice(0, 2),
+      ]
+      bulletList(topInsights.length > 0 ? topInsights : ["Aucun insight disponible via API."], margin, cursor, pageW - margin * 2, 4)
+
+      // Page 4: sessions + DXY + macro
+      doc.addPage()
+      sectionHeader("02", "Sessions & Vigilance", 24)
+      doc.setFont("helvetica", "normal")
+      doc.setFontSize(10)
+      doc.setTextColor(...palette.ink)
+      doc.text(`Next session event: ${data.nextSessionEvent}`, margin, 36)
+
+      autoTable(doc, {
+        startY: 42,
+        head: [["Session", "Status", "Open UTC", "Close UTC", "Open in (min)", "Close in (min)"]],
+        body: (data.sessions ?? []).map((s) => [
+          s.name,
+          s.status,
+          s.opensAt,
+          s.closesAt,
+          s.minutesUntilOpen ?? "—",
+          s.minutesUntilClose ?? "—",
+        ]),
+        theme: "grid",
+        margin: { left: margin, right: margin },
+        styles: { fontSize: 8, textColor: palette.ink },
+        headStyles: { fillColor: palette.deep, textColor: [255, 255, 255], fontSize: 8.5 },
+      })
+
+      let sY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 8
+      doc.setFont("helvetica", "bold")
+      doc.setFontSize(11)
+      doc.setTextColor(...palette.muted)
+      doc.text("Contexte marché (API)", margin, sY)
+      sY += 7
+      paragraph(
+        `DXY ${data.dxy?.trend ?? "—"} (${data.dxy?.price?.toFixed(2) ?? "—"}) · USD ${data.macro?.USD ?? "—"} · EUR ${data.macro?.EUR ?? "—"} · GBP ${data.macro?.GBP ?? "—"}.`,
+        margin,
+        sY,
+        pageW - margin * 2,
+        10,
+      )
+
+      // Page 5: risque marche
+      doc.addPage()
+      sectionHeader("03", "Risque Marché", 24)
+      doc.setFont("helvetica", "bold")
+      doc.setFontSize(12)
+      doc.setTextColor(...palette.ink)
+      doc.text(`Niveau global: ${data.marketRisk?.riskLevel ?? "—"}`, margin, 40)
+      doc.setFont("helvetica", "normal")
+      doc.setFontSize(10)
+      doc.setTextColor(...palette.muted)
+      doc.text(`VIX: ${data.marketRisk?.vixValue?.toFixed(2) ?? "—"} (${data.marketRisk?.vixLevel ?? "—"})`, margin, 48)
+      doc.setFont("helvetica", "bold")
+      doc.setFontSize(11)
+      doc.setTextColor(...palette.muted)
+      doc.text("Signaux prioritaires", margin, 62)
+      bulletList(data.marketRisk?.signals ?? ["Aucun signal de risque disponible."], margin, 70, pageW - margin * 2, 6)
+
+      // Page 6: geopolitique
+      doc.addPage()
+      sectionHeader("04", "Événements Géopolitiques", 24)
+      doc.setFont("helvetica", "bold")
+      doc.setFontSize(11)
+      doc.setTextColor(...palette.ink)
+      doc.text(`Risque géopolitique: ${data.geopolitical?.overallRisk ?? "—"}`, margin, 40)
+      let geoY = 52
+      ;(data.geopolitical?.events ?? []).slice(0, 4).forEach((evt) => {
+        doc.setFont("helvetica", "bold")
+        doc.setFontSize(10)
+        doc.setTextColor(...palette.accent)
+        doc.text(`${evt.region} — ${evt.probability}`, margin, geoY)
+        geoY += 6
+        geoY = paragraph(evt.description, margin + 2, geoY, pageW - margin * 2 - 2, 6)
+        geoY += 2
+      })
+
+      // Page 7: scenarios
+      doc.addPage()
+      sectionHeader("05", "Scénarios de Marché", 24)
+      let scenY = 40
+      ;(data.scenarios ?? []).slice(0, 3).forEach((scenario) => {
+        doc.setFont("helvetica", "bold")
+        doc.setFontSize(11)
+        doc.setTextColor(...palette.ink)
+        doc.text(`${scenario.name} (${scenario.probability}%)`, margin, scenY)
+        scenY += 6
+        doc.setFont("helvetica", "normal")
+        doc.setFontSize(9)
+        doc.setTextColor(...palette.muted)
+        doc.text(
+          `Targets: EUR/USD ${scenario.targets?.target?.eurusd?.toFixed(4) ?? "—"} · GBP/USD ${scenario.targets?.target?.gbpusd?.toFixed(4) ?? "—"} · Vol: ${scenario.volatility}`,
+          margin + 2,
+          scenY,
+        )
+        scenY += 6
+        scenY = bulletList(scenario.conditions ?? [], margin + 2, scenY, pageW - margin * 2 - 2, 2)
+        scenY += 3
+      })
+
+      // Page 8: COT
+      doc.addPage()
+      sectionHeader("06", "Positionnement COT", 24)
+      autoTable(doc, {
+        startY: 38,
+        head: [["Pair", "Signal", "Net", "Changement", "Extremite"]],
+        body: (data.positioning ?? []).map((p) => [
+          p.pair,
+          p.signal,
+          `${p.netPosition > 0 ? "+" : ""}${p.netPosition}K`,
+          `${p.change > 0 ? "+" : ""}${p.change}K`,
+          p.extremity,
+        ]),
+        theme: "grid",
+        margin: { left: margin, right: margin },
+        styles: { fontSize: 8, textColor: palette.ink },
+        headStyles: { fillColor: palette.deep, textColor: [255, 255, 255], fontSize: 8.5 },
+      })
+
+      // Page 9: EURUSD
+      doc.addPage()
+      sectionHeader("07", "Analyse EUR/USD", 24)
+      doc.setFont("helvetica", "bold")
+      doc.setFontSize(15)
+      doc.setTextColor(...palette.ink)
+      doc.text(`BIAIS EUR/USD: ${biasFr(data.eurusd.bias?.finalBias)} ${biasArrow(data.eurusd.bias?.finalBias)}`, margin, 40)
+      doc.setFont("helvetica", "normal")
+      doc.setFontSize(10)
+      doc.setTextColor(...palette.muted)
+      doc.text(`Confiance API: ${eurConf}% · News risk: ${data.eurusd.bias?.newsRisk ?? "—"}`, margin, 48)
+      doc.text(`HTF API: W1 ${data.eurusd.htf?.weekly ?? "—"} · D1 ${data.eurusd.htf?.daily ?? "—"} · H4 ${data.eurusd.htf?.h4 ?? "—"}`, margin, 55)
+      doc.setFont("helvetica", "bold")
+      doc.setFontSize(11)
+      doc.setTextColor(...palette.muted)
+      doc.text("Checklist EUR/USD", margin, 68)
+      autoTable(doc, {
+        startY: 72,
+        head: [["Critère", "Statut"]],
+        body: (data.eurusd.checklist ?? []).map((c) => [c.label, c.ok ? "OK" : "KO"]),
+        theme: "grid",
+        margin: { left: margin, right: margin },
+        styles: { fontSize: 8, textColor: palette.ink },
+        headStyles: { fillColor: palette.deep, textColor: [255, 255, 255], fontSize: 8.5 },
+      })
+      const eurY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 8
+      doc.setFont("helvetica", "bold")
+      doc.setFontSize(11)
+      doc.setTextColor(...palette.muted)
+      doc.text("Insights EUR/USD (API)", margin, eurY)
+      const eurInsightsEnd = bulletList(data.eurusd.insights ?? [], margin, eurY + 7, pageW - margin * 2, 4)
+      doc.setFont("helvetica", "bold")
+      doc.setFontSize(10)
+      doc.setTextColor(...palette.muted)
+      doc.text("Pourquoi ce biais", margin, eurInsightsEnd + 6)
+      bulletList(data.eurusd.bias?.reasons ?? [], margin, eurInsightsEnd + 12, pageW - margin * 2, 3)
+
+      // Page 10: GBPUSD
+      doc.addPage()
+      sectionHeader("08", "Analyse GBP/USD", 24)
+      doc.setFont("helvetica", "bold")
+      doc.setFontSize(15)
+      doc.setTextColor(...palette.ink)
+      doc.text(`BIAIS GBP/USD: ${biasFr(data.gbpusd.bias?.finalBias)} ${biasArrow(data.gbpusd.bias?.finalBias)}`, margin, 40)
+      doc.setFont("helvetica", "normal")
+      doc.setFontSize(10)
+      doc.setTextColor(...palette.muted)
+      doc.text(`Confiance API: ${gbpConf}% · News risk: ${data.gbpusd.bias?.newsRisk ?? "—"}`, margin, 48)
+      doc.text(`HTF API: W1 ${data.gbpusd.htf?.weekly ?? "—"} · D1 ${data.gbpusd.htf?.daily ?? "—"} · H4 ${data.gbpusd.htf?.h4 ?? "—"}`, margin, 55)
+      doc.setFont("helvetica", "bold")
+      doc.setFontSize(11)
+      doc.setTextColor(...palette.muted)
+      doc.text("Checklist GBP/USD", margin, 68)
+      autoTable(doc, {
+        startY: 72,
+        head: [["Critère", "Statut"]],
+        body: (data.gbpusd.checklist ?? []).map((c) => [c.label, c.ok ? "OK" : "KO"]),
+        theme: "grid",
+        margin: { left: margin, right: margin },
+        styles: { fontSize: 8, textColor: palette.ink },
+        headStyles: { fillColor: palette.deep, textColor: [255, 255, 255], fontSize: 8.5 },
+      })
+      const gbpY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 8
+      doc.setFont("helvetica", "bold")
+      doc.setFontSize(11)
+      doc.setTextColor(...palette.muted)
+      doc.text("Insights GBP/USD (API)", margin, gbpY)
+      const gbpInsightsEnd = bulletList(data.gbpusd.insights ?? [], margin, gbpY + 7, pageW - margin * 2, 4)
+      doc.setFont("helvetica", "bold")
+      doc.setFontSize(10)
+      doc.setTextColor(...palette.muted)
+      doc.text("Pourquoi ce biais", margin, gbpInsightsEnd + 6)
+      bulletList(data.gbpusd.bias?.reasons ?? [], margin, gbpInsightsEnd + 12, pageW - margin * 2, 3)
+
+      // Page 11: calendrier du jour
+      doc.addPage()
+      sectionHeader("09", "Calendrier du Jour", 24)
+      autoTable(doc, {
+        startY: 34,
+        head: [["Heure", "Devise", "Événement", "Impact", "Préc.", "Prévu", "Réel"]],
+        body: (data.todayEvents ?? []).map((e) => [
+          e.time,
+          e.currency,
+          e.event,
+          e.impact,
+          e.previous ?? "—",
+          e.forecast ?? "—",
+          e.actual ?? "—",
+        ]),
+        theme: "grid",
+        margin: { left: margin, right: margin },
+        styles: { fontSize: 8, textColor: palette.ink },
+        headStyles: { fillColor: palette.deep, textColor: [255, 255, 255], fontSize: 8.5 },
+      })
+
+      // Page 12: tableau macro intraday
+      doc.addPage()
+      sectionHeader("10", "Tableau Macro Intraday", 24)
+      autoTable(doc, {
+        startY: 34,
+        head: [["Bloc", "Valeur API"]],
+        body: [
+          ["DXY Price", data.dxy?.price?.toFixed(2) ?? "—"],
+          ["DXY Trend", data.dxy?.trend ?? "—"],
+          ["DXY EMA50", data.dxy?.ema50?.toFixed(2) ?? "—"],
+          ["DXY EMA200", data.dxy?.ema200?.toFixed(2) ?? "—"],
+          ["Macro USD", `${data.macro?.USD ?? "—"}`],
+          ["Macro EUR", `${data.macro?.EUR ?? "—"}`],
+          ["Macro GBP", `${data.macro?.GBP ?? "—"}`],
+          ["Macro Bias EURUSD", data.macro?.eurusdBias ?? "—"],
+          ["Macro Bias GBPUSD", data.macro?.gbpusdBias ?? "—"],
+          ["Generated At", new Date(data.generatedAt).toLocaleString("fr-FR")],
+        ],
+        theme: "grid",
+        margin: { left: margin, right: margin },
+        styles: { fontSize: 8.5, textColor: palette.ink },
+        headStyles: { fillColor: palette.deep, textColor: [255, 255, 255], fontSize: 8.5 },
+      })
+
+      addFooter()
+      doc.save(`briefing-journalier-${data.date}.pdf`)
+    } finally {
+      setExporting(false)
+    }
+  }
 
   const vigilStyle = data ? VIGIL_STYLE[data.vigilance] : VIGIL_STYLE.Normale
 
@@ -370,6 +952,14 @@ export default function DailyReportPage() {
                 </div>
               </div>
               <div className="flex items-center gap-2">
+                <button
+                  onClick={exportPDF}
+                  disabled={exporting}
+                  className="flex items-center gap-1 rounded-lg border border-border/60 bg-secondary/20 px-2.5 py-1.5 text-[11px] text-muted-foreground hover:text-foreground transition-all disabled:opacity-50"
+                >
+                  <Download className="h-3 w-3" />
+                  {exporting ? "Export…" : "PDF"}
+                </button>
                 {/* Vigilance badge */}
                 <div className={`flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-bold ${vigilStyle.border} ${vigilStyle.bg} ${vigilStyle.text}`}>
                   <span className={`h-2 w-2 rounded-full animate-pulse ${vigilStyle.dot}`} />
@@ -384,6 +974,39 @@ export default function DailyReportPage() {
                 </button>
               </div>
             </div>
+
+            {/* ── Résumé exécutif (style rapport) ── */}
+            <Card className="card-elevated border-border/80">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-semibold text-foreground">Résumé exécutif</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2 text-sm text-muted-foreground">
+                <div className="flex items-start gap-2">
+                  <span className="text-primary">▸</span>
+                  <p>
+                    Vigilance {data.vigilance} · {data.todayHighCount} événements high impact à venir aujourd&apos;hui.
+                  </p>
+                </div>
+                <div className="flex items-start gap-2">
+                  <span className="text-primary">▸</span>
+                  <p>
+                    DXY {data.dxy?.trend ?? "Neutral"} à {data.dxy?.price?.toFixed(2) ?? "—"} · EMA50 {data.dxy?.ema50?.toFixed(2) ?? "—"} · EMA200 {data.dxy?.ema200?.toFixed(2) ?? "—"}.
+                  </p>
+                </div>
+                <div className="flex items-start gap-2">
+                  <span className="text-primary">▸</span>
+                  <p>
+                    EUR/USD {data.eurusd.bias?.finalBias ?? "Neutral"} ({Math.round((data.eurusd.bias?.confidence ?? 0) * 100)}%) · {data.eurusd.insights?.[0] ?? "Pas d&apos;insight"}
+                  </p>
+                </div>
+                <div className="flex items-start gap-2">
+                  <span className="text-primary">▸</span>
+                  <p>
+                    GBP/USD {data.gbpusd.bias?.finalBias ?? "Neutral"} ({Math.round((data.gbpusd.bias?.confidence ?? 0) * 100)}%) · {data.gbpusd.insights?.[0] ?? "Pas d&apos;insight"}
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
 
             {/* ── Sessions ── */}
             <div className="space-y-2">
@@ -425,6 +1048,14 @@ export default function DailyReportPage() {
                   </Card>
                 )
               })}
+            </div>
+
+            {/* ── Contexte enrichi (comme hebdo, version compacte) ── */}
+            <div className="grid gap-3 lg:grid-cols-2">
+              <RiskContextCard risk={data.marketRisk} />
+              <GeopoliticalCard geopolitical={data.geopolitical} />
+              <ScenarioCard scenarios={data.scenarios} />
+              <COTCard positioning={data.positioning} />
             </div>
 
             {/* ── Paires ── */}

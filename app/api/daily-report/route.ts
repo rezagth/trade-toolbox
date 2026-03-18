@@ -2,9 +2,16 @@ import { NextResponse } from "next/server"
 import { cookies } from "next/headers"
 import { AUTH_COOKIE_NAME, parseSessionValue } from "@/lib/auth"
 import { getCached, setCached } from "@/lib/fundamental-cache"
+import {
+  getMacroIndicators,
+  assessMarketRisk,
+  generateGeopoliticalAssessment,
+  generateScenarios,
+  generateCOTData,
+} from "@/lib/fred-engine"
 
 const CACHE_TTL_MS = 5 * 60 * 1000 // 5 min — données du jour actualisées fréquemment
-const CACHE_SCHEMA_VERSION = "v2"
+const CACHE_SCHEMA_VERSION = "v5"
 
 async function getAuthenticatedUserId() {
   const cookieStore = await cookies()
@@ -82,7 +89,19 @@ type CalEvent = { date: string; event: string; currency: string; time: string; i
 type BiasData = { finalBias: string; confidence: number; macroBias: string; dxyBias: string; htfBias: string; newsRisk: string }
 type HTFData  = { weekly?: { bias: string }; daily?: { bias: string }; h4?: { bias: string }; finalBias?: string }
 type DXYData  = { price: number; trend: string; ema200: number; ema50: number }
-type DXYResponse = { currentPrice?: number; trend?: string; ema200?: number; ema50?: number }
+type MarketRiskData = { riskLevel: "Low" | "Medium" | "High"; vixLevel: "Normal" | "Elevated" | "Extreme"; signals: string[]; vixValue?: number }
+type GeopoliticalEvent = { region: string; description: string; impact: "Critical" | "High" | "Medium" | "Low"; affectedCurrencies: string[]; probability: "Imminent" | "High" | "Medium" | "Low" }
+type GeopoliticalData = { events: GeopoliticalEvent[]; overallRisk: "Critical" | "High" | "Medium" | "Low"; tradingImplications: string }
+type MarketScenario = { name: string; probability: number; conditions: string[]; targets: Record<string, { eurusd: number; gbpusd: number }>; volatility: "Low" | "Medium" | "High" }
+type COTPosition = { pair: string; netPosition: number; change: number; signal: "Bullish" | "Bearish" | "Neutral"; extremity: "Record" | "Elevated" | "Neutral" | "Extreme Short"; interpretation: string }
+type DXYResponse = {
+  currentPrice?: number
+  price?: number
+  trend?: string
+  ema200?: number
+  ema50?: number
+  dataQuality?: { latestCandle?: { close?: number } }
+}
 
 function generateDailyInsights(
   pair: string,
@@ -95,42 +114,34 @@ function generateDailyInsights(
   const dir = bias.finalBias
   const conf = Math.round(bias.confidence ?? 0)
 
-  // HTF
   const frames = [htf.weekly?.bias, htf.daily?.bias, htf.h4?.bias]
   const bullish = frames.filter((b) => b === "Bullish").length
   const bearish = frames.filter((b) => b === "Bearish").length
-  if (bullish === 3) insights.push(`Structure W1-D1-H4 entièrement haussière — favoriser les longs sur pullback`)
-  else if (bearish === 3) insights.push(`Structure W1-D1-H4 entièrement baissière — favoriser les shorts sur retracement`)
-  else if (bullish === 2) insights.push(`Biais HTF majoritairement haussier — H4 divergent, privilégier timeframes intermédiaires`)
-  else if (bearish === 2) insights.push(`Biais HTF majoritairement baissier — H4 divergent, attendre alignement`)
-  else insights.push(`Structure HTF mixte — réduire la taille de position ou attendre un signal clair`)
+  if (bullish === 3) insights.push("Structure W1-D1-H4 entièrement haussière — favoriser les longs sur pullback")
+  else if (bearish === 3) insights.push("Structure W1-D1-H4 entièrement baissière — favoriser les shorts sur retracement")
+  else if (bullish === 2) insights.push("Biais HTF majoritairement haussier — H4 divergent, privilégier les confirmations")
+  else if (bearish === 2) insights.push("Biais HTF majoritairement baissier — H4 divergent, attendre alignement")
+  else insights.push("Structure HTF mixte — réduire la taille de position ou attendre un signal clair")
 
-  // Bias global — finalBias est "BUY"|"SELL"|"NEUTRAL" (valeurs API)
-  if (dir === "BUY" && conf >= 65) insights.push(`Conviction haussière forte (${conf}%) — setup long haute priorité`)
-  else if (dir === "SELL" && conf >= 65) insights.push(`Conviction baissière forte (${conf}%) — setup short haute priorité`)
-  else if (dir !== "NEUTRAL") insights.push(`Biais ${dir === "BUY" ? "haussier" : "baissier"} modéré (${conf}%) — setups haute conviction uniquement`)
+  if (dir === "BUY" && conf >= 65) insights.push(`Conviction haussière forte (${conf}%) — setup long prioritaire`)
+  else if (dir === "SELL" && conf >= 65) insights.push(`Conviction baissière forte (${conf}%) — setup short prioritaire`)
+  else if (dir !== "NEUTRAL") insights.push(`Biais ${dir === "BUY" ? "haussier" : "baissier"} modéré (${conf}%) — sélectivité requise`)
   else insights.push(`Pas de biais clair (${conf}%) — observation recommandée`)
 
-  // DXY
   if (dxy.price && dxy.ema200) {
     const aboveEma200 = dxy.price > dxy.ema200
-    const aboveEma50  = dxy.price > dxy.ema50
-    if (aboveEma200 && aboveEma50) insights.push(`DXY au-dessus EMA50 et EMA200 (${dxy.price.toFixed(2)}) → pression sur ${pair}`)
-    else if (!aboveEma200 && !aboveEma50) insights.push(`DXY sous EMA50 et EMA200 (${dxy.price.toFixed(2)}) → dollar faible, favorable à ${pair}`)
-    else insights.push(`DXY en zone de transition (${dxy.price.toFixed(2)} vs EMA200 ${dxy.ema200.toFixed(2)}) — surveillance requise`)
+    const aboveEma50 = dxy.price > dxy.ema50
+    if (aboveEma200 && aboveEma50) insights.push(`DXY au-dessus EMA50/EMA200 (${dxy.price.toFixed(2)}) — pression directionnelle sur ${pair}`)
+    else if (!aboveEma200 && !aboveEma50) insights.push(`DXY sous EMA50/EMA200 (${dxy.price.toFixed(2)}) — dollar plus faible, support potentiel pour ${pair}`)
+    else insights.push(`DXY en zone de transition (${dxy.price.toFixed(2)} vs EMA200 ${dxy.ema200.toFixed(2)})`)
   }
 
-  // News du jour
   const highNews = todayEvents.filter((e) => e.impact === "high" && e.isFuture)
-  if (highNews.length === 0) {
-    insights.push(`Pas d'événement High Impact prévu aujourd'hui — conditions techniques favorables`)
-  } else if (highNews.length >= 2) {
+  if (highNews.length === 0) insights.push("Pas d'événement high impact prévu aujourd'hui — conditions techniques plus fluides")
+  else if (highNews.length >= 2) {
     const names = highNews.slice(0, 2).map((e) => `${e.event} (${e.time} UTC)`).join(", ")
-    insights.push(`⚠ ${highNews.length} événements High Impact aujourd'hui : ${names} — réduire l'exposition avant publication`)
-  } else {
-    const e = highNews[0]
-    insights.push(`⚠ ${e.event} à ${e.time} UTC — éviter nouvelle position dans les 30 min précédant la publication`)
-  }
+    insights.push(`⚠ ${highNews.length} événements high impact aujourd'hui: ${names} — gérer l'exposition`) }
+  else insights.push(`⚠ ${highNews[0].event} à ${highNews[0].time} UTC — prudence autour de la publication`)
 
   return insights
 }
@@ -147,14 +158,13 @@ function buildChecklist(
   const hasSession = activeSessions.some((s) => s.includes("London") || s.includes("New York"))
 
   return [
-    { label: `Biais final défini (${dir})`,           ok: dir !== "NEUTRAL" },
-    { label: `Confiance ≥ 50% (actuel : ${conf}%)`,  ok: conf >= 50 },
-    { label: `Session active (London/NY)`,             ok: hasSession },
-    { label: `Pas de news HIGH dans < 30 min`,         ok: todayHighNews === 0 },
+    { label: `Biais final défini (${dir})`, ok: dir !== "NEUTRAL" },
+    { label: `Confiance ≥ 50% (actuel : ${conf}%)`, ok: conf >= 50 },
+    { label: "Session active (London/NY)", ok: hasSession },
+    { label: "Pas de news HIGH dans < 30 min", ok: todayHighNews === 0 },
     {
-      label: `Macro et DXY alignés avec le biais`,
-      // macroBias/dxyBias sont "Bullish"/"Bearish"/"Neutral", finalBias est "BUY"/"SELL"/"NEUTRAL"
-      ok: (dir === "BUY"  && bias.macroBias === "Bullish" && bias.dxyBias === "Bullish")
+      label: "Macro et DXY alignés avec le biais",
+      ok: (dir === "BUY" && bias.macroBias === "Bullish" && bias.dxyBias === "Bullish")
        || (dir === "SELL" && bias.macroBias === "Bearish" && bias.dxyBias === "Bearish"),
     },
   ]
@@ -183,15 +193,18 @@ export async function GET(req: Request) {
   const mondayStr = monday.toISOString().split("T")[0]
 
   // Tout en parallèle
-  const [macro, dxy, htfEU, htfGB, biasEU, biasGB, calWeek] = await Promise.all([
+  const [macro, dxyRaw, htfEU, htfGB, biasEU, biasGB, calWeek] = await Promise.all([
     fetch(`${origin}/api/fundamental/macro`, fwd).then((r) => r.ok ? r.json() : {}),
-    fetch(`${origin}/api/fundamental/dxy`,   fwd).then((r) => r.ok ? r.json() : {}),
+    fetch(`${origin}/api/fundamental/dxy`,   fwd).then((r) => r.ok ? r.json() : null),
     fetch(`${origin}/api/fundamental/htf?pair=EURUSD`, fwd).then((r) => r.ok ? r.json() : {}),
     fetch(`${origin}/api/fundamental/htf?pair=GBPUSD`, fwd).then((r) => r.ok ? r.json() : {}),
     fetch(`${origin}/api/fundamental/bias?pair=EURUSD`, fwd).then((r) => r.ok ? r.json() : {}),
     fetch(`${origin}/api/fundamental/bias?pair=GBPUSD`, fwd).then((r) => r.ok ? r.json() : {}),
     fetch(`${origin}/api/macro-calendar?weekStart=${mondayStr}`, fwd).then((r) => r.ok ? r.json() : null),
   ])
+
+  // Keep real endpoint payload only; avoid synthetic random values in reports.
+  const dxy = (dxyRaw && !dxyRaw.error ? dxyRaw : {}) as DXYResponse
 
   // Events du jour uniquement
   const allEvents: CalEvent[] = (calWeek as { events?: CalEvent[] })?.events ?? []
@@ -208,7 +221,7 @@ export async function GET(req: Request) {
   type MacroResponse = { scores?: { USD?: { score?: number }; EUR?: { score?: number }; GBP?: { score?: number } }; eurusdBias?: string; gbpusdBias?: string }
   type HTFResponse   = { timeframes?: { Weekly?: string; Daily?: string; H4?: string }; finalBias?: string }
 
-  // Insights — on reshape le HTF pour correspondre au type HTFData attendu par generateDailyInsights
+  // Faits API — on reshape le HTF pour correspondre au type HTFData attendu
   const toHTFData = (raw: unknown): HTFData => {
     const r = raw as HTFResponse
     return {
@@ -218,11 +231,12 @@ export async function GET(req: Request) {
       finalBias: r.finalBias ?? "Neutral",
     }
   }
+  const mappedDxyPrice = dxy.currentPrice ?? dxy.price ?? dxy.dataQuality?.latestCandle?.close ?? 0
   const dxyMapped: DXYData = {
-    price:  (dxy as DXYResponse).currentPrice ?? 0,
-    trend:  (dxy as DXYResponse).trend        ?? "Neutral",
-    ema50:  (dxy as DXYResponse).ema50        ?? 0,
-    ema200: (dxy as DXYResponse).ema200       ?? 0,
+    price:  mappedDxyPrice,
+    trend:  dxy.trend  ?? "Neutral",
+    ema50:  dxy.ema50  ?? 0,
+    ema200: dxy.ema200 ?? 0,
   }
   const insightsEU = generateDailyInsights("EURUSD", biasEU as BiasData, toHTFData(htfEU), dxyMapped, todayEvents)
   const insightsGB = generateDailyInsights("GBPUSD", biasGB as BiasData, toHTFData(htfGB), dxyMapped, todayEvents)
@@ -255,6 +269,22 @@ export async function GET(req: Request) {
     todayHighFuture.length >= 1 ? "Élevée"   : "Normale"
   )
 
+  // Enrichissement de contexte comme le rapport hebdomadaire
+  const macroIndicators = await getMacroIndicators()
+  const marketRisk = assessMarketRisk(macroIndicators)
+  const geopolitical = generateGeopoliticalAssessment({
+    riskLevel: marketRisk.riskLevel,
+    dxyTrend: dxyMapped.trend as "Bullish" | "Bearish" | "Neutral",
+  })
+  const scenarios = generateScenarios({
+    riskLevel: marketRisk.riskLevel,
+    dxyTrend: dxyMapped.trend as "Bullish" | "Bearish" | "Neutral",
+  })
+  const positioning = generateCOTData({
+    riskLevel: marketRisk.riskLevel,
+    dxyTrend: dxyMapped.trend as "Bullish" | "Bearish" | "Neutral",
+  })
+
   const payload = {
     date: todayYMD,
     dateLabel: nowUtc.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }),
@@ -264,12 +294,12 @@ export async function GET(req: Request) {
     sessions,
     activeSessions,
     nextSessionEvent: nextEvent,
-    // DXY — l'API retourne currentPrice (pas price)
+    // DXY — supporte currentPrice / price / latestCandle.close
     dxy: {
-      price: (dxy as DXYResponse).currentPrice ?? null,
-      trend: (dxy as DXYResponse).trend ?? "Neutral",
-      ema50: (dxy as DXYResponse).ema50 ?? null,
-      ema200: (dxy as DXYResponse).ema200 ?? null,
+      price: mappedDxyPrice || null,
+      trend: dxy.trend ?? "Neutral",
+      ema50: dxy.ema50 ?? null,
+      ema200: dxy.ema200 ?? null,
     },
     // Macro scores résumés — accès via .scores.USD
     macro: {
@@ -279,6 +309,15 @@ export async function GET(req: Request) {
       eurusdBias: macroD.eurusdBias ?? "Neutral",
       gbpusdBias: macroD.gbpusdBias ?? "Neutral",
     },
+    marketRisk: {
+      riskLevel: marketRisk.riskLevel,
+      vixLevel: marketRisk.vixLevel,
+      signals: marketRisk.signals,
+      vixValue: macroIndicators.vix,
+    } as MarketRiskData,
+    geopolitical: geopolitical as GeopoliticalData,
+    scenarios: scenarios as MarketScenario[],
+    positioning: positioning as COTPosition[],
     // Paires — subBiases extrait depuis biasData, HTF depuis timeframes
     eurusd: {
       bias: normBiasEU,

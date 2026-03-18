@@ -64,10 +64,10 @@ export async function GET(req: Request) {
     macroBiasRaw = (macroData as { gbpusdBias?: string })?.gbpusdBias ?? "Neutral"
   } else if (pair === "USDJPY") {
     // USD strong → USDJPY bullish (no JPY data, proxy: USD score direction)
-    macroBiasRaw = usdScore > 1 ? "Bullish" : usdScore < 0 ? "Bearish" : "Neutral"
+    macroBiasRaw = usdScore >= 55 ? "Bullish" : usdScore <= 45 ? "Bearish" : "Neutral"
   } else {
     // XAUUSD: USD strong → Gold bearish (inverse)
-    macroBiasRaw = usdScore > 1 ? "Bearish" : usdScore < 0 ? "Bullish" : "Neutral"
+    macroBiasRaw = usdScore >= 55 ? "Bearish" : usdScore <= 45 ? "Bullish" : "Neutral"
   }
 
   // DXY implication depends on the pair
@@ -95,6 +95,25 @@ export async function GET(req: Request) {
 
   const result = aggregateBias({ macroScore, dxyScore, htfScore, newsRisk })
 
+  const macroScorePair = pair === "EURUSD"
+    ? (macroData as { scores?: { EUR?: { score?: number } } })?.scores?.EUR?.score ?? 0
+    : pair === "GBPUSD"
+      ? (macroData as { scores?: { GBP?: { score?: number } } })?.scores?.GBP?.score ?? 0
+      : usdScore
+
+  const confidenceLabel = result.confidence >= 70
+    ? "Forte"
+    : result.confidence >= 45
+      ? "Moyenne"
+      : "Faible"
+
+  const reasonLines = [
+    `Macro: ${macroBiasRaw} (USD ${usdScore} vs pair ${macroScorePair})`,
+    `DXY: ${dxyBiasRaw}`,
+    `HTF: ${htfBiasRaw}`,
+    `News risk: ${newsRisk}`,
+  ]
+
   const payload = {
     pair,
     macroBias: macroBiasRaw,
@@ -103,12 +122,23 @@ export async function GET(req: Request) {
     newsRisk,
     finalBias: result.direction,
     confidence: result.confidence,
+    confidenceLabel,
     rawScore: result.rawScore,
+    reasons: reasonLines,
     breakdown: {
       macro: { score: macroScore, weight: 0.4, contribution: +(macroScore * 0.4).toFixed(3) },
       dxy: { score: dxyScore, weight: 0.25, contribution: +(dxyScore * 0.25).toFixed(3) },
       htf: { score: htfScore, weight: 0.25, contribution: +(htfScore * 0.25).toFixed(3) },
       news: { risk: newsRisk, weight: 0.1 },
+    },
+    explanation: {
+      summary: `${pair}: ${result.direction} (${result.confidence}%, ${confidenceLabel})`,
+      drivers: {
+        macro: macroBiasRaw,
+        dxy: dxyBiasRaw,
+        htf: htfBiasRaw,
+        newsRisk,
+      },
     },
     lastUpdated: new Date().toISOString(),
   }
