@@ -37,6 +37,35 @@ async function marketBlock(symbols: string[]) {
   return lines.join("\n")
 }
 
+/** Données du journal pour le copilote sans IA. */
+export async function loadJournalInput(userId: string, accountId?: string | null) {
+  const acc = (accountId ? await prisma.tradingAccount.findFirst({ where: { id: accountId, userId } }) : null) ?? (await prisma.tradingAccount.findFirst({ where: { userId, archived: false }, orderBy: { updatedAt: "desc" } }))
+  const today = new Date().toISOString().slice(0, 10)
+  const [war, playbooks] = await Promise.all([
+    prisma.warRoom.findFirst({ where: { userId, date: today }, orderBy: { updatedAt: "desc" } }),
+    prisma.playbook.findMany({ where: { userId, active: true, deletedAt: null }, take: 20, select: { name: true } }),
+  ])
+  if (!acc) return null
+  const raw = await prisma.trade.findMany({ where: { userId, accountId: acc.id }, orderBy: { openTime: "desc" }, take: 500 })
+  const trades = raw.map((t) => ({ ...t, side: t.side as "long" | "short", mistakes: (t.mistakes as string[]) ?? [] })) as TradeLike[]
+  const account: AccountLike = { ...acc, stages: (acc.stages as AccountLike["stages"]) ?? [] }
+  const p = propProgress(account, trades)
+  const r = readiness(account, trades, { sleep: war?.sleepScore, focus: war?.focusScore, stress: war?.stressScore })
+  return {
+    hasAccount: true,
+    accountLabel: acc.label,
+    stageSize: p.stage.size,
+    riskMaxPct: acc.riskMaxPct,
+    maxTradesPerDay: acc.maxTradesPerDay,
+    slRequired: acc.slRequired,
+    trades,
+    flags: detectFlags(account, trades),
+    ready: { score: r.score, level: r.level, verdict: r.verdict, reasons: r.reasons },
+    prog: { balance: p.balance, target: p.target, remaining: p.remaining, floor: p.floor, marginToFloor: p.marginToFloor, todayPnl: p.todayPnl, todayTrades: p.todayTrades, dailyRoom: p.dailyRoom },
+    playbooks: playbooks.map((x) => x.name),
+  }
+}
+
 async function journalBlock(userId: string) {
   const acc = await prisma.tradingAccount.findFirst({ where: { userId, archived: false }, orderBy: { updatedAt: "desc" } })
   const today = new Date().toISOString().slice(0, 10)

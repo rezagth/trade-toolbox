@@ -10,7 +10,7 @@ type Note = { id: string; kind: string; title: string; content: string; createdA
 type Msg = { role: "user" | "assistant"; content: string }
 
 export function AiPanel({ symbol }: { symbol: string }) {
-  const notes = useApi<{ notes: Note[]; configured: boolean }>("/api/terminal/ai")
+  const notes = useApi<{ notes: Note[]; configured: boolean; engine?: "claude" | "rules" }>("/api/terminal/ai")
   const [mode, setMode] = useState<"brief" | "check" | "review" | "ask">("brief")
   const [syms, setSyms] = useState(() => [symbol || "EURUSD", "XAUUSD", "NAS100"].filter((v, i, a) => v && a.indexOf(v) === i).join(" "))
   const [out, setOut] = useState("")
@@ -27,7 +27,7 @@ export function AiPanel({ symbol }: { symbol: string }) {
     setBusy(true)
     let text = ""
     try {
-      const res = await fetch("/api/terminal/ai", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ctl.signal })
+      const res = await fetch("/api/terminal/ai", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, accountId: localStorage.getItem("ttb-terminal-account") || null }), signal: ctl.signal })
       if (!res.ok || !res.body) { onText(`**Erreur : ${(await res.json().catch(() => ({}))).error ?? res.status}**`); return }
       const reader = res.body.getReader(), dec = new TextDecoder()
       for (;;) {
@@ -72,7 +72,7 @@ export function AiPanel({ symbol }: { symbol: string }) {
         <input value={syms} onChange={(e) => setSyms(e.target.value)} style={{ flex: 1, minWidth: 140 }} title="Symboles à analyser" />
         {busy && <button className="t-btn danger" onClick={() => abort.current?.abort()}>Arrêter</button>}
       </div>
-      {notes.data && !notes.data.configured && <div className="t-demo">Copilote non configuré : ajoute ANTHROPIC_API_KEY dans les variables d&apos;environnement du serveur.</div>}
+      {notes.data && !notes.data.configured && <div className="t-pad t-muted" style={{ borderBottom: "1px solid var(--t-line, #222)" }}>Copilote <b className="t-amber">sans IA</b> : réponses calculées par règles à partir de tes données (gratuit). Avec une clé ANTHROPIC_API_KEY, Claude prend le relais et répond aussi aux questions libres.</div>}
       <div className="t-pb t-pad">
         {mode === "check" && (
           <div className="t-form" style={{ marginBottom: 8 }}>
