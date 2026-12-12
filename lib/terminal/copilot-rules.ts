@@ -28,7 +28,14 @@ export type JournalInput = {
   playbooks: string[]
 }
 export type TradeInput = { symbol: string; side: "long" | "short"; entry: number; stop?: number | null; target?: number | null; setup?: string | null; reason?: string | null; emotion?: string | null }
-export type MarketInput = { riskRegime: string | null; riskScore: number | null; macroRegime: { name: string; text: string; favors: string[]; avoid: string[] } | null }
+export type MarketInput = { riskRegime: string | null; riskScore: number | null; macroRegime: { name: string; text: string; favors: string[]; avoid: string[] } | null; extra?: string[] }
+/** Contexte macro et géopolitique ajouté au contrôle de trade (facultatif). */
+export type MacroContext = {
+  geo?: { label: string; ratio: number; level: string; assets: { symbol: string; dir: string; why: string }[] }[]
+  fx?: { label: string; score: number } | null
+  sentiment?: { score: number; label: string } | null
+  meetings?: { cb: string; ccy: string; at: number }[]
+}
 
 const n = (v: number | null | undefined, d = 2) => (v == null || !Number.isFinite(v) ? "n/d" : v.toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d }))
 const usd = (v: number | null | undefined) => `${n(v, 2)} $`
@@ -73,7 +80,7 @@ export function usdPerPointPerLot(symbol: string, price: number): number | null 
 export type Check = { level: "ok" | "warn" | "block"; title: string; text: string }
 
 /** Contrôle d'un trade avant entrée : liste de vérifications et verdict. */
-export function checkTrade(t: TradeInput, tech: TechInput | null, j: JournalInput | null, events: CalEvent[], now = Date.now()) {
+export function checkTrade(t: TradeInput, tech: TechInput | null, j: JournalInput | null, events: CalEvent[], now = Date.now(), macro: MacroContext = {}) {
   const out: Check[] = []
   const add = (level: Check["level"], title: string, text: string) => out.push({ level, title, text })
   const long = t.side === "long"
@@ -144,6 +151,25 @@ export function checkTrade(t: TradeInput, tech: TechInput | null, j: JournalInpu
   else if (news.length) add("warn", "Annonce majeure dans les 4 heures", news.slice(0, 3).map((e) => `${e.currency} ${e.event} à ${paris(e.at)}`).join(" ; ") + ". Prévois de sortir ou de protéger avant.")
   else if (events.length) add("ok", "Pas d'annonce majeure", "Aucune annonce à fort impact dans les 4 heures sur ces devises.")
 
+  // Banques centrales, fondamentaux, sentiment, géopolitique
+  const ccys = currenciesOf(t.symbol)
+  const meeting = (macro.meetings ?? []).find((m) => ccys.includes(m.ccy) && m.at > now && m.at - now < 48 * 3_600_000)
+  if (meeting) add("warn", `Décision de la ${meeting.cb} sous 48 heures`, `Le ${new Date(meeting.at).toLocaleString("fr-FR", { timeZone: "Europe/Paris", weekday: "long", hour: "2-digit", minute: "2-digit" })} : volatilité forte attendue, évite de garder la position pendant l'annonce.`)
+  if (macro.fx) {
+    const against = (long && macro.fx.score < -0.25) || (!long && macro.fx.score > 0.25)
+    const withF = (long && macro.fx.score > 0.25) || (!long && macro.fx.score < -0.25)
+    if (against) add("warn", "Contre les fondamentaux de la paire", `Score fondamental ${macro.fx.label.toLowerCase()} (${n(macro.fx.score)}) : écarts de taux et d'inflation jouent contre toi. Plutôt un trade court terme.`)
+    else if (withF) add("ok", "Dans le sens des fondamentaux", `Score fondamental ${macro.fx.label.toLowerCase()} (${n(macro.fx.score)}).`)
+  }
+  if (macro.sentiment) {
+    if (long && macro.sentiment.score >= 80) add("warn", `Avidité extrême (${macro.sentiment.score}/100)`, "Le marché est très euphorique : les achats tardifs se font souvent piéger. Réduis la taille.")
+    if (!long && macro.sentiment.score <= 20) add("warn", `Peur extrême (${macro.sentiment.score}/100)`, "Le marché est en panique : les ventes tardives subissent souvent des rebonds violents.")
+  }
+  for (const g of macro.geo ?? []) {
+    const a = g.assets.find((x) => x.symbol === t.symbol)
+    if (a && g.ratio >= 1.2) add("warn", `Géopolitique : ${g.label}`, `${g.level} (×${n(g.ratio, 1)} sur 7 jours). Impact attendu sur ${t.symbol} : ${a.dir === "up" ? "hausse" : a.dir === "down" ? "baisse" : "incertain"} (${a.why}). Risque de gap ou de mouvement brutal.`)
+  }
+
   // Psychologie et historique personnel
   if (j?.hasAccount) {
     if (j.ready.level === "red") add("block", `État du jour : ${j.ready.score}/100`, `${j.ready.verdict}.${j.ready.reasons.length ? ` ${j.ready.reasons.join(", ")}.` : ""}`)
@@ -189,6 +215,7 @@ export function briefMarkdown(market: MarketInput, techs: TechInput[], j: Journa
   const today = upcomingNews(events, ["USD", "EUR", "GBP", "JPY", "CHF", "CAD", "AUD", "NZD", "CNY"], now, 24)
   if (today.length) L.push(`- Annonces majeures des 24 prochaines heures : ${today.slice(0, 8).map((e) => `**${paris(e.at)}** ${e.currency} ${e.event}`).join(" ; ")}. Pas de nouvelle position 30 minutes avant.`)
   else if (events.length) L.push("- Aucune annonce majeure dans les 24 prochaines heures.")
+  for (const x of market.extra ?? []) L.push(`- ${x}`)
 
   L.push("", "## Plan par actif")
   for (const t of techs) {

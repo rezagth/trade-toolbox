@@ -6,8 +6,16 @@ import { getCot, getCurve, getEconomy } from "@/lib/terminal/macro"
 import { getCompany, getInsiders, SecConfigError } from "@/lib/terminal/sec"
 import { computeRatios } from "@/lib/terminal/sec-parse"
 import { isEquity, resolveSymbol, sectorOf, UNIVERSE } from "@/lib/terminal/symbols"
+import { getStatus } from "@/lib/terminal/sources"
+import { getBreadth, getCentralBanks, getLiquidity, getRecession, getSentiment, getSurprise, getTopic, getVol, getWorld } from "@/lib/terminal/world"
+import { getCalendar, getCommodities, getElections, getFxFundamentals, getGeo, getNews, getStrength } from "@/lib/terminal/fxgeo"
+import { getDividends, getEarnings, getFundScreener, getHolders, getQuality, getShortVolume, getValuation } from "@/lib/terminal/fund"
+import { getEventStudy, getHeatmap, getMarketBrief, getSeasonality } from "@/lib/terminal/synth"
 
 export const dynamic = "force-dynamic"
+export const maxDuration = 300
+
+const num = (q: URLSearchParams, k: string) => { const v = q.get(k); const n = v == null || v === "" ? NaN : Number(v); return Number.isFinite(n) ? n : undefined }
 
 /**
  * Données de marché du terminal, lecture seule : /api/terminal/data/<fonction>?s=SYMBOLE
@@ -51,7 +59,42 @@ const HANDLERS: Record<string, (q: URLSearchParams) => Promise<unknown>> = {
   sectors: async () => getSectors(),
   screener: async (q) => getScreener(q.get("preset") ?? "all"),
   corr: async (q) => getCorrelation((q.get("s") ?? "").split(",").filter(Boolean), q.get("w") === "120" ? 120 : 60),
+  // Sources et macro mondiale
+  status: async () => getStatus(),
+  world: async () => getWorld(),
+  cb: async () => getCentralBanks(),
+  topic: async (q) => getTopic(q.get("t") ?? "inflation"),
+  liq: async () => getLiquidity(),
+  rec: async () => getRecession(),
+  surp: async () => getSurprise(),
+  vol: async () => getVol(),
+  sent: async () => getSentiment(),
+  breadth: async () => getBreadth(),
+  // Forex, matières premières, géopolitique
+  fxf: async (q) => getFxFundamentals(sym(q)),
+  csm: async () => getStrength(),
+  cmdty: async () => getCommodities(),
+  geo: async () => getGeo(),
+  news: async (q) => getNews(q.get("s") || undefined),
+  elec: async () => getElections(),
+  calendar: async () => getCalendar(),
+  // Fondamental actions
+  val: async (q) => getValuation(sym(q), { growth: pct(num(q, "g")), discount: pct(num(q, "r")), terminal: pct(num(q, "tg")) }),
+  qual: async (q) => getQuality(sym(q)),
+  ern: async (q) => getEarnings(sym(q)),
+  hds: async (q) => getHolders(sym(q)),
+  si: async (q) => getShortVolume(sym(q)),
+  dvd: async (q) => getDividends(sym(q)),
+  fscr: async (q) => getFundScreener(q.get("preset") ?? "all"),
+  // Synthèse
+  mkt: async () => getMarketBrief(),
+  evts: async (q) => getEventStudy(sym(q), q.get("k") === "nfp" ? "nfp" : "fomc"),
+  seas: async (q) => getSeasonality(sym(q)),
+  imap: async () => getHeatmap(),
 }
+
+/** Pourcentage saisi par l'utilisateur (8 = 8 %) converti en fraction, borné. */
+const pct = (v: number | undefined) => (v == null ? undefined : Math.max(-0.5, Math.min(0.5, v / 100)))
 
 function sym(q: URLSearchParams) {
   const s = q.get("s") ?? ""

@@ -10,7 +10,11 @@ import { PriceChart } from "./chart"
 import { AiPanel, AlertsPanel, HelpPanel } from "./panels-ai"
 import { CnPanel, DesPanel, FaPanel, InsPanel, RvPanel, ScreenerPanel, SectorPanel } from "./panels-equity"
 import { JournalPanel, PropPanel, PsyPanel, ReviewPanel } from "./panels-journal"
-import { CalPanel, CotPanel, CurvePanel, EcoPanel, RiskPanel } from "./panels-macro"
+import { CotPanel, CurvePanel, EcoPanel, RiskPanel } from "./panels-macro"
+import { BreadthPanel, CentralBanksPanel, LiquidityPanel, RecessionPanel, SentimentPanel, StatusPanel, SurprisePanel, TopicPanel, VolPanel, WorldEcoPanel } from "./panels-world"
+import { CalendarPanel, CommoditiesPanel, ElectionsPanel, FxFundPanel, GeoPanel, NewsPanel, StrengthPanel } from "./panels-fxgeo"
+import { DividendPanel, EarningsPanel, FundScreenerPanel, HoldersPanel, QualityPanel, ShortPanel, ValuationPanel } from "./panels-fund"
+import { EventStudyPanel, HeatmapPanel, MarketBriefPanel, SeasonalityPanel } from "./panels-synth"
 import { CorrPanel, IntradayPanel, SizePanel, TechPanel, WatchPanel, WorldPanel } from "./panels-market"
 import { fmt, Pct, useApi } from "./ui"
 
@@ -39,7 +43,38 @@ function PanelBody({ p, i, go, run }: { p: Panel; i: number; go: (s: string, fn?
     case "GC": return <CurvePanel />
     case "COT": return <CotPanel go={go} />
     case "RISK": return <RiskPanel />
-    case "CAL": return <CalPanel />
+    case "CAL": return <CalendarPanel />
+    case "MKT": return <MarketBriefPanel go={go} />
+    case "IMAP": return <HeatmapPanel go={go} />
+    case "EVTS": return <EventStudyPanel symbol={s} go={go} />
+    case "SEAS": return <SeasonalityPanel symbol={s} />
+    case "ECOW": return <WorldEcoPanel go={go} />
+    case "CB": return <CentralBanksPanel />
+    case "INFL": return <TopicPanel topic="inflation" />
+    case "LAB": return <TopicPanel topic="labor" />
+    case "GROW": return <TopicPanel topic="growth" />
+    case "HOUS": return <TopicPanel topic="housing" />
+    case "CRED": return <TopicPanel topic="credit" />
+    case "LIQ": return <LiquidityPanel />
+    case "REC": return <RecessionPanel />
+    case "SURP": return <SurprisePanel />
+    case "VOL": return <VolPanel />
+    case "SENT": return <SentimentPanel />
+    case "BRDT": return <BreadthPanel />
+    case "FXF": return <FxFundPanel symbol={s} />
+    case "CSM": return <StrengthPanel go={go} />
+    case "CMDT": return <CommoditiesPanel />
+    case "GEO": return <GeoPanel go={go} />
+    case "NEWS": return <NewsPanel symbol={s} go={go} />
+    case "ELEC": return <ElectionsPanel />
+    case "VAL": return <ValuationPanel symbol={s} />
+    case "QUAL": return <QualityPanel symbol={s} />
+    case "ERN": return <EarningsPanel symbol={s} />
+    case "HDS": return <HoldersPanel symbol={s} />
+    case "SI": return <ShortPanel symbol={s} />
+    case "DVD": return <DividendPanel symbol={s} />
+    case "FSCR": return <FundScreenerPanel go={go} />
+    case "STAT": return <StatusPanel />
     case "JRNL": return <JournalPanel />
     case "PROP": return <PropPanel />
     case "PSY": return <PsyPanel />

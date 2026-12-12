@@ -153,3 +153,83 @@ export function heat(v: number | null | undefined, scale = 3) {
   const a = Math.min(1, Math.abs(v) / scale)
   return v >= 0 ? `rgba(49,209,124,${0.12 + a * 0.55})` : `rgba(255,82,82,${0.12 + a * 0.55})`
 }
+
+export type LinePoint = { date: string; value: number }
+export type LineSeries = { name: string; color: string; points: LinePoint[]; right?: boolean; dashed?: boolean }
+
+/** Courbes datées en SVG, avec un second axe à droite pour les séries marquées `right`. */
+export function LineChart({ series, h = 170, unitLeft = "", unitRight = "", zero = false }: { series: LineSeries[]; h?: number; unitLeft?: string; unitRight?: string; zero?: boolean }) {
+  const W = 640, padL = 44, padR = series.some((s) => s.right) ? 48 : 10, padT = 8, padB = 18
+  const all = series.flatMap((s) => s.points)
+  if (all.length < 2) return <div className="t-dim">Pas assez de données pour le graphique.</div>
+  const t = (d: string) => Date.parse(d)
+  const t0 = Math.min(...all.map((p) => t(p.date))), t1 = Math.max(...all.map((p) => t(p.date)))
+  const x = (d: string) => padL + ((t(d) - t0) / (t1 - t0 || 1)) * (W - padL - padR)
+  const range = (right: boolean) => {
+    const v = series.filter((s) => !!s.right === right).flatMap((s) => s.points.map((p) => p.value))
+    if (!v.length) return null
+    let lo = Math.min(...v), hi = Math.max(...v)
+    if (zero) { lo = Math.min(lo, 0); hi = Math.max(hi, 0) }
+    const m = (hi - lo) * 0.06 || 1
+    return { lo: lo - m, hi: hi + m }
+  }
+  const L = range(false), R = range(true)
+  const y = (v: number, r: { lo: number; hi: number }) => padT + (1 - (v - r.lo) / (r.hi - r.lo)) * (h - padT - padB)
+  const ticks = (r: { lo: number; hi: number }) => Array.from({ length: 4 }, (_, i) => r.lo + ((i + 0.5) / 4) * (r.hi - r.lo))
+  const lab = (v: number) => (Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(1)}k` : Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(2))
+  const years = [...new Set(all.map((p) => p.date.slice(0, 4)))]
+  const xLabels = years.length > 1 ? years.map((yv) => `${yv}-01-01`).filter((d) => t(d) >= t0 && t(d) <= t1) : [new Date(t0).toISOString().slice(0, 10), new Date(t1).toISOString().slice(0, 10)]
+  return (
+    <div>
+      <svg viewBox={`0 0 ${W} ${h}`} style={{ width: "100%", maxHeight: h + 40 }}>
+        {L && ticks(L).map((v) => <g key={`l${v}`}><line x1={padL} x2={W - padR} y1={y(v, L)} y2={y(v, L)} stroke="#1c1c1c" /><text x={4} y={y(v, L) + 3} fill="#777" fontSize="10">{lab(v)}{unitLeft}</text></g>)}
+        {R && ticks(R).map((v) => <text key={`r${v}`} x={W - padR + 4} y={y(v, R) + 3} fill="#777" fontSize="10">{lab(v)}{unitRight}</text>)}
+        {zero && L && L.lo < 0 && L.hi > 0 && <line x1={padL} x2={W - padR} y1={y(0, L)} y2={y(0, L)} stroke="#444" />}
+        {xLabels.map((d) => <text key={d} x={x(d)} y={h - 4} fill="#666" fontSize="10" textAnchor="middle">{years.length > 1 ? d.slice(0, 4) : d}</text>)}
+        {series.map((s) => {
+          const r = s.right ? R : L
+          if (!r || s.points.length < 2) return null
+          return <polyline key={s.name} fill="none" stroke={s.color} strokeWidth={1.5} strokeDasharray={s.dashed ? "4 3" : undefined} points={s.points.map((p) => `${x(p.date).toFixed(1)},${y(p.value, r).toFixed(1)}`).join(" ")} />
+        })}
+      </svg>
+      <div className="t-row" style={{ gap: 12 }}>
+        {series.map((s) => <span key={s.name} className="t-muted"><i style={{ display: "inline-block", width: 10, height: 2, background: s.color, verticalAlign: "middle", marginRight: 4 }} />{s.name}{s.right ? " (axe droit)" : ""}</span>)}
+      </div>
+    </div>
+  )
+}
+
+/** Jauge 0-100 en demi-cercle avec libellé. */
+export function Dial({ value, label, invert = false }: { value: number | null; label: string; invert?: boolean }) {
+  const v = value == null ? null : Math.max(0, Math.min(100, value))
+  const a = v == null ? 0 : (v / 100) * Math.PI
+  const cx = 60, cy = 58, r = 48
+  const px = cx - r * Math.cos(a), py = cy - r * Math.sin(a)
+  const good = v == null ? "#666" : (invert ? 100 - v : v) >= 60 ? "var(--t-up)" : (invert ? 100 - v : v) <= 40 ? "var(--t-down)" : "var(--t-amber)"
+  return (
+    <div style={{ textAlign: "center" }}>
+      <svg viewBox="0 0 120 66" style={{ width: 140 }}>
+        <path d={`M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx + r} ${cy}`} fill="none" stroke="#222" strokeWidth={9} />
+        {v != null && <path d={`M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${px.toFixed(1)} ${py.toFixed(1)}`} fill="none" stroke={good} strokeWidth={9} />}
+        <text x={cx} y={cy - 6} textAnchor="middle" fill="#fff" fontSize="20" fontWeight="700">{v == null ? "—" : Math.round(v)}</text>
+      </svg>
+      <div style={{ color: good, fontWeight: 700 }}>{label}</div>
+    </div>
+  )
+}
+
+/** Pastille d'état ok / attention / alerte. */
+export function StatusDot({ s }: { s: "ok" | "warn" | "alert" }) {
+  return <span style={{ display: "inline-block", width: 8, height: 8, borderRadius: "50%", marginRight: 6, background: s === "ok" ? "var(--t-up)" : s === "warn" ? "var(--t-amber)" : "var(--t-down)" }} />
+}
+
+export const ago = (iso: string | null | undefined) => {
+  if (!iso) return "—"
+  const m = Math.round((Date.now() - Date.parse(iso)) / 60_000)
+  if (!Number.isFinite(m)) return "—"
+  if (m < 1) return "à l'instant"
+  if (m < 60) return `il y a ${m} min`
+  if (m < 48 * 60) return `il y a ${Math.round(m / 60)} h`
+  return `il y a ${Math.round(m / 1440)} j`
+}
+export const parisTime = (ms: number) => new Date(ms).toLocaleString("fr-FR", { timeZone: "Europe/Paris", weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })

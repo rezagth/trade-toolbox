@@ -1,6 +1,7 @@
 import "server-only"
 import { getCached, setCached } from "@/lib/fundamental-cache"
 import { mapLimit, memo } from "./market"
+import { extendedFacts, type FactsJson } from "./fund-calc"
 import { parseCompanyFacts, parseForm4, parseSubmissions, type InsiderTx } from "./sec-parse"
 
 /**
@@ -47,11 +48,25 @@ export async function cikOf(ticker: string): Promise<number | null> {
 
 const pad = (cik: number) => String(cik).padStart(10, "0")
 
-export async function getCompany(ticker: string) {
+/** Comptes XBRL bruts : téléchargés une fois pour les deux lectures (synthèse et analyse approfondie). */
+const rawFacts = (cik: number) => memo(`sec:raw:${cik}`, 5 * 60_000, () => secJson<FactsJson>(`https://data.sec.gov/api/xbrl/companyfacts/CIK${pad(cik)}.json`))
+
+async function cikOrThrow(ticker: string) {
   const cik = await cikOf(ticker)
   if (!cik) throw new Error(`${ticker} : pas de société US cotée à ce nom à la SEC (actions US uniquement)`)
+  return cik
+}
+
+/** États annuels étendus et trimestres (pour la valorisation et les scores de qualité). */
+export async function getDeepFacts(ticker: string) {
+  const cik = await cikOrThrow(ticker)
+  return persistent(`sec:deep:${cik}`, 12 * 3_600_000, async () => extendedFacts(await rawFacts(cik)))
+}
+
+export async function getCompany(ticker: string) {
+  const cik = await cikOrThrow(ticker)
   const [facts, subs] = await Promise.all([
-    persistent(`sec:facts:${cik}`, 12 * 3_600_000, async () => parseCompanyFacts(await secJson(`https://data.sec.gov/api/xbrl/companyfacts/CIK${pad(cik)}.json`))),
+    persistent(`sec:facts:${cik}`, 12 * 3_600_000, async () => parseCompanyFacts(await rawFacts(cik) as Parameters<typeof parseCompanyFacts>[0])),
     persistent(`sec:subs:${cik}`, 3 * 3_600_000, async () => parseSubmissions(await secJson(`https://data.sec.gov/submissions/CIK${pad(cik)}.json`))),
   ])
   return { cik, facts, ...subs }

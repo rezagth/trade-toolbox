@@ -1,35 +1,21 @@
 import "server-only"
-import { getCached, setCached } from "@/lib/fundamental-cache"
-import { mapLimit, memo } from "./market"
+import { mapLimit } from "./market"
+import { cached, fetchJson, fetchText } from "./sources"
 import { CURVE, INDICATORS, cotSummary, macroRegime, parseFredCsv, summarize, transform, valueAt, type CotRow, type Obs } from "./macro-calc"
 
-/** Séries FRED : API officielle si FRED_API_KEY, sinon export CSV public de FRED. Cache 6 h (mémoire puis base). */
-async function fredSeries(id: string, start = "2015-01-01"): Promise<Obs[]> {
-  return memo(`fred:${id}:${start}`, 6 * 3_600_000, async () => {
-    const key = `term:fred:${id}:${start}`
-    const hit = await getCached<Obs[]>(key)
-    if (hit?.length) return hit
-    let obs: Obs[] = []
+/** Séries FRED : API officielle si FRED_API_KEY, sinon export CSV public. 6 h de cache, dernière valeur servie si FRED tombe. */
+export async function fredSeries(id: string, start = "2015-01-01"): Promise<Obs[]> {
+  return cached("fred", `${id}:${start}`, 6 * 3_600_000, async () => {
     const apiKey = process.env.FRED_API_KEY
-    try {
-      if (apiKey) {
-        const url = `https://api.stlouisfed.org/fred/series/observations?series_id=${id}&observation_start=${start}&api_key=${apiKey}&file_type=json`
-        const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(10000) })
-        if (res.ok) {
-          const j = (await res.json()) as { observations?: { date: string; value: string }[] }
-          obs = (j.observations ?? []).map((o) => ({ date: o.date, value: parseFloat(o.value) })).filter((o) => Number.isFinite(o.value))
-        }
-      }
-      if (!obs.length) {
-        const res = await fetch(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${id}&cosd=${start}`, { cache: "no-store", signal: AbortSignal.timeout(10000) })
-        if (res.ok) obs = parseFredCsv(await res.text()).filter((o) => o.date >= start)
-      }
-    } catch {
-      obs = []
+    if (apiKey) {
+      try {
+        const j = await fetchJson<{ observations?: { date: string; value: string }[] }>(`https://api.stlouisfed.org/fred/series/observations?series_id=${id}&observation_start=${start}&api_key=${apiKey}&file_type=json`, 15000)
+        const obs = (j.observations ?? []).map((o) => ({ date: o.date, value: parseFloat(o.value) })).filter((o) => Number.isFinite(o.value))
+        if (obs.length) return obs
+      } catch { /* repli sur le CSV public */ }
     }
-    if (obs.length) setCached(key, obs, 6 * 3_600_000).catch(() => {})
-    return obs
-  })
+    return parseFredCsv(await fetchText(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${id}&cosd=${start}`, 25000)).filter((o) => o.date >= start)
+  }, { valid: (v) => v.length > 0 }).catch(() => [] as Obs[])
 }
 
 export async function getEconomy() {
@@ -83,30 +69,19 @@ export const COT_MARKETS: { code: string; name: string; group: string; symbol?: 
 ]
 
 async function cotRows(code: string): Promise<CotRow[]> {
-  return memo(`cot:${code}`, 12 * 3_600_000, async () => {
-    const key = `term:cot:${code}`
-    const hit = await getCached<CotRow[]>(key)
-    if (hit?.length) return hit
-    const params = new URLSearchParams({
-      $select: "report_date_as_yyyy_mm_dd,noncomm_positions_long_all,noncomm_positions_short_all,open_interest_all,comm_positions_long_all,comm_positions_short_all",
-      $where: `cftc_contract_market_code='${code}'`,
-      $order: "report_date_as_yyyy_mm_dd DESC",
-      $limit: "160",
-    })
-    try {
-      const res = await fetch(`https://publicreporting.cftc.gov/resource/6dca-aqww.json?${params}`, { cache: "no-store", signal: AbortSignal.timeout(12000) })
-      if (!res.ok) return []
-      const j = (await res.json()) as Record<string, string>[]
-      const rows = j.map((r) => ({
-        date: r.report_date_as_yyyy_mm_dd.slice(0, 10), long: +r.noncomm_positions_long_all, short: +r.noncomm_positions_short_all,
-        oi: +r.open_interest_all, commLong: +r.comm_positions_long_all, commShort: +r.comm_positions_short_all,
-      }))
-      if (rows.length) setCached(key, rows, 12 * 3_600_000).catch(() => {})
-      return rows
-    } catch {
-      return []
-    }
+  const params = new URLSearchParams({
+    $select: "report_date_as_yyyy_mm_dd,noncomm_positions_long_all,noncomm_positions_short_all,open_interest_all,comm_positions_long_all,comm_positions_short_all",
+    $where: `cftc_contract_market_code='${code}'`,
+    $order: "report_date_as_yyyy_mm_dd DESC",
+    $limit: "160",
   })
+  return cached("cftc", code, 12 * 3_600_000, async () => {
+    const j = await fetchJson<Record<string, string>[]>(`https://publicreporting.cftc.gov/resource/6dca-aqww.json?${params}`, 20000)
+    return j.map((r) => ({
+      date: r.report_date_as_yyyy_mm_dd.slice(0, 10), long: +r.noncomm_positions_long_all, short: +r.noncomm_positions_short_all,
+      oi: +r.open_interest_all, commLong: +r.comm_positions_long_all, commShort: +r.comm_positions_short_all,
+    }))
+  }, { valid: (v) => v.length > 0 }).catch(() => [] as CotRow[])
 }
 
 export async function getCot() {

@@ -1,0 +1,134 @@
+import "server-only"
+import { after } from "next/server"
+import { prisma } from "@/lib/prisma"
+
+/**
+ * Accès aux sources de données externes avec cache à trois niveaux (mémoire, base, source).
+ * Quand une source tombe, la dernière valeur connue est servie (marquée « ancienne ») au lieu d'une erreur.
+ */
+
+export const SOURCES: Record<string, { label: string; site: string; what: string; key?: string }> = {
+  fred: { label: "FRED (Fed de Saint-Louis)", site: "fred.stlouisfed.org", what: "Macro US, taux, inflation, liquidité, crédit, volatilité" },
+  cftc: { label: "CFTC", site: "publicreporting.cftc.gov", what: "Positions COT" },
+  bis: { label: "BRI (taux directeurs)", site: "stats.bis.org", what: "Taux directeurs des banques centrales" },
+  oecd: { label: "OCDE", site: "sdmx.oecd.org", what: "Inflation, chômage, croissance, indicateurs avancés par pays" },
+  ecb: { label: "BCE", site: "data-api.ecb.europa.eu", what: "Inflation et chômage de la zone euro" },
+  worldbank: { label: "Banque mondiale", site: "api.worldbank.org", what: "Dette publique, parité de pouvoir d'achat" },
+  treasury: { label: "Trésor américain", site: "api.fiscaldata.treasury.gov", what: "Dette fédérale, coût de la dette" },
+  ffcal: { label: "Calendrier ForexFactory", site: "nfs.faireconomy.media", what: "Calendrier économique de la semaine" },
+  feeds: { label: "Banques centrales (RSS)", site: "federalreserve.gov, ecb.europa.eu, bankofengland.co.uk", what: "Communiqués et discours" },
+  gdelt: { label: "GDELT", site: "api.gdeltproject.org", what: "Volume et ton de la presse mondiale, titres" },
+  finra: { label: "FINRA", site: "cdn.finra.org", what: "Volumes vendus à découvert" },
+  coingecko: { label: "CoinGecko", site: "api.coingecko.com", what: "Marché crypto global" },
+  eia: { label: "EIA (énergie US)", site: "api.eia.gov", what: "Stocks de pétrole et de gaz", key: "EIA_API_KEY" },
+  sec: { label: "SEC EDGAR", site: "data.sec.gov", what: "Comptes, dépôts, initiés, grands actionnaires", key: "SEC_USER_AGENT" },
+  prices: { label: "Cours (Yahoo, Twelve Data)", site: "finance.yahoo.com, twelvedata.com", what: "Cours et historiques" },
+}
+
+type Wrapped<T> = { at: number; v: T }
+const mem = new Map<string, Wrapped<unknown>>()
+const inflight = new Map<string, Promise<unknown>>()
+const errors = new Map<string, { at: number; message: string }>()
+const lastOk = new Map<string, number>()
+
+const dbKey = (source: string, key: string) => `term:src:${source}:${key}`
+
+async function dbGet<T>(k: string): Promise<Wrapped<T> | null> {
+  try {
+    const e = await prisma.cacheEntry.findUnique({ where: { key: k } })
+    const d = e?.data as Wrapped<T> | undefined
+    return d && typeof d === "object" && "at" in d ? d : null
+  } catch {
+    return null
+  }
+}
+
+async function dbSet<T>(k: string, w: Wrapped<T>) {
+  const expiresAt = new Date(Date.now() + 60 * 86_400_000)
+  await prisma.cacheEntry.upsert({ where: { key: k }, update: { data: w as object, expiresAt }, create: { key: k, data: w as object, expiresAt } })
+}
+
+export type CachedOpts<T> = {
+  /** Sert immédiatement une valeur ancienne et rafraîchit en arrière-plan (sources lentes). */
+  swr?: boolean
+  /** Une réponse vide ou incomplète n'écrase pas la dernière bonne valeur. */
+  valid?: (v: T) => boolean
+}
+
+/** Lit une donnée : mémoire, puis base, puis source. Si la source échoue, sert la dernière valeur connue. */
+export async function cached<T>(source: string, key: string, ttlMs: number, fetcher: () => Promise<T>, opts: CachedOpts<T> = {}): Promise<T> {
+  const k = dbKey(source, key)
+  const fresh = (w: Wrapped<unknown> | null | undefined) => !!w && Date.now() - w.at < ttlMs
+  const m = mem.get(k) as Wrapped<T> | undefined
+  if (m && fresh(m)) return m.v
+  const d = m ?? (await dbGet<T>(k))
+  if (d && !m) mem.set(k, d)
+  if (d && fresh(d)) return d.v
+
+  const refresh = () => {
+    let p = inflight.get(k) as Promise<T> | undefined
+    if (!p) {
+      p = (async () => {
+        try {
+          const v = await fetcher()
+          if (opts.valid && !opts.valid(v)) throw new Error("réponse vide ou incomplète")
+          const w = { at: Date.now(), v }
+          mem.set(k, w)
+          lastOk.set(source, w.at)
+          errors.delete(source)
+          dbSet(k, w).catch(() => {})
+          return v
+        } catch (e) {
+          errors.set(source, { at: Date.now(), message: (e as Error).message })
+          throw e
+        } finally {
+          inflight.delete(k)
+        }
+      })()
+      inflight.set(k, p)
+    }
+    return p
+  }
+
+  if (d) {
+    if (opts.swr) {
+      const job = () => refresh().catch(() => {})
+      try { after(job) } catch { void job() }
+      return d.v
+    }
+    try { return await refresh() } catch { return d.v }
+  }
+  return refresh()
+}
+
+const UA = "Mozilla/5.0 (compatible; TradeToolbox/1.0; terminal personnel)"
+
+export async function fetchText(url: string, timeoutMs = 20000, headers: Record<string, string> = {}): Promise<string> {
+  const res = await fetch(url, { headers: { "User-Agent": UA, ...headers }, cache: "no-store", signal: AbortSignal.timeout(timeoutMs) })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  return res.text()
+}
+
+export async function fetchJson<T>(url: string, timeoutMs = 20000, headers: Record<string, string> = {}): Promise<T> {
+  return JSON.parse(await fetchText(url, timeoutMs, { Accept: "application/json", ...headers })) as T
+}
+
+/** État de chaque source : dernière mise à jour réussie (en base), dernière erreur (ce serveur), clé requise. */
+export async function getStatus() {
+  const rows = await prisma.cacheEntry.findMany({ where: { key: { startsWith: "term:src:" } }, select: { key: true, updatedAt: true } }).catch(() => [])
+  const last = new Map<string, number>()
+  const count = new Map<string, number>()
+  for (const r of rows) {
+    const src = r.key.split(":")[2]
+    count.set(src, (count.get(src) ?? 0) + 1)
+    last.set(src, Math.max(last.get(src) ?? 0, r.updatedAt.getTime()))
+  }
+  return Object.entries(SOURCES).map(([id, s]) => {
+    const at = Math.max(last.get(id) ?? 0, lastOk.get(id) ?? 0) || null
+    const err = errors.get(id) ?? null
+    const missingKey = s.key ? !process.env[s.key] : false
+    const ageH = at ? (Date.now() - at) / 3_600_000 : null
+    const state = missingKey ? "clé manquante" : err && (!at || err.at > at) ? (at ? "en panne (dernière valeur servie)" : "en panne") : at == null ? "pas encore utilisée" : ageH! > 48 ? "ancienne" : "à jour"
+    return { id, ...s, at, items: count.get(id) ?? 0, error: err?.message ?? null, missingKey, state }
+  })
+}

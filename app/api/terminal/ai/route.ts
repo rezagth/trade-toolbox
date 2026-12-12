@@ -4,7 +4,9 @@ import { z } from "zod"
 import { prisma } from "@/lib/prisma"
 import { getSessionUserId } from "@/lib/auth"
 import { buildContext, loadJournalInput, SYSTEM_PROMPT } from "@/lib/terminal/copilot"
-import { briefMarkdown, checkMarkdown, checkTrade, reviewMarkdown, type CalEvent, type TechInput } from "@/lib/terminal/copilot-rules"
+import { briefMarkdown, checkMarkdown, checkTrade, reviewMarkdown, type CalEvent, type MacroContext, type TechInput } from "@/lib/terminal/copilot-rules"
+import { getFxFundamentals, getGeo } from "@/lib/terminal/fxgeo"
+import { ffCalendar, getCentralBanks, getLiquidity, getRecession, getSentiment } from "@/lib/terminal/world"
 import { getRisk, getTech } from "@/lib/terminal/boards"
 import { getEconomy } from "@/lib/terminal/macro"
 import { mapLimit } from "@/lib/terminal/market"
@@ -35,14 +37,29 @@ async function techInput(symbol: string): Promise<TechInput | null> {
   return { symbol: t.symbol, decimals: t.decimals, demo: t.source === "demo", summary: t.summary, weekly: t.weekly, pivot: pv ? { P: pv.P, R1: pv.R1, S1: pv.S1, R2: pv.R2, S2: pv.S2 } : null }
 }
 
-/** Calendrier économique de la semaine, lu via la route existante avec la session de l'utilisateur. */
+/** Calendrier économique : ForexFactory (semaine en cours et suivante) complété par la route existante. */
 async function calendar(req: Request): Promise<CalEvent[]> {
-  try {
-    const r = await fetch(new URL("/api/macro-calendar", req.url), { headers: { cookie: req.headers.get("cookie") ?? "" }, cache: "no-store" })
-    if (!r.ok) return []
-    return ((await r.json()) as { events?: CalEvent[] }).events ?? []
-  } catch {
-    return []
+  const [ff, own] = await Promise.all([
+    ffCalendar().catch(() => []),
+    fetch(new URL("/api/macro-calendar", req.url), { headers: { cookie: req.headers.get("cookie") ?? "" }, cache: "no-store" })
+      .then(async (r) => (r.ok ? ((await r.json()) as { events?: CalEvent[] }).events ?? [] : []))
+      .catch(() => [] as CalEvent[]),
+  ])
+  const seen = new Set(ff.map((e) => `${e.currency}${e.date}${e.time}`))
+  return [...ff, ...own.filter((e) => !seen.has(`${e.currency}${e.date}${e.time}`))]
+}
+
+/** Banques centrales, fondamentaux de la paire, sentiment et géopolitique pour le contrôle de trade. */
+async function macroContext(symbol: string): Promise<MacroContext> {
+  const fxPair = /^[A-Z]{6}$/.test(symbol) && !/^(BTC|ETH|SOL|XAU|XAG)/.test(symbol)
+  const [cb, fx, sent, geo] = await Promise.all([
+    getCentralBanks().catch(() => null), fxPair ? getFxFundamentals(symbol).catch(() => null) : null, getSentiment().catch(() => null), getGeo().catch(() => null),
+  ])
+  return {
+    meetings: (cb?.banks ?? []).filter((b) => b.next).map((b) => ({ cb: b.cb, ccy: b.ccy, at: b.next!.at })),
+    fx: fx ? { label: fx.score.label, score: fx.score.score } : null,
+    sentiment: sent?.score != null ? { score: sent.score, label: sent.label } : null,
+    geo: (geo?.themes ?? []).flatMap((t) => (t.loading ? [] : [{ label: t.label, ratio: t.heat.ratio ?? 1, level: t.heat.level, assets: t.assets }])),
   }
 }
 
@@ -55,12 +72,22 @@ async function ruleBased(req: Request, userId: string, input: z.infer<typeof Inp
   const events = await calendar(req)
   if (mode === "check") {
     if (!trade) return "Indique au moins le symbole, le sens et le prix d'entrée."
-    const tech = await techInput(trade.symbol)
-    return checkMarkdown(trade, checkTrade(trade, tech, journal, events))
+    const sym = resolveSymbol(trade.symbol)?.symbol ?? trade.symbol
+    const [tech, macro] = await Promise.all([techInput(trade.symbol), macroContext(sym)])
+    return checkMarkdown(trade, checkTrade({ ...trade, symbol: sym }, tech, journal, events, Date.now(), macro))
   }
-  const [risk, eco, techs] = await Promise.all([getRisk().catch(() => null), getEconomy().catch(() => null), mapLimit(symbols.slice(0, 8), 4, techInput)])
+  const [risk, eco, techs, rec, liq, sent, geo] = await Promise.all([
+    getRisk().catch(() => null), getEconomy().catch(() => null), mapLimit(symbols.slice(0, 8), 4, techInput),
+    getRecession().catch(() => null), getLiquidity().catch(() => null), getSentiment().catch(() => null), getGeo().catch(() => null),
+  ])
+  const extra: string[] = []
+  if (sent?.score != null) extra.push(`Peur et avidité : **${sent.score}/100** (${sent.label.toLowerCase()}).`)
+  if (liq?.ch4w != null) extra.push(`Liquidité de la Fed : ${liq.ch4w >= 0 ? "+" : ""}${liq.ch4w.toFixed(0)} Md$ sur 4 semaines.`)
+  if (rec) extra.push(`Risque de récession US : ${rec.label.toLowerCase()} (${rec.score}/100).`)
+  const hot = (geo?.themes ?? []).filter((t) => !t.loading && (t.heat.ratio ?? 0) >= 1.2)
+  for (const t of hot.slice(0, 3)) if (!t.loading) extra.push(`Géopolitique : **${t.label}** ${t.heat.level.toLowerCase()} ; actifs exposés ${t.assets.map((a) => a.symbol).join(", ")}.`)
   return briefMarkdown(
-    { riskRegime: risk?.regime ?? null, riskScore: risk?.score ?? null, macroRegime: eco?.regime ? { name: eco.regime.name, text: eco.regime.text, favors: eco.regime.favors, avoid: eco.regime.avoid } : null },
+    { riskRegime: risk?.regime ?? null, riskScore: risk?.score ?? null, macroRegime: eco?.regime ? { name: eco.regime.name, text: eco.regime.text, favors: eco.regime.favors, avoid: eco.regime.avoid } : null, extra },
     techs.filter((t): t is TechInput => !!t),
     journal,
     events,
