@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma"
 import {
   AUTH_COOKIE_NAME,
   createSessionValue,
+  SESSION_MAX_AGE_S,
   normalizeUsername,
   verifyPassword,
 } from "@/lib/auth"
@@ -39,7 +40,7 @@ export async function POST(req: Request) {
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/",
-    maxAge: 60 * 60 * 24 * 7,
+    maxAge: SESSION_MAX_AGE_S,
   })
 
   return response

@@ -9,3 +9,11 @@ node_modules/
 .env*.local
 .DS_Store
 .vercel
+
+# Secrets et fichiers locaux (ne jamais publier)
+.env
+.env.*
+!.env.example
+*.db
+*.db-journal
+*.tsbuildinfo

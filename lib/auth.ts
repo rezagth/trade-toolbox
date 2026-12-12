@@ -1,15 +1,27 @@
 import { compare, hash } from "bcryptjs"
-import { createHmac, timingSafeEqual } from "node:crypto"
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto"
+import { cookies } from "next/headers"
 
 export const AUTH_COOKIE_NAME = "ttb_auth"
+export const SESSION_MAX_AGE_S = 60 * 60 * 24 * 7
 
 export type AuthSession = {
   userId: string
   username: string
 }
 
+type SignedSession = AuthSession & { exp: number }
+
+// En production, AUTH_SECRET est obligatoire : sans lui, n'importe qui pourrait signer un cookie.
+// En développement, un secret aléatoire par processus évite tout secret connu (les sessions tombent au redémarrage).
+const DEV_SECRET = randomBytes(32).toString("hex")
 function getAuthSecret() {
-  return process.env.AUTH_SECRET ?? "dev-insecure-change-me"
+  const secret = process.env.AUTH_SECRET
+  if (secret && secret.length >= 16) return secret
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("AUTH_SECRET manquant ou trop court (16 caractères minimum) : refus de signer ou de lire les sessions.")
+  }
+  return DEV_SECRET
 }
 
 function base64UrlEncode(value: string) {
@@ -36,39 +48,32 @@ export async function verifyPassword(password: string, passwordHash: string) {
   return compare(password, passwordHash)
 }
 
-export function createSessionValue(session: AuthSession) {
-  const payload = base64UrlEncode(JSON.stringify(session))
-  const signature = signPayload(payload)
-  return `${payload}.${signature}`
+export function createSessionValue(session: AuthSession, now = Date.now()) {
+  const body: SignedSession = { userId: session.userId, username: session.username, exp: Math.floor(now / 1000) + SESSION_MAX_AGE_S }
+  const payload = base64UrlEncode(JSON.stringify(body))
+  return `${payload}.${signPayload(payload)}`
 }
 
-export function parseSessionValue(rawValue: string | undefined): AuthSession | null {
+/** Lit un cookie de session : seule une valeur signée par le serveur et non expirée est acceptée. */
+export function parseSessionValue(rawValue: string | undefined, now = Date.now()): AuthSession | null {
   if (!rawValue) return null
-
+  const [payload, signature, extra] = rawValue.split(".")
+  if (!payload || !signature || extra !== undefined) return null
   try {
-    const [payload, signature] = rawValue.split(".")
-
-    if (payload && signature) {
-      const expected = signPayload(payload)
-      const sigBuffer = Buffer.from(signature)
-      const expectedBuffer = Buffer.from(expected)
-
-      if (
-        sigBuffer.length === expectedBuffer.length &&
-        timingSafeEqual(sigBuffer, expectedBuffer)
-      ) {
-        const parsed = JSON.parse(base64UrlDecode(payload)) as AuthSession
-        if (parsed?.userId && parsed?.username) {
-          return parsed
-        }
-      }
-    }
-
-    const decoded = decodeURIComponent(rawValue)
-    const [userId, username] = decoded.split("|")
-    if (!userId || !username) return null
-    return { userId, username }
+    const expected = Buffer.from(signPayload(payload))
+    const given = Buffer.from(signature)
+    if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null
+    const parsed = JSON.parse(base64UrlDecode(payload)) as Partial<SignedSession>
+    if (!parsed?.userId || !parsed?.username || typeof parsed.exp !== "number") return null
+    if (parsed.exp * 1000 <= now) return null
+    return { userId: parsed.userId, username: parsed.username }
   } catch {
     return null
   }
+}
+
+/** Identifiant de l'utilisateur connecté (routes d'API), ou null. */
+export async function getSessionUserId(): Promise<string | null> {
+  const store = await cookies()
+  return parseSessionValue(store.get(AUTH_COOKIE_NAME)?.value)?.userId ?? null
 }
