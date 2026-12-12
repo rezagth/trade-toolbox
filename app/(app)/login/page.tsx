@@ -131,7 +131,7 @@ function LoginForm() {
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
                 type="password"
-                placeholder="Mot de passe (min 4)"
+                placeholder="Mot de passe (8 caractères min.)"
                 autoComplete="new-password"
                 className="bg-secondary text-secondary-foreground border-border"
               />

@@ -1,0 +1,73 @@
+/** Registre des fonctions du terminal (mnémoniques façon Bloomberg) et lecture de la ligne de commande. */
+
+import { resolveSymbol } from "./symbols"
+
+export type FnCode =
+  | "GP" | "TA" | "DAY" | "DES" | "FA" | "RV" | "INS" | "CN" | "EQS" | "SECT" | "WEI" | "W" | "CORR" | "SIZE"
+  | "ECO" | "GC" | "COT" | "RISK" | "CAL" | "JRNL" | "PSY" | "PROP" | "REV" | "AI" | "ALRT" | "HELP"
+
+export type FnDef = { code: FnCode; title: string; group: string; symbol: boolean; equityOnly?: boolean; help: string }
+
+export const FUNCTIONS: FnDef[] = [
+  { code: "GP", title: "Graphique", group: "Analyse technique", symbol: true, help: "Bougies multi-unités de temps, moyennes, Bollinger, VWAP, RSI, MACD, niveaux" },
+  { code: "TA", title: "Synthèse technique", group: "Analyse technique", symbol: true, help: "Note globale, signaux, setups de swing, pivots, profil de volume, stops ATR" },
+  { code: "DAY", title: "Tableau intraday", group: "Analyse technique", symbol: true, help: "Day trading : gap, ADR consommé, VWAP, range d'ouverture, niveaux de la veille" },
+  { code: "SIZE", title: "Taille de position", group: "Analyse technique", symbol: true, help: "Calcul de la taille selon le risque, le stop et l'ATR" },
+  { code: "DES", title: "Description société", group: "Actions", symbol: true, equityOnly: true, help: "Profil, valorisation, rentabilité, santé financière, score de qualité" },
+  { code: "FA", title: "Analyse financière", group: "Actions", symbol: true, equityOnly: true, help: "Comptes annuels et trimestriels, marges, flux de trésorerie" },
+  { code: "RV", title: "Valeur relative", group: "Actions", symbol: true, equityOnly: true, help: "Comparaison avec les sociétés du même secteur" },
+  { code: "INS", title: "Initiés", group: "Actions", symbol: true, equityOnly: true, help: "Achats et ventes des dirigeants (formulaires 4 de la SEC)" },
+  { code: "CN", title: "Dépôts et événements", group: "Actions", symbol: true, equityOnly: true, help: "Dépôts SEC récents : résultats, 8-K, rapports, prochains résultats estimés" },
+  { code: "EQS", title: "Screener swing", group: "Actions", symbol: false, help: "Momentum, pullbacks, cassures, compressions, survente sur les grandes valeurs US" },
+  { code: "SECT", title: "Rotation sectorielle", group: "Actions", symbol: false, help: "Performance des secteurs et position face au S&P 500" },
+  { code: "WEI", title: "Marchés mondiaux", group: "Marchés", symbol: false, help: "Indices, devises, taux, matières premières, crypto" },
+  { code: "W", title: "Listes de suivi", group: "Marchés", symbol: false, help: "Tes listes avec cours, variation, note technique" },
+  { code: "CORR", title: "Corrélations", group: "Marchés", symbol: false, help: "Matrice de corrélation des rendements journaliers" },
+  { code: "RISK", title: "Risk-on / risk-off", group: "Macro", symbol: false, help: "Baromètre du sentiment à partir de signaux croisés" },
+  { code: "ECO", title: "Économie US", group: "Macro", symbol: false, help: "Banques centrales, inflation, emploi, croissance, crédit, régime macro" },
+  { code: "GC", title: "Courbe des taux", group: "Macro", symbol: false, help: "Courbe US aujourd'hui, il y a un mois et un an, pentes" },
+  { code: "COT", title: "Positions COT", group: "Macro", symbol: false, help: "Positionnement des spéculateurs (CFTC) et extrêmes" },
+  { code: "CAL", title: "Calendrier économique", group: "Macro", symbol: false, help: "Annonces de la semaine et leur impact" },
+  { code: "JRNL", title: "Journal de trading", group: "Journal et psychologie", symbol: false, help: "Trades, import The5ers et CSV, stop loss, R, setups, émotions" },
+  { code: "PROP", title: "Prop firm et stats", group: "Journal et psychologie", symbol: false, help: "Progression d'étape, limites, statistiques détaillées" },
+  { code: "PSY", title: "Psychologie", group: "Journal et psychologie", symbol: false, help: "État du jour, tilt, alertes comportementales, performance par émotion" },
+  { code: "REV", title: "Revue", group: "Journal et psychologie", symbol: false, help: "Plan et bilan du jour, revue de la semaine" },
+  { code: "AI", title: "Copilote IA", group: "Copilote", symbol: false, help: "Briefing, contrôle de trade, bilan de séance, questions libres (Claude)" },
+  { code: "ALRT", title: "Alertes", group: "Copilote", symbol: false, help: "Alertes de cours, RSI et variation, avec notification" },
+  { code: "HELP", title: "Aide", group: "Copilote", symbol: false, help: "Liste des fonctions et raccourcis" },
+]
+
+export const FN: Record<FnCode, FnDef> = Object.fromEntries(FUNCTIONS.map((f) => [f.code, f])) as Record<FnCode, FnDef>
+
+const NOISE = new Set(["US", "EQUITY", "CURNCY", "INDEX", "COMDTY", "GO", "<GO>"])
+const ALIASES: Record<string, FnCode> = { CHART: "GP", G: "GP", GIP: "GP", JOURNAL: "JRNL", J: "JRNL", MACRO: "ECO", NEWS: "CN", SCREEN: "EQS", SCREENER: "EQS", ALERT: "ALRT", ALERTS: "ALRT", IA: "AI", BRIEF: "AI", "?": "HELP", AIDE: "HELP", WATCH: "W", MON: "W", YC: "GC", SECTORS: "SECT", INTRADAY: "DAY", INSIDERS: "INS", PEERS: "RV", COMP: "RV" }
+const TFS = new Set(["5M", "15M", "1H", "4H", "1D", "1W", "1WK"])
+
+export type Command = { fn?: FnCode; symbol?: string; tf?: string }
+
+/** « AAPL DES », « DES AAPL », « EURUSD GP 1H », « AAPL US Equity GP <GO> », « ECO » … */
+export function parseCommand(input: string): Command | null {
+  const tokens = input.trim().toUpperCase().split(/\s+/).filter((t) => t && !NOISE.has(t))
+  if (!tokens.length) return null
+  const out: Command = {}
+  for (const t of tokens) {
+    const fn = (FN[t as FnCode] ? (t as FnCode) : ALIASES[t]) as FnCode | undefined
+    if (fn && !out.fn) { out.fn = fn; continue }
+    if (TFS.has(t) && !out.tf) { out.tf = t === "1W" || t === "1WK" ? "1wk" : t.toLowerCase(); continue }
+    const s = resolveSymbol(t)
+    if (s && !out.symbol) { out.symbol = s.symbol; continue }
+    return null
+  }
+  return out.fn || out.symbol ? out : null
+}
+
+/** Suggestions pour la ligne de commande. */
+export function suggest(input: string, known: string[]): { label: string; value: string; hint: string }[] {
+  const q = input.trim().toUpperCase()
+  if (!q) return []
+  const last = q.split(/\s+/).pop() ?? ""
+  const head = q.slice(0, q.length - last.length)
+  const fns = FUNCTIONS.filter((f) => f.code.startsWith(last) || f.title.toUpperCase().includes(last)).map((f) => ({ label: `${head}${f.code}`, value: `${head}${f.code}`, hint: f.title }))
+  const syms = known.filter((s) => s.startsWith(last) && s !== last).slice(0, 6).map((s) => ({ label: `${head}${s}`, value: `${head}${s}`, hint: resolveSymbol(s)?.name ?? "" }))
+  return [...syms, ...fns].slice(0, 8)
+}

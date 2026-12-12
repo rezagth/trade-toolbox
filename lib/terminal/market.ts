@@ -59,14 +59,14 @@ type Entry<T> = { at: number; ttl: number; value: T }
 const mem = new Map<string, Entry<unknown>>()
 const inflight = new Map<string, Promise<unknown>>()
 
-export async function memo<T>(key: string, ttl: number, fn: () => Promise<T>): Promise<T> {
+export async function memo<T>(key: string, ttl: number | ((v: T) => number), fn: () => Promise<T>): Promise<T> {
   const hit = mem.get(key) as Entry<T> | undefined
   if (hit && Date.now() - hit.at < hit.ttl) return hit.value
   const running = inflight.get(key) as Promise<T> | undefined
   if (running) return running
   const p = fn()
     .then((value) => {
-      mem.set(key, { at: Date.now(), ttl, value })
+      mem.set(key, { at: Date.now(), ttl: typeof ttl === "function" ? ttl(value) : ttl, value })
       if (mem.size > 2000) mem.delete(mem.keys().next().value as string)
       return value
     })
@@ -130,10 +130,22 @@ async function yahooBars(info: SymbolInfo, tf: Timeframe) {
 }
 
 // ─── Twelve Data ─────────────────────────────────────────────────────────────
+// L'offre gratuite autorise 8 appels par minute : au-delà on passe à la source suivante au lieu d'échouer en boucle.
+const twelveCalls: number[] = []
+function twelveSlot() {
+  const perMin = Number(process.env.TWELVEDATA_PER_MIN ?? 8)
+  const now = Date.now()
+  while (twelveCalls.length && now - twelveCalls[0] > 60_000) twelveCalls.shift()
+  if (twelveCalls.length >= perMin) return false
+  twelveCalls.push(now)
+  return true
+}
+
 async function twelveBars(info: SymbolInfo, tf: Timeframe) {
   const key = process.env.TWELVEDATA_API_KEY
   if (!key) throw new Error("Twelve Data : TWELVEDATA_API_KEY absent")
   if (!info.twelve) throw new Error("Twelve Data : symbole non couvert")
+  if (!twelveSlot()) throw new Error("Twelve Data : limite d'appels par minute atteinte")
   const c = TF_CFG[tf]
   const url = `https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(info.twelve)}&interval=${c.tdInt}&outputsize=${c.tdSize}&timezone=UTC&apikey=${key}`
   const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(8000) })
@@ -202,7 +214,8 @@ export async function getBars(input: string, tf: Timeframe = "1d"): Promise<Bars
   const info = resolveSymbol(input)
   if (!info) return { symbol: input, name: input, cls: "action", tf, source: null, bars: [], error: "Symbole invalide" }
   const c = TF_CFG[tf]
-  return memo(`bars:${info.symbol}:${tf}`, c.ttl, async () => {
+  // Un repli (démo ou erreur) n'est gardé qu'une minute : on retente vite la vraie source.
+  return memo(`bars:${info.symbol}:${tf}`, (r: BarsResult) => (r.source && r.source !== "demo" ? c.ttl : 60_000), async () => {
     const base = { symbol: info.symbol, name: info.name, cls: info.cls, tf }
     const persistent = tf === "1d" || tf === "1wk"
     const dbKey = `term:bars:${info.symbol}:${tf}`

@@ -1,0 +1,249 @@
+"use client"
+
+import Link from "next/link"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { FN, FUNCTIONS, parseCommand, suggest, type FnCode } from "@/lib/terminal/functions"
+import { useTerminal, type LinkColor, type Panel } from "@/lib/terminal/store"
+import { BOARD, ETF_EXTRA, isEquity, resolveSymbol, TICKER_STRIP, UNIVERSE } from "@/lib/terminal/symbols"
+import type { Quote } from "@/lib/terminal/market"
+import { PriceChart } from "./chart"
+import { AiPanel, AlertsPanel, HelpPanel } from "./panels-ai"
+import { CnPanel, DesPanel, FaPanel, InsPanel, RvPanel, ScreenerPanel, SectorPanel } from "./panels-equity"
+import { JournalPanel, PropPanel, PsyPanel, ReviewPanel } from "./panels-journal"
+import { CalPanel, CotPanel, CurvePanel, EcoPanel, RiskPanel } from "./panels-macro"
+import { CorrPanel, IntradayPanel, SizePanel, TechPanel, WatchPanel, WorldPanel } from "./panels-market"
+import { fmt, Pct, useApi } from "./ui"
+
+const KNOWN = [...new Set([...BOARD.flatMap((b) => b.symbols), ...Object.values(UNIVERSE).flat(), ...ETF_EXTRA])].sort()
+const LINKS: LinkColor[] = ["amber", "blue", "green", "none"]
+
+function PanelBody({ p, i, go, run }: { p: Panel; i: number; go: (s: string, fn?: string) => void; run: (cmd: string) => void }) {
+  const update = useTerminal((s) => s.update)
+  const s = p.symbol
+  switch (p.fn) {
+    case "GP": return <PriceChart symbol={s} tf={p.tf || "1d"} onTf={(tf) => update(i, { tf })} decimals={resolveSymbol(s)?.decimals ?? 2} />
+    case "TA": return <TechPanel symbol={s} />
+    case "DAY": return <IntradayPanel symbol={s} />
+    case "SIZE": return <SizePanel symbol={s} />
+    case "DES": return <DesPanel symbol={s} go={go} />
+    case "FA": return <FaPanel symbol={s} />
+    case "RV": return <RvPanel symbol={s} go={go} />
+    case "INS": return <InsPanel symbol={s} />
+    case "CN": return <CnPanel symbol={s} />
+    case "EQS": return <ScreenerPanel go={go} />
+    case "SECT": return <SectorPanel go={go} />
+    case "WEI": return <WorldPanel go={go} />
+    case "W": return <WatchPanel go={go} current={s} />
+    case "CORR": return <CorrPanel go={go} />
+    case "ECO": return <EcoPanel />
+    case "GC": return <CurvePanel />
+    case "COT": return <CotPanel go={go} />
+    case "RISK": return <RiskPanel />
+    case "CAL": return <CalPanel />
+    case "JRNL": return <JournalPanel />
+    case "PROP": return <PropPanel />
+    case "PSY": return <PsyPanel />
+    case "REV": return <ReviewPanel />
+    case "AI": return <AiPanel symbol={s} />
+    case "ALRT": return <AlertsPanel symbol={s} />
+    default: return <HelpPanel run={run} />
+  }
+}
+
+function PanelView({ i, run }: { i: number; run: (cmd: string) => void }) {
+  const p = useTerminal((s) => s.panels[i])
+  const active = useTerminal((s) => s.active === i)
+  const { setActive, update, toggleMax } = useTerminal.getState()
+  const [sym, setSym] = useState(p.symbol)
+  useEffect(() => setSym(p.symbol), [p.symbol])
+  const def = FN[p.fn] ?? FN.HELP
+  const go = useCallback((s: string, fn?: string) => {
+    const f = (fn && FN[fn as FnCode] ? fn : p.fn) as FnCode
+    update(i, { symbol: s, fn: FN[f].symbol ? f : "GP" })
+  }, [i, p.fn, update])
+  const commit = () => {
+    const r = resolveSymbol(sym)
+    if (r) update(i, { symbol: r.symbol })
+    else setSym(p.symbol)
+  }
+  const nextLink = LINKS[(LINKS.indexOf(p.link) + 1) % LINKS.length]
+  return (
+    <section className="t-panel" data-active={active ? "1" : "0"} onMouseDown={() => setActive(i)}>
+      <header className="t-ph">
+        <select className="t-fn" value={p.fn} onChange={(e) => update(i, { fn: e.target.value as FnCode })} title={def.title} style={{ appearance: "none", cursor: "pointer" }}>
+          {FUNCTIONS.map((f) => <option key={f.code} value={f.code}>{f.code} · {f.title}</option>)}
+        </select>
+        <button className="t-link" data-c={p.link} title={`Lien : ${p.link === "none" ? "aucun" : p.link} (clic pour changer)`} onClick={() => update(i, { link: nextLink })} />
+        {def.symbol && <input className="t-sym" value={sym} onChange={(e) => setSym(e.target.value.toUpperCase())} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} aria-label="Symbole du panneau" />}
+        <span className="t-title">{def.title}{def.equityOnly && p.symbol && !isEquity(resolveSymbol(p.symbol)) ? " · actions US uniquement" : ""}</span>
+        <button className="t-ico" title="Agrandir (Alt+M)" onClick={() => toggleMax(i)}>⤢</button>
+      </header>
+      <div className="t-pb"><PanelBody p={p} i={i} go={go} run={run} /></div>
+    </section>
+  )
+}
+
+function TickerStrip({ onPick }: { onPick: (s: string) => void }) {
+  const { data } = useApi<Quote[]>(`/api/terminal/data/quotes?s=${TICKER_STRIP.join(",")}`, 30_000)
+  if (!data) return <div className="t-strip" />
+  return (
+    <div className="t-strip">
+      <div className="t-strip-in">
+        {[...data, ...data].map((q, k) => (
+          <button key={k} onClick={() => onPick(q.symbol)}>
+            <span className="t-amber">{q.symbol}</span> {fmt(q.price, q.decimals)} <Pct v={q.changePct} />{q.source === "demo" ? <span className="t-down"> (simulé)</span> : null}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+const SESSIONS: { name: string; tz: string; open: number; close: number }[] = [
+  { name: "Tokyo", tz: "Asia/Tokyo", open: 9 * 60, close: 15 * 60 },
+  { name: "Londres", tz: "Europe/London", open: 8 * 60, close: 16 * 60 + 30 },
+  { name: "New York", tz: "America/New_York", open: 9 * 60 + 30, close: 16 * 60 },
+]
+
+function StatusBar() {
+  const [now, setNow] = useState<Date | null>(null)
+  useEffect(() => { setNow(new Date()); const t = setInterval(() => setNow(new Date()), 15_000); return () => clearInterval(t) }, [])
+  if (!now) return <div className="t-status" />
+  const t = (tz: string) => now.toLocaleTimeString("fr-FR", { timeZone: tz, hour: "2-digit", minute: "2-digit" })
+  const isOpen = (s: (typeof SESSIONS)[number]) => {
+    const parts = new Intl.DateTimeFormat("en-US", { timeZone: s.tz, weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(now)
+    const g = (k: string) => parts.find((p) => p.type === k)?.value ?? ""
+    const m = +g("hour") * 60 + +g("minute")
+    return !["Sat", "Sun"].includes(g("weekday")) && m >= s.open && m < s.close
+  }
+  return (
+    <footer className="t-status">
+      <span>Paris <b>{t("Europe/Paris")}</b></span>
+      {SESSIONS.map((s) => <span key={s.name} className="t-hide-sm"><span className="t-dot" data-on={isOpen(s) ? "1" : "0"} />{s.name} <b>{t(s.tz)}</b></span>)}
+      <span style={{ marginLeft: "auto" }} className="t-hide-sm">HELP : aide · / : commande · Alt+1-4 : panneau · Alt+M : agrandir</span>
+    </footer>
+  )
+}
+
+function useAlertWatcher(push: (m: string) => void) {
+  useEffect(() => {
+    let stop = false
+    const tick = async () => {
+      try {
+        const r = await fetch("/api/terminal/alerts?check=1", { cache: "no-store" })
+        if (!r.ok) return
+        const j = (await r.json()) as { fired: string[]; alerts: { id: string; symbol: string; kind: string; value: number; lastValue: number | null; note: string | null }[]; kinds: Record<string, string> }
+        for (const id of j.fired) {
+          const a = j.alerts.find((x) => x.id === id)
+          if (!a || stop) continue
+          const msg = `${a.symbol} : ${j.kinds[a.kind] ?? a.kind} ${a.value} (valeur ${a.lastValue?.toFixed(4)})${a.note ? ` · ${a.note}` : ""}`
+          push(`Alerte · ${msg}`)
+          if ("Notification" in window && Notification.permission === "granted") new Notification("Alerte terminal", { body: msg })
+        }
+      } catch { /* hors ligne : nouvel essai à la minute suivante */ }
+    }
+    tick()
+    const t = setInterval(() => document.visibilityState === "visible" && tick(), 60_000)
+    return () => { stop = true; clearInterval(t) }
+  }, [push])
+}
+
+export function TerminalApp() {
+  const { panels, active, layout, maximized, history } = useTerminal()
+  const { update, setActive, setLayout, toggleMax, pushHistory, reset } = useTerminal.getState()
+  const [hydrated, setHydrated] = useState(false)
+  const [cmd, setCmd] = useState("")
+  const [sel, setSel] = useState(-1)
+  const [focus, setFocus] = useState(false)
+  const [toasts, setToasts] = useState<{ id: number; text: string }[]>([])
+  const inputRef = useRef<HTMLInputElement>(null)
+  useEffect(() => setHydrated(true), [])
+
+  const push = useCallback((text: string) => {
+    const id = Date.now() + Math.random()
+    setToasts((t) => [...t, { id, text }])
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 8000)
+  }, [])
+  useAlertWatcher(push)
+
+  const run = useCallback((raw: string) => {
+    const c = parseCommand(raw)
+    if (!c) { push(`Commande non reconnue : ${raw}. Tape HELP.`); return }
+    const st = useTerminal.getState()
+    const p = st.panels[st.active]
+    let fn = c.fn ?? p.fn
+    if (!c.fn && c.symbol && !FN[p.fn].symbol) fn = "GP"
+    if (c.symbol && FN[fn].equityOnly && !isEquity(resolveSymbol(c.symbol))) push(`${FN[fn].code} : réservé aux actions US.`)
+    update(st.active, { fn, ...(c.symbol ? { symbol: c.symbol } : FN[fn].symbol && !p.symbol ? { symbol: "EURUSD" } : {}), ...(c.tf ? { tf: c.tf } : {}) })
+    pushHistory(raw.trim().toUpperCase())
+  }, [push, update, pushHistory])
+
+  const sugg = useMemo(() => (cmd ? suggest(cmd, KNOWN) : history.slice(0, 8).map((h) => ({ label: h, value: h, hint: "récent" }))), [cmd, history])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName
+      const typing = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT"
+      if ((e.key === "k" && (e.metaKey || e.ctrlKey)) || (e.key === "/" && !typing)) { e.preventDefault(); inputRef.current?.focus(); return }
+      if (e.altKey && /^Digit[1-4]$/.test(e.code)) { e.preventDefault(); setActive(+e.code.slice(5) - 1); return }
+      if (e.altKey && e.code === "KeyM") { e.preventDefault(); toggleMax(useTerminal.getState().active) }
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [setActive, toggleMax])
+
+  const count = maximized != null ? 1 : layout
+  const shown = maximized != null ? [maximized] : Array.from({ length: count }, (_, k) => k)
+  if (!hydrated) return <div className="t-root" />
+  return (
+    <div className="t-root">
+      <div className="t-top">
+        <div className="t-brand">TTB ▸ TERMINAL</div>
+        <div className="t-cmd">
+          <input
+            ref={inputRef}
+            value={cmd}
+            placeholder={`Commande pour le panneau ${active + 1} : AAPL DES, EURUSD GP 15M, ECO, JRNL, HELP…`}
+            onChange={(e) => { setCmd(e.target.value.replace(/^\/+/, "")); setSel(-1) }}
+            onFocus={() => setFocus(true)}
+            onBlur={() => setTimeout(() => setFocus(false), 150)}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowDown") { e.preventDefault(); setSel((s) => Math.min(sugg.length - 1, s + 1)) }
+              else if (e.key === "ArrowUp") { e.preventDefault(); setSel((s) => Math.max(-1, s - 1)) }
+              else if (e.key === "Tab" && sugg.length) { e.preventDefault(); setCmd(sugg[Math.max(0, sel)].value + " ") }
+              else if (e.key === "Escape") { setCmd(""); inputRef.current?.blur() }
+              else if (e.key === "Enter") {
+                const v = sel >= 0 && sugg[sel] ? sugg[sel].value : cmd
+                if (v.trim()) run(v)
+                setCmd(""); setSel(-1)
+              }
+            }}
+            spellCheck={false}
+            autoComplete="off"
+            aria-label="Ligne de commande du terminal"
+          />
+          {focus && sugg.length > 0 && (
+            <div className="t-sugg">
+              {sugg.map((s, k) => (
+                <button key={s.value + k} data-on={k === sel ? "1" : "0"} onMouseDown={(e) => { e.preventDefault(); run(s.value); setCmd("") }}>
+                  <span className="t-amber">{s.label}</span><span className="t-muted">{s.hint}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="t-top-right">
+          {([1, 2, 3, 4] as const).map((l) => <button key={l} className="t-btn" data-on={layout === l && maximized == null ? "1" : "0"} onClick={() => setLayout(l)} title={`${l} panneau${l > 1 ? "x" : ""}`}>{l}</button>)}
+          <button className="t-btn" onClick={() => { if (confirm("Remettre la disposition par défaut ?")) reset() }} title="Disposition par défaut">↺</button>
+          <Link href="/dashboard" className="t-btn" style={{ color: "inherit" }}>Outils</Link>
+        </div>
+      </div>
+      <TickerStrip onPick={(s) => update(useTerminal.getState().active, { symbol: s, fn: FN[panels[active].fn].symbol ? panels[active].fn : "GP" })} />
+      <main className="t-grid" data-l={count}>
+        {shown.map((i) => <PanelView key={i} i={i} run={run} />)}
+      </main>
+      <StatusBar />
+      <div className="t-toast">{toasts.map((t) => <div key={t.id}>{t.text}</div>)}</div>
+    </div>
+  )
+}

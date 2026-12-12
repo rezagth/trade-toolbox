@@ -14,9 +14,14 @@ export async function POST(req: Request) {
   const password = body?.password ?? ""
   const name = (body?.name ?? "").trim()
 
-  if (!username || !password || password.length < 4 || !name) {
+  // Inscription fermée : seul le tout premier compte peut être créé, sauf si ALLOW_REGISTRATION=1.
+  if (process.env.ALLOW_REGISTRATION !== "1" && (await prisma.user.count()) > 0) {
+    return NextResponse.json({ error: "Inscriptions fermées" }, { status: 403 })
+  }
+
+  if (!username || !password || password.length < 8 || !name) {
     return NextResponse.json(
-      { error: "Nom, identifiant et mot de passe (min 4) requis" },
+      { error: "Nom, identifiant et mot de passe (8 caractères minimum) requis" },
       { status: 400 }
     )
   }

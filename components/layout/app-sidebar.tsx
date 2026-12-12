@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation'
 import {
   BookOpen,
   Gauge,
+  Terminal,
   Globe,
   CheckCircle2,
   Shield,
@@ -39,6 +40,11 @@ import { Button } from '@/components/ui/button'
 
 // Navigation items structure
 const navigationItems = [
+  {
+    title: 'Terminal',
+    url: '/terminal',
+    icon: Terminal,
+  },
   {
     title: 'Dashboard',
     url: '/dashboard',
