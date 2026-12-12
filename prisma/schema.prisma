@@ -8,7 +8,7 @@ datasource db {
 }
 
 model Setup {
-  id           String   @id @default(cuid())
+  id           String    @id @default(cuid())
   userId       String?
   date         String
   session      String
@@ -17,7 +17,7 @@ model Setup {
   smtM5        Boolean
   patternM5    String
   scoreNiveaux Float
-  dxyAligned   Boolean  @default(false)
+  dxyAligned   Boolean   @default(false)
   tags         String?
   notes        String?
   entry        Float
@@ -32,9 +32,9 @@ model Setup {
   h4Type       String
   d1Active     Boolean
   d1Type       String
-  createdAt    DateTime @default(now())
+  createdAt    DateTime  @default(now())
   deletedAt    DateTime?
-  user         User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  user         User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([userId])
   @@index([userId, deletedAt])
@@ -44,21 +44,27 @@ model Setup {
 }
 
 model User {
-  id        String   @id @default(cuid())
-  username  String   @unique
-  password  String
-  name      String
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  setups        Setup[]
-  trackers      Tracker[]
+  id               String            @id @default(cuid())
+  username         String            @unique
+  password         String
+  name             String
+  isActive         Boolean           @default(true)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  setups           Setup[]
+  trackers         Tracker[]
   trackerRevisions TrackerRevision[]
-  playbooks     Playbook[]
-  dailyNotes    DailyNote[]
-  riskSettings  RiskSettings?
-  warRooms      WarRoom[]
-  tradingRules  TradingRule[]
+  playbooks        Playbook[]
+  dailyNotes       DailyNote[]
+  riskSettings     RiskSettings?
+  warRooms         WarRoom[]
+  tradingRules     TradingRule[]
+  tradingAccounts  TradingAccount[]
+  trades           Trade[]
+  journalReviews   JournalReview[]
+  priceAlerts      PriceAlert[]
+  watchlists       Watchlist[]
+  aiNotes          AiNote[]
 
   @@index([createdAt])
 }
@@ -100,15 +106,15 @@ model Tracker {
 }
 
 model TrackerRevision {
-  id         String   @id @default(cuid())
-  trackerId  String   @map("tracker_id")
-  userId     String   @map("user_id")
-  version    Int
-  action     String
-  snapshot   Json
-  createdAt  DateTime @default(now()) @map("created_at")
-  tracker    Tracker  @relation(fields: [trackerId], references: [id], onDelete: Cascade)
-  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id        String   @id @default(cuid())
+  trackerId String   @map("tracker_id")
+  userId    String   @map("user_id")
+  version   Int
+  action    String
+  snapshot  Json
+  createdAt DateTime @default(now()) @map("created_at")
+  tracker   Tracker  @relation(fields: [trackerId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([trackerId, version])
   @@index([trackerId, createdAt])
@@ -151,9 +157,9 @@ model Playbook {
 model DailyNote {
   id        String   @id @default(cuid())
   userId    String   @map("user_id")
-  date      String   // YYYY-MM-DD
+  date      String // YYYY-MM-DD
   content   String   @db.Text
-  mood      String?  // "great" | "good" | "neutral" | "bad" | "terrible"
+  mood      String? // "great" | "good" | "neutral" | "bad" | "terrible"
   lessons   String?  @db.Text
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -197,16 +203,16 @@ model TradingRule {
 model WarRoom {
   id           String   @id @default(cuid())
   userId       String   @map("user_id")
-  date         String   // YYYY-MM-DD
-  session      String   // "London" | "NY"
-  eurusdBias   String?  @map("eurusd_bias")  // "Haussier" | "Baissier" | "Neutre"
+  date         String // YYYY-MM-DD
+  session      String // "London" | "NY"
+  eurusdBias   String?  @map("eurusd_bias") // "Haussier" | "Baissier" | "Neutre"
   gbpusdBias   String?  @map("gbpusd_bias")
   keyLevels    String?  @map("key_levels") @db.Text
   rulesChecked Json     @default("[]") @map("rules_checked") // array of rule IDs
-  sleepScore   Int?     @map("sleep_score")   // 1-5
-  focusScore   Int?     @map("focus_score")   // 1-5
-  stressScore  Int?     @map("stress_score")  // 1-5 (5 = no stress)
-  decision     String?  // "green" | "yellow" | "red"
+  sleepScore   Int?     @map("sleep_score") // 1-5
+  focusScore   Int?     @map("focus_score") // 1-5
+  stressScore  Int?     @map("stress_score") // 1-5 (5 = no stress)
+  decision     String? // "green" | "yellow" | "red"
   notes        String?  @db.Text
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
@@ -216,4 +222,131 @@ model WarRoom {
   @@index([userId])
   @@index([userId, date])
   @@map("war_room")
+}
+
+// ─── Terminal : journal, psychologie, alertes ──────────────────────────────
+
+model TradingAccount {
+  id              String   @id @default(cuid())
+  userId          String   @map("user_id")
+  login           String
+  label           String
+  firm            String?
+  program         String?
+  currency        String   @default("USD")
+  size            Float
+  stageIndex      Int      @default(0) @map("stage_index")
+  stages          Json     @default("[]")
+  stageFrom       String?  @map("stage_from")
+  maxLossPct      Float    @default(5) @map("max_loss_pct")
+  dailyLossPct    Float?   @map("daily_loss_pct")
+  riskMaxPct      Float    @default(1) @map("risk_max_pct")
+  maxTradesPerDay Int      @default(5) @map("max_trades_per_day")
+  slRequired      Boolean  @default(false) @map("sl_required")
+  archived        Boolean  @default(false)
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  trades          Trade[]
+
+  @@unique([userId, login])
+  @@map("trading_accounts")
+}
+
+model Trade {
+  id            String         @id @default(cuid())
+  userId        String         @map("user_id")
+  accountId     String         @map("account_id")
+  ticket        String
+  symbol        String
+  side          String
+  style         String?
+  volume        Float
+  openPrice     Float          @map("open_price")
+  closePrice    Float?         @map("close_price")
+  openTime      DateTime       @map("open_time")
+  closeTime     DateTime?      @map("close_time")
+  stopLoss      Float?         @map("stop_loss")
+  takeProfit    Float?         @map("take_profit")
+  commission    Float          @default(0)
+  swap          Float          @default(0)
+  profit        Float          @default(0)
+  setup         String?
+  emotionBefore String?        @map("emotion_before")
+  emotionAfter  String?        @map("emotion_after")
+  confidence    Int?
+  planFollowed  Boolean?       @map("plan_followed")
+  mistakes      Json           @default("[]")
+  checklist     Json           @default("[]")
+  tags          String?
+  notes         String?        @db.Text
+  createdAt     DateTime       @default(now()) @map("created_at")
+  updatedAt     DateTime       @updatedAt @map("updated_at")
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account       TradingAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@unique([accountId, ticket])
+  @@index([userId, openTime])
+  @@map("trades")
+}
+
+model JournalReview {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  kind      String
+  date      String
+  plan      String?  @db.Text
+  recap     String?  @db.Text
+  good      String?  @db.Text
+  fix       String?  @db.Text
+  mood      Int?
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, kind, date])
+  @@map("journal_reviews")
+}
+
+model PriceAlert {
+  id          String    @id @default(cuid())
+  userId      String    @map("user_id")
+  symbol      String
+  kind        String
+  value       Float
+  note        String?
+  active      Boolean   @default(true)
+  triggeredAt DateTime? @map("triggered_at")
+  lastValue   Float?    @map("last_value")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, active])
+  @@map("price_alerts")
+}
+
+model Watchlist {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  name      String
+  symbols   Json     @default("[]")
+  position  Int      @default(0)
+  updatedAt DateTime @updatedAt @map("updated_at")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, name])
+  @@map("watchlists")
+}
+
+model AiNote {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  kind      String
+  title     String
+  content   String   @db.Text
+  createdAt DateTime @default(now()) @map("created_at")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, kind, createdAt])
+  @@map("ai_notes")
 }

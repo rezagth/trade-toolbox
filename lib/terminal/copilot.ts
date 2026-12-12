@@ -1,0 +1,99 @@
+import "server-only"
+import { prisma } from "@/lib/prisma"
+import { getRisk, getTech } from "./boards"
+import { getEconomy } from "./macro"
+import { mapLimit } from "./market"
+import { computeStats, detectFlags, propProgress, readiness, type AccountLike, type TradeLike } from "./journal-calc"
+
+/** Rassemble le contexte du copilote : marchés, macro, journal, psychologie et playbooks de l'utilisateur. */
+
+export type CopilotMode = "brief" | "check" | "review" | "ask"
+
+const f = (v: number | null | undefined, d = 2) => (v == null || !Number.isFinite(v) ? "n/d" : v.toFixed(d))
+
+async function marketBlock(symbols: string[]) {
+  const [risk, eco, techs] = await Promise.all([
+    getRisk().catch(() => null),
+    getEconomy().catch(() => null),
+    mapLimit(symbols.slice(0, 10), 4, (s) => getTech(s).catch(() => null)),
+  ])
+  const lines: string[] = []
+  if (risk) {
+    lines.push(`## Sentiment de marché : ${risk.regime} (score ${f(risk.score)})`)
+    for (const s of risk.signals) lines.push(`- ${s.vote > 0 ? "risk-on" : "risk-off"} : ${s.label} (${s.detail})`)
+  }
+  if (eco) {
+    if (eco.regime) lines.push(`\n## Régime macro US : ${eco.regime.name} — ${eco.regime.text}`)
+    lines.push("\n## Indicateurs macro (dernière valeur, précédente, date)")
+    for (const i of eco.indicators) if (i.value != null) lines.push(`- ${i.label} : ${f(i.value, i.decimals ?? 2)} ${i.unit} (préc. ${f(i.prev, i.decimals ?? 2)}, ${i.date})`)
+  }
+  lines.push("\n## Analyse technique (journalier) des symboles suivis")
+  for (const t of techs) {
+    if (!t?.summary) continue
+    const s = t.summary
+    if (t.source === "demo") { lines.push(`- ${t.symbol} : données simulées, ne pas analyser`); continue }
+    lines.push(`- ${t.symbol} ${f(s.price, t.decimals)} (${f(s.changePct)} %) · ${s.rating}, tendance ${s.trend} · RSI ${f(s.rsi, 0)} · ADX ${f(s.adx, 0)} · ATR ${f(s.levels.atrPct)} % · MM50 ${f(s.levels.sma50, t.decimals)} · MM200 ${f(s.levels.sma200, t.decimals)} · plus haut 20 j ${f(s.levels.swingHigh, t.decimals)} · plus bas 20 j ${f(s.levels.swingLow, t.decimals)}${t.weekly ? ` · hebdo ${t.weekly.rating}` : ""}${s.setups.length ? ` · setups : ${s.setups.map((x) => x.name).join(", ")}` : ""}`)
+  }
+  return lines.join("\n")
+}
+
+async function journalBlock(userId: string) {
+  const acc = await prisma.tradingAccount.findFirst({ where: { userId, archived: false }, orderBy: { updatedAt: "desc" } })
+  const today = new Date().toISOString().slice(0, 10)
+  const [war, playbooks, rules] = await Promise.all([
+    prisma.warRoom.findFirst({ where: { userId, date: today }, orderBy: { updatedAt: "desc" } }),
+    prisma.playbook.findMany({ where: { userId, active: true, deletedAt: null }, take: 10 }),
+    prisma.tradingRule.findMany({ where: { userId, active: true }, orderBy: { order: "asc" }, take: 30 }),
+  ])
+  const lines: string[] = []
+  if (playbooks.length) {
+    lines.push("## Playbooks de l'utilisateur")
+    for (const p of playbooks) lines.push(`- ${p.name} : entrée ${p.entrySetup} ; stop ${p.slLogic} ; objectif ${p.tpLogic}${p.description ? ` ; ${p.description}` : ""}`)
+  }
+  if (rules.length) {
+    lines.push("\n## Règles de trading de l'utilisateur")
+    for (const r of rules) lines.push(`- ${r.text}`)
+  }
+  if (war) lines.push(`\n## Check-in du jour : sommeil ${war.sleepScore ?? "?"}/5, concentration ${war.focusScore ?? "?"}/5, stress ${war.stressScore ?? "?"}/5 (5 = serein), décision ${war.decision ?? "?"}`)
+  if (!acc) return { text: lines.join("\n") + "\n\nAucun compte de trading enregistré.", trades: [] as TradeLike[] }
+  const raw = await prisma.trade.findMany({ where: { userId, accountId: acc.id }, orderBy: { openTime: "desc" }, take: 300 })
+  const trades = raw.map((t) => ({ ...t, side: t.side as "long" | "short", mistakes: (t.mistakes as string[]) ?? [] })) as TradeLike[]
+  const account: AccountLike = { ...acc, stages: (acc.stages as AccountLike["stages"]) ?? [] }
+  const s = computeStats(trades, account.stages[account.stageIndex]?.size || acc.size)
+  const p = propProgress(account, trades)
+  const r = readiness(account, trades, { sleep: war?.sleepScore, focus: war?.focusScore, stress: war?.stressScore })
+  const flags = detectFlags(account, trades).slice(0, 12)
+  lines.push(`\n## Compte ${acc.label} (${acc.firm ?? ""} ${acc.program ?? ""})`)
+  lines.push(`Étape ${p.stage.name} : solde ${f(p.balance)} $, objectif ${f(p.target)} $ (reste ${f(p.remaining)} $), plancher ${f(p.floor)} $ (marge ${f(p.marginToFloor)} $), P&L du jour ${f(p.todayPnl)} $ sur ${p.todayTrades} trades. Risque max par trade ${acc.riskMaxPct} %, ${acc.maxTradesPerDay} trades par jour maximum, stop loss ${acc.slRequired ? "obligatoire" : "facultatif"}.`)
+  lines.push(`Statistiques : ${s.count} trades, réussite ${f(s.winRate, 1)} %, facteur de profit ${f(s.profitFactor)}, espérance ${f(s.expectancy)} $ par trade, R moyen ${f(s.avgR)}, discipline ${f(s.discipline, 0)} %, drawdown max ${f(s.maxDD)} $, série actuelle ${s.currentStreak}.`)
+  lines.push(`Par setup : ${s.bySetup.slice(0, 6).map((b) => `${b.key} ${b.n} trades ${f(b.net)} $ (${f(b.winRate, 0)} %)`).join(" ; ")}`)
+  lines.push(`Par symbole : ${s.bySymbol.slice(0, 6).map((b) => `${b.key} ${f(b.net)} $`).join(" ; ")}`)
+  lines.push(`Par heure de Paris : ${s.byHour.map((b) => `${b.key} ${f(b.net, 0)} $`).join(" ; ")}`)
+  if (s.byEmotion.length) lines.push(`Par émotion avant l'entrée : ${s.byEmotion.map((b) => `${b.key} ${b.n} trades ${f(b.net)} $`).join(" ; ")}`)
+  if (s.byMistake.length) lines.push(`Coût des erreurs : ${s.byMistake.map((b) => `${b.key} ${b.n} fois ${f(b.net)} $`).join(" ; ")}`)
+  lines.push(`État du jour (score de préparation) : ${r.score}/100 — ${r.verdict}${r.reasons.length ? ` (${r.reasons.join(", ")})` : ""}`)
+  if (flags.length) lines.push(`Alertes comportementales récentes : ${flags.map((x) => `${x.date} ${x.label} (${x.detail})`).join(" ; ")}`)
+  lines.push("\n## 20 derniers trades")
+  for (const t of raw.slice(0, 20)) lines.push(`- ${t.openTime.toISOString().slice(0, 16)} ${t.symbol} ${t.side} ${t.volume} lots, entrée ${t.openPrice}, sortie ${t.closePrice ?? "ouvert"}, SL ${t.stopLoss ?? "aucun"}, net ${f(t.profit + t.commission + t.swap)} $${t.setup ? `, setup ${t.setup}` : ""}${t.emotionBefore ? `, émotion ${t.emotionBefore}` : ""}${t.notes ? `, note : ${t.notes.slice(0, 160)}` : ""}`)
+  return { text: lines.join("\n"), trades }
+}
+
+export async function buildContext(userId: string, mode: CopilotMode, symbols: string[]) {
+  const [market, journal] = await Promise.all([marketBlock(symbols), journalBlock(userId)])
+  const now = new Date().toLocaleString("fr-FR", { timeZone: "Europe/Paris", dateStyle: "full", timeStyle: "short" })
+  return `Nous sommes le ${now} (heure de Paris). Mode : ${mode}.\n\n# Marchés\n${market}\n\n# Journal et psychologie\n${journal.text}`
+}
+
+export const SYSTEM_PROMPT = `Tu es le copilote d'un terminal de trading personnel, pour un trader francophone qui fait du day trading (forex, or, indices) sur un compte de prop firm, et du swing trading sur actions US.
+
+Tu reçois un bloc de contexte avec les données réelles du terminal : sentiment de marché, macro US, analyse technique, journal de trading, statistiques, alertes comportementales et check-in du jour. Fonde-toi uniquement sur ces données et sur des connaissances générales de marché. Quand une donnée manque ou est marquée simulée, dis-le au lieu de l'inventer. Ne cite aucun prix, aucune actualité ni aucun chiffre absent du contexte.
+
+Tu aides à décider, tu ne décides pas : tu ne promets aucun gain, tu ne donnes pas d'ordre d'achat ou de vente ferme, et tu rappelles le risque quand c'est utile. La protection du compte passe avant tout : si le score de préparation est rouge, si la limite de perte est proche ou si une série de pertes est en cours, dis clairement de réduire ou d'arrêter.
+
+Écris en français, en phrases courtes et concrètes, avec des niveaux de prix précis tirés du contexte. Utilise du Markdown simple (titres ##, listes à puces, gras pour les niveaux clés). Pas de tableaux larges.
+
+Selon le mode :
+- brief : briefing avant séance. Sections : Contexte macro et sentiment ; Plan par actif suivi (biais, niveaux clés, scénario d'achat et de vente, invalidation) ; Rappels personnels tirés du journal (heures et setups qui marchent ou coûtent, erreurs récurrentes) ; État du jour et taille de position conseillée.
+- check : contrôle d'un trade avant entrée. Vérifie la cohérence avec la tendance des unités de temps, les niveaux, le playbook de l'utilisateur, le risque (stop, taille, ratio gain/risque), l'état psychologique et les règles du compte. Termine par un verdict : « Feu vert », « Feu orange » ou « Feu rouge », avec les raisons.
+- review : bilan de séance ou de semaine. Ce qui a marché, ce qui a coûté (chiffré), comportements à risque détectés, une à trois règles concrètes pour la prochaine séance.
+- ask : réponds à la question posée, directement.`

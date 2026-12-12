@@ -1,0 +1,263 @@
+import "server-only"
+import { getCached, setCached } from "@/lib/fundamental-cache"
+import type { Bar } from "./indicators"
+import { resolveSymbol, type SymbolInfo } from "./symbols"
+
+/**
+ * Couche de données de marché unique : Yahoo Finance d'abord, Twelve Data ensuite (si TWELVEDATA_API_KEY),
+ * données simulées seulement si MARKET_DATA_DEMO=1 (toujours signalées par source: "demo").
+ * Cache en mémoire par processus, requêtes identiques regroupées, cache en base pour le journalier.
+ */
+
+export type Timeframe = "5m" | "15m" | "1h" | "4h" | "1d" | "1wk"
+export const TIMEFRAMES: Timeframe[] = ["5m", "15m", "1h", "4h", "1d", "1wk"]
+export type Source = "yahoo" | "twelvedata" | "demo"
+
+export type BarsResult = {
+  symbol: string
+  name: string
+  cls: SymbolInfo["cls"]
+  tf: Timeframe
+  source: Source | null
+  currency?: string
+  exchange?: string
+  bars: Bar[]
+  error?: string
+}
+
+export type Quote = {
+  symbol: string
+  name: string
+  cls: SymbolInfo["cls"]
+  price: number | null
+  prev: number | null
+  change: number | null
+  changePct: number | null
+  high?: number | null
+  low?: number | null
+  volume?: number | null
+  spark: number[]
+  source: Source | null
+  decimals: number
+  time?: number
+}
+
+const TF_CFG: Record<Timeframe, { yInt: string; yRange: string; tdInt: string; tdSize: number; ttl: number; secs: number; agg?: number }> = {
+  "5m": { yInt: "5m", yRange: "5d", tdInt: "5min", tdSize: 600, ttl: 60_000, secs: 300 },
+  "15m": { yInt: "15m", yRange: "1mo", tdInt: "15min", tdSize: 700, ttl: 120_000, secs: 900 },
+  "1h": { yInt: "60m", yRange: "3mo", tdInt: "1h", tdSize: 700, ttl: 300_000, secs: 3600 },
+  "4h": { yInt: "60m", yRange: "1y", tdInt: "4h", tdSize: 700, ttl: 600_000, secs: 14400, agg: 4 },
+  "1d": { yInt: "1d", yRange: "2y", tdInt: "1day", tdSize: 520, ttl: 600_000, secs: 86400 },
+  "1wk": { yInt: "1wk", yRange: "10y", tdInt: "1week", tdSize: 520, ttl: 3_600_000, secs: 604800 },
+}
+
+const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36"
+const DEMO = () => process.env.MARKET_DATA_DEMO === "1"
+
+// ─── cache en mémoire + regroupement des requêtes simultanées ────────────────
+type Entry<T> = { at: number; ttl: number; value: T }
+const mem = new Map<string, Entry<unknown>>()
+const inflight = new Map<string, Promise<unknown>>()
+
+export async function memo<T>(key: string, ttl: number, fn: () => Promise<T>): Promise<T> {
+  const hit = mem.get(key) as Entry<T> | undefined
+  if (hit && Date.now() - hit.at < hit.ttl) return hit.value
+  const running = inflight.get(key) as Promise<T> | undefined
+  if (running) return running
+  const p = fn()
+    .then((value) => {
+      mem.set(key, { at: Date.now(), ttl, value })
+      if (mem.size > 2000) mem.delete(mem.keys().next().value as string)
+      return value
+    })
+    .finally(() => inflight.delete(key))
+  inflight.set(key, p)
+  return p
+}
+
+/** Exécute des tâches avec au plus `n` en parallèle. */
+export async function mapLimit<T, R>(items: T[], n: number, fn: (x: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length)
+  let i = 0
+  await Promise.all(
+    Array.from({ length: Math.min(n, items.length) }, async () => {
+      while (i < items.length) {
+        const k = i++
+        out[k] = await fn(items[k])
+      }
+    }),
+  )
+  return out
+}
+
+// ─── Yahoo ───────────────────────────────────────────────────────────────────
+let yahooCooldownUntil = 0
+
+type YahooChart = {
+  chart?: {
+    result?: Array<{
+      meta?: { regularMarketPrice?: number; currency?: string; exchangeName?: string; longName?: string; shortName?: string; regularMarketTime?: number }
+      timestamp?: number[]
+      indicators?: { quote?: Array<{ open?: (number | null)[]; high?: (number | null)[]; low?: (number | null)[]; close?: (number | null)[]; volume?: (number | null)[] }> }
+    }>
+    error?: { description?: string } | null
+  }
+}
+
+async function yahooBars(info: SymbolInfo, tf: Timeframe) {
+  if (Date.now() < yahooCooldownUntil) throw new Error("Yahoo : limite de requêtes, nouvel essai dans une minute")
+  const c = TF_CFG[tf]
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(info.yahoo)}?interval=${c.yInt}&range=${c.yRange}&includePrePost=false`
+  const res = await fetch(url, { headers: { "User-Agent": UA, Accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(8000) })
+  if (res.status === 429) {
+    yahooCooldownUntil = Date.now() + 60_000
+    throw new Error("Yahoo : limite de requêtes (429)")
+  }
+  if (!res.ok) throw new Error(`Yahoo : HTTP ${res.status}`)
+  const json = (await res.json()) as YahooChart
+  const r = json.chart?.result?.[0]
+  if (!r?.timestamp?.length) throw new Error(`Yahoo : ${json.chart?.error?.description ?? "aucune donnée"}`)
+  const q = r.indicators?.quote?.[0] ?? {}
+  const bars: Bar[] = []
+  r.timestamp.forEach((t, i) => {
+    const o = q.open?.[i], h = q.high?.[i], l = q.low?.[i], cl = q.close?.[i]
+    if (o == null || h == null || l == null || cl == null) return
+    bars.push({ t, o, h, l, c: cl, v: q.volume?.[i] ?? 0 })
+  })
+  const meta = r.meta ?? {}
+  if (meta.regularMarketPrice && bars.length && tf === "1d") bars[bars.length - 1].c = meta.regularMarketPrice
+  return { bars, currency: meta.currency, exchange: meta.exchangeName, name: meta.longName || meta.shortName }
+}
+
+// ─── Twelve Data ─────────────────────────────────────────────────────────────
+async function twelveBars(info: SymbolInfo, tf: Timeframe) {
+  const key = process.env.TWELVEDATA_API_KEY
+  if (!key) throw new Error("Twelve Data : TWELVEDATA_API_KEY absent")
+  if (!info.twelve) throw new Error("Twelve Data : symbole non couvert")
+  const c = TF_CFG[tf]
+  const url = `https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(info.twelve)}&interval=${c.tdInt}&outputsize=${c.tdSize}&timezone=UTC&apikey=${key}`
+  const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(8000) })
+  if (!res.ok) throw new Error(`Twelve Data : HTTP ${res.status}`)
+  const json = (await res.json()) as { status?: string; message?: string; meta?: { currency?: string; exchange?: string }; values?: Array<Record<string, string>> }
+  if (json.status === "error" || !json.values?.length) throw new Error(`Twelve Data : ${json.message ?? "aucune donnée"}`)
+  const bars: Bar[] = json.values
+    .map((v) => ({ t: Math.floor(Date.parse(v.datetime.replace(" ", "T") + (v.datetime.length > 10 ? "Z" : "T00:00:00Z")) / 1000), o: +v.open, h: +v.high, l: +v.low, c: +v.close, v: +(v.volume ?? 0) || 0 }))
+    .filter((b) => Number.isFinite(b.c))
+    .reverse()
+  return { bars, currency: json.meta?.currency, exchange: json.meta?.exchange }
+}
+
+// ─── Données simulées (mode démonstration uniquement) ─────────────────────────
+function rng(seed: number) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+function seedOf(s: string) {
+  let h = 2166136261
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619)
+  return h >>> 0
+}
+const VOL: Record<SymbolInfo["cls"], number> = { action: 0.022, etf: 0.012, indice: 0.011, forex: 0.005, matiere: 0.016, crypto: 0.035, taux: 0.02 }
+
+export function demoBars(info: SymbolInfo, tf: Timeframe, now = Date.now()): Bar[] {
+  const c = TF_CFG[tf]
+  const n = 400
+  const step = c.secs
+  const end = Math.floor(now / 1000 / step) * step
+  const rand = rng(seedOf(info.symbol + tf))
+  const dayVol = VOL[info.cls] * (info.symbol === "VIX" ? 3 : 1)
+  const vol = dayVol * Math.sqrt(step / 86400)
+  const drift = (seedOf(info.symbol) % 7 - 2) / 4000
+  const path: number[] = [1]
+  for (let i = 1; i < n; i++) {
+    const z = (rand() + rand() + rand() - 1.5) * 2
+    path.push(path[i - 1] * Math.exp(drift * (step / 86400) + vol * z))
+  }
+  const scale = info.base / path[n - 1]
+  const live = Math.sin(now / 47_000 + seedOf(info.symbol)) * vol * 0.3
+  const baseVol = info.cls === "action" || info.cls === "etf" ? 5e6 : info.cls === "crypto" ? 2e4 : 1e4
+  return path.map((p, i) => {
+    const cl = p * scale * (i === n - 1 ? 1 + live : 1)
+    const op = i ? path[i - 1] * scale : cl
+    const wig = Math.abs(cl - op) + cl * vol * 0.6 * rand()
+    return { t: end - (n - 1 - i) * step, o: op, h: Math.max(op, cl) + wig * rand(), l: Math.min(op, cl) - wig * rand(), c: cl, v: Math.round(baseVol * (0.5 + rand() * (1 + (Math.abs(cl - op) / cl) * 40))) }
+  })
+}
+
+function aggregate(bars: Bar[], k: number): Bar[] {
+  const out: Bar[] = []
+  for (let i = 0; i < bars.length; i += k) {
+    const g = bars.slice(i, i + k)
+    out.push({ t: g[0].t, o: g[0].o, h: Math.max(...g.map((b) => b.h)), l: Math.min(...g.map((b) => b.l)), c: g[g.length - 1].c, v: g.reduce((s, b) => s + b.v, 0) })
+  }
+  return out
+}
+
+/** Bougies d'un symbole sur une unité de temps, avec la source utilisée ou l'erreur rencontrée. */
+export async function getBars(input: string, tf: Timeframe = "1d"): Promise<BarsResult> {
+  const info = resolveSymbol(input)
+  if (!info) return { symbol: input, name: input, cls: "action", tf, source: null, bars: [], error: "Symbole invalide" }
+  const c = TF_CFG[tf]
+  return memo(`bars:${info.symbol}:${tf}`, c.ttl, async () => {
+    const base = { symbol: info.symbol, name: info.name, cls: info.cls, tf }
+    const persistent = tf === "1d" || tf === "1wk"
+    const dbKey = `term:bars:${info.symbol}:${tf}`
+    const errors: string[] = []
+    for (const [source, fn] of [["yahoo", yahooBars], ["twelvedata", twelveBars]] as const) {
+      try {
+        const r = await fn(info, tf)
+        let bars = r.bars
+        if (c.agg && source === "yahoo") bars = aggregate(bars, c.agg)
+        if (bars.length) {
+          const out: BarsResult = { ...base, name: (("name" in r && r.name) as string | undefined) || info.name, source, currency: r.currency, exchange: r.exchange, bars }
+          if (persistent) setCached(dbKey, out, 15 * 60_000).catch(() => {})
+          return out
+        }
+      } catch (e) {
+        errors.push((e as Error).message)
+      }
+    }
+    if (persistent) {
+      const cached = await getCached<BarsResult>(dbKey)
+      if (cached?.bars?.length) return cached
+    }
+    if (DEMO()) return { ...base, source: "demo" as const, currency: info.cls === "forex" ? info.symbol.slice(3) : "USD", bars: demoBars(info, tf) }
+    return { ...base, source: null, bars: [], error: errors.join(" · ") || "Aucune source disponible" }
+  })
+}
+
+/** Cotations (prix, variation du jour, mini-graphique 30 jours) pour une liste de symboles. */
+export async function getQuotes(symbols: string[]): Promise<Quote[]> {
+  const list = Array.from(new Set(symbols.map((s) => s.trim()).filter(Boolean))).slice(0, 60)
+  return mapLimit(list, 6, async (s) => {
+    const info = resolveSymbol(s)
+    const r = await getBars(s, "1d")
+    const b = r.bars
+    const lastB = b[b.length - 1], prevB = b[b.length - 2]
+    const price = lastB?.c ?? null, prev = prevB?.c ?? null
+    return {
+      symbol: r.symbol,
+      name: r.name,
+      cls: r.cls,
+      price,
+      prev,
+      change: price != null && prev != null ? price - prev : null,
+      changePct: price != null && prev ? (price / prev - 1) * 100 : null,
+      high: lastB?.h ?? null,
+      low: lastB?.l ?? null,
+      volume: lastB?.v ?? null,
+      spark: b.slice(-30).map((x) => x.c),
+      source: r.source,
+      decimals: info?.decimals ?? 2,
+      time: lastB?.t,
+    }
+  })
+}
+
+export function closesOf(r: BarsResult) {
+  return r.bars.map((b) => b.c)
+}
