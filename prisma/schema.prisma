@@ -65,6 +65,7 @@ model User {
   priceAlerts      PriceAlert[]
   watchlists       Watchlist[]
   aiNotes          AiNote[]
+  journalSetups    JournalSetup[]
 
   @@index([createdAt])
 }
@@ -279,6 +280,7 @@ model Trade {
   mistakes      Json           @default("[]")
   checklist     Json           @default("[]")
   tags          String?
+  comment       String?
   notes         String?        @db.Text
   createdAt     DateTime       @default(now()) @map("created_at")
   updatedAt     DateTime       @updatedAt @map("updated_at")
@@ -349,4 +351,22 @@ model AiNote {
 
   @@index([userId, kind, createdAt])
   @@map("ai_notes")
+}
+
+/// Bibliothèque de setups du journal : un trade est classé par son nom, ou automatiquement par le code écrit dans son commentaire MT5.
+model JournalSetup {
+  id          String   @id @default(cuid())
+  userId      String   @map("user_id")
+  name        String
+  code        String?
+  color       String?
+  description String?  @db.Text
+  checklist   Json     @default("[]")
+  position    Int      @default(0)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, name])
+  @@map("journal_setups")
 }

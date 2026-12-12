@@ -1,6 +1,5 @@
 "use client"
 
-import Link from "next/link"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { FN, FUNCTIONS, parseCommand, suggest, type FnCode } from "@/lib/terminal/functions"
 import { useTerminal, type LinkColor, type Panel } from "@/lib/terminal/store"
@@ -9,7 +8,8 @@ import type { Quote } from "@/lib/terminal/market"
 import { PriceChart } from "./chart"
 import { AiPanel, AlertsPanel, HelpPanel } from "./panels-ai"
 import { CnPanel, DesPanel, FaPanel, InsPanel, RvPanel, ScreenerPanel, SectorPanel } from "./panels-equity"
-import { JournalPanel, PropPanel, PsyPanel, ReviewPanel } from "./panels-journal"
+import { ToolFrame } from "./panels-tools"
+import { JournalPanel, PropPanel, PsyPanel, ReviewPanel, SetupsPanel } from "./panels-journal"
 import { CotPanel, CurvePanel, EcoPanel, RiskPanel } from "./panels-macro"
 import { BreadthPanel, CentralBanksPanel, LiquidityPanel, RecessionPanel, SentimentPanel, StatusPanel, SurprisePanel, TopicPanel, VolPanel, WorldEcoPanel } from "./panels-world"
 import { CalendarPanel, CommoditiesPanel, ElectionsPanel, FxFundPanel, GeoPanel, NewsPanel, StrengthPanel } from "./panels-fxgeo"
@@ -76,6 +76,11 @@ function PanelBody({ p, i, go, run }: { p: Panel; i: number; go: (s: string, fn?
     case "FSCR": return <FundScreenerPanel go={go} />
     case "STAT": return <StatusPanel />
     case "JRNL": return <JournalPanel />
+    case "SETP": return <SetupsPanel />
+    case "SMT": return <ToolFrame src="/dr-smt-tracker" title="Tracker SMT" />
+    case "LIQM": return <ToolFrame src="/liquidity-map" title="Carte de liquidité" />
+    case "RSIM": return <ToolFrame src="/risk-simulator" title="Simulateur de risque" />
+    case "ICT": return <ToolFrame src="/cheatsheet" title="Antisèche ICT/SMC" />
     case "PROP": return <PropPanel />
     case "PSY": return <PsyPanel />
     case "REV": return <ReviewPanel />
@@ -270,7 +275,7 @@ export function TerminalApp() {
         <div className="t-top-right">
           {([1, 2, 3, 4] as const).map((l) => <button key={l} className="t-btn" data-on={layout === l && maximized == null ? "1" : "0"} onClick={() => setLayout(l)} title={`${l} panneau${l > 1 ? "x" : ""}`}>{l}</button>)}
           <button className="t-btn" onClick={() => { if (confirm("Remettre la disposition par défaut ?")) reset() }} title="Disposition par défaut">↺</button>
-          <Link href="/dashboard" className="t-btn" style={{ color: "inherit" }}>Outils</Link>
+          <button className="t-btn" onClick={async () => { await fetch("/api/auth/logout", { method: "POST" }); location.href = "/login" }} title="Se déconnecter">Déconnexion</button>
         </div>
       </div>
       <TickerStrip onPick={(s) => update(useTerminal.getState().active, { symbol: s, fn: FN[panels[active].fn].symbol ? panels[active].fn : "GP" })} />

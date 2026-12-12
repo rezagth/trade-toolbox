@@ -43,7 +43,7 @@ export async function loadJournalInput(userId: string, accountId?: string | null
   const today = new Date().toISOString().slice(0, 10)
   const [war, playbooks] = await Promise.all([
     prisma.warRoom.findFirst({ where: { userId, date: today }, orderBy: { updatedAt: "desc" } }),
-    prisma.playbook.findMany({ where: { userId, active: true, deletedAt: null }, take: 20, select: { name: true } }),
+    prisma.journalSetup.findMany({ where: { userId }, orderBy: { position: "asc" }, take: 20, select: { name: true } }),
   ])
   if (!acc) return null
   const raw = await prisma.trade.findMany({ where: { userId, accountId: acc.id }, orderBy: { openTime: "desc" }, take: 500 })
@@ -71,13 +71,13 @@ async function journalBlock(userId: string) {
   const today = new Date().toISOString().slice(0, 10)
   const [war, playbooks, rules] = await Promise.all([
     prisma.warRoom.findFirst({ where: { userId, date: today }, orderBy: { updatedAt: "desc" } }),
-    prisma.playbook.findMany({ where: { userId, active: true, deletedAt: null }, take: 10 }),
+    prisma.journalSetup.findMany({ where: { userId }, orderBy: { position: "asc" }, take: 10 }),
     prisma.tradingRule.findMany({ where: { userId, active: true }, orderBy: { order: "asc" }, take: 30 }),
   ])
   const lines: string[] = []
   if (playbooks.length) {
-    lines.push("## Playbooks de l'utilisateur")
-    for (const p of playbooks) lines.push(`- ${p.name} : entrée ${p.entrySetup} ; stop ${p.slLogic} ; objectif ${p.tpLogic}${p.description ? ` ; ${p.description}` : ""}`)
+    lines.push("## Setups de l'utilisateur")
+    for (const p of playbooks) lines.push(`- ${p.name}${p.description ? ` : ${p.description}` : ""}${(p.checklist as string[]).length ? ` ; checklist : ${(p.checklist as string[]).join(", ")}` : ""}`)
   }
   if (rules.length) {
     lines.push("\n## Règles de trading de l'utilisateur")

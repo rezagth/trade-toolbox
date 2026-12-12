@@ -17,8 +17,13 @@ Ligne de commande en haut (raccourci `/` ou `Ctrl+K`) : `AAPL DES`, `EURUSD GP 1
 | Macro US | `ECO` indicateurs FRED et régime macro · `INFL` inflation · `LAB` emploi · `GROW` croissance · `HOUS` immobilier · `CRED` crédit · `GC` courbe des taux · `COT` positions des spéculateurs (CFTC) · `CAL` calendrier économique (2 semaines) |
 | Forex et matières premières | `FXF` fondamentaux d'une paire (écarts de taux, taux réels, indicateur avancé, PPA, COT, saisonnalité, score) · `CSM` force des devises · `CMDT` or contre taux réels, pétrole, gaz, cuivre/or, or/argent, stocks EIA |
 | Géopolitique | `GEO` 10 thèmes suivis dans la presse mondiale, intensité, ton, actifs exposés, incertitude politique · `NEWS` fil des banques centrales et de la grande presse, filtrable par actif · `ELEC` agenda politique et décisions de taux |
-| Journal | `JRNL` journal (import The5ers / MT5 / CSV, stop, setup, émotions, erreurs) · `PROP` progression prop firm et statistiques · `PSY` état du jour, alertes comportementales, résultats par émotion · `REV` revue du jour et de la semaine |
+| Journal | `JRNL` journal (import The5ers, rapport MT5 HTML, CSV et Atlas Journal, stop, setup, émotions, erreurs, filtres par actif et par setup) · `SETP` bibliothèque de setups (code de classement dans le commentaire MT5, checklist, résultats) · `PROP` progression prop firm et statistiques · `PSY` état du jour (check-in enregistré), alertes comportementales, résultats par émotion, règles de trading · `REV` revue du jour et de la semaine |
+| Méthode ICT/SMC | `SMT` tracker SMT et post-mortem · `LIQM` carte de liquidité · `RSIM` simulateur de risque · `ICT` antisèche (order blocks, FVG, structure, PD arrays, sessions, Power of 3) |
 | Outils | `AI` copilote (briefing, contrôle de trade avant entrée avec banques centrales, fondamentaux, sentiment et géopolitique, bilan, questions) · `ALRT` alertes de prix et de RSI · `STAT` état des sources de données |
+
+L'adresse `/` ouvre directement le terminal : les anciennes pages (tableau de bord, rapports, war room, playbooks, risk manager…) ont été remplacées par ses fonctions.
+
+**Reprendre ses données** : `JRNL` › Importer › Depuis Atlas (bouton « Envoyer au terminal » d'Atlas Journal, à refaire quand on veut, sans doublon) ; `SETP` › « Reprendre mes anciens playbooks et notes » pour les playbooks et le journal quotidien de l'ancienne version.
 
 ## Sources de données
 

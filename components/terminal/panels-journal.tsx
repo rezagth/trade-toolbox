@@ -8,7 +8,9 @@ type Account = AccountLike & { id: string; login: string; label: string; firm: s
 type Trade = TradeLike & { id: string; ticket: string; openTime: string; closeTime: string | null; emotionAfter: string | null; confidence: number | null; tags: string | null; notes: string | null; checklist: string[]; mistakes: string[] }
 type Review = { kind: "day" | "week"; date: string; plan: string | null; recap: string | null; good: string | null; fix: string | null; mood: number | null }
 type WarRoom = { date: string; session: string; sleepScore: number | null; focusScore: number | null; stressScore: number | null; decision: string | null }
-type Journal = { accounts: Account[]; accountId: string | null; trades: Trade[]; reviews: Review[]; warRoom: WarRoom[] }
+type Setup = { id: string; name: string; code: string | null; color: string | null; description: string | null; checklist: string[] }
+type Rule = { id: string; text: string; active: boolean }
+type Journal = { accounts: Account[]; accountId: string | null; trades: (Trade & { comment: string | null })[]; reviews: Review[]; warRoom: WarRoom[]; setups: Setup[]; rules: Rule[]; legacy: { playbooks: number; notes: number } }
 
 const ACC_KEY = "ttb-terminal-account"
 
@@ -103,53 +105,101 @@ function AccountModal({ initial, onClose }: { initial: Account | null; onClose: 
   )
 }
 
-function ImportModal({ accountId, onClose }: { accountId: string; onClose: () => void }) {
-  const [format, setFormat] = useState<"paste" | "csv">("paste")
+type ImportRes = { found: number; added: number; duplicates: number; expected: number | null; skipped: number }
+type AtlasRes = { accounts: { login: string; label: string; created: boolean; found: number; added: number; duplicates: number; updated: number }[]; setupsAdded: number; reviews: number; classified: number }
+
+/** Les rapports MT5 sont souvent en UTF-16 : on détecte l'encodage avant de lire. */
+function decodeReport(buf: ArrayBuffer) {
+  const b = new Uint8Array(buf)
+  if (b[0] === 0xff && b[1] === 0xfe) return new TextDecoder("utf-16le").decode(b)
+  if (b[0] === 0xfe && b[1] === 0xff) return new TextDecoder("utf-16be").decode(b)
+  let zeros = 0
+  const n = Math.min(b.length, 400)
+  for (let i = 1; i < n; i += 2) if (b[i] === 0) zeros++
+  return new TextDecoder(zeros > n / 4 ? "utf-16le" : "utf-8").decode(b)
+}
+
+function ImportModal({ accountId, onClose }: { accountId: string | null; onClose: () => void }) {
+  const [format, setFormat] = useState<"paste" | "csv" | "mt5" | "atlas">(accountId ? "paste" : "atlas")
   const [text, setText] = useState("")
-  const [res, setRes] = useState<{ found: number; added: number; duplicates: number; expected: number | null; skipped: number } | null>(null)
+  const [fileName, setFileName] = useState("")
+  const [serverTz, setServerTz] = useState<"ny" | "paris">("ny")
+  const [res, setRes] = useState<ImportRes | null>(null)
+  const [atlas, setAtlas] = useState<AtlasRes | null>(null)
   const [err, setErr] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
   const run = async () => {
-    setErr(null)
-    try { setRes((await action({ action: "trades.import", accountId, text, format, tz: "Europe/Paris" })) as NonNullable<typeof res>) } catch (e) { setErr((e as Error).message) }
+    setErr(null); setBusy(true)
+    try {
+      if (format === "atlas") setAtlas((await action({ action: "atlas.import", text })) as AtlasRes)
+      else setRes((await action({ action: "trades.import", accountId, text, format, tz: "Europe/Paris", serverTz })) as ImportRes)
+    } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
-  const file = async (f: File | undefined) => { if (f) { setText(await f.text()); setFormat("csv") } }
+  const file = async (f: File | undefined) => {
+    if (!f) return
+    setFileName(f.name); setRes(null)
+    setText(format === "mt5" ? decodeReport(await f.arrayBuffer()) : await f.text())
+  }
+  const tabs: [typeof format, string][] = accountId ? [["paste", "Coller depuis The5ers"], ["mt5", "Rapport MT5"], ["csv", "Fichier CSV"], ["atlas", "Depuis Atlas"]] : [["atlas", "Depuis Atlas"]]
+  const isFile = format === "csv" || format === "mt5"
   return (
     <div className="t-modal" onClick={onClose}>
       <div onClick={(e) => e.stopPropagation()}>
         <div className="t-h">Importer des trades</div>
         <div className="t-row" style={{ marginBottom: 6 }}>
-          <Tabs value={format} options={[["paste", "Coller depuis The5ers / MT5"], ["csv", "Fichier CSV"]]} onChange={setFormat} />
-          {format === "csv" && <input type="file" accept=".csv,.txt" onChange={(e) => file(e.target.files?.[0])} />}
+          <Tabs value={format} options={tabs} onChange={(f) => { setFormat(f); setText(""); setFileName(""); setRes(null); setAtlas(null); setErr(null) }} />
         </div>
-        <p className="t-muted">{format === "paste" ? "Dans l'historique de ton compte The5ers, sélectionne tout le tableau des trades (avec la ligne « Trades: »), copie, puis colle ici. Les heures sont lues à l'heure de Paris." : "Export MT4/MT5, cTrader ou maison : colonnes reconnues par leur intitulé (Symbol, Type, Volume, Open Time, Open Price, S/L, T/P, Close Time, Close Price, Commission, Swap, Profit)."}</p>
-        <textarea rows={12} style={{ width: "100%" }} value={text} onChange={(e) => setText(e.target.value)} placeholder="Colle ici…" />
+        <p className="t-muted">{{
+          paste: "Dans l'historique de ton compte The5ers, sélectionne tout le tableau des trades (avec la ligne « Trades: »), copie, puis colle ici. Les heures sont lues à l'heure de Paris.",
+          mt5: "Dans MetaTrader 5 : onglet Historique, vue « Positions », clic droit › Rapport › HTML. Le stop loss, le take profit et le commentaire de chaque trade sont repris ; un trade dont le commentaire contient le code d'un setup est classé tout seul.",
+          csv: "Export MT4/MT5, cTrader ou maison : colonnes reconnues par leur intitulé (Symbol, Type, Volume, Open Time, Open Price, S/L, T/P, Close Time, Close Price, Commission, Swap, Profit).",
+          atlas: "Dans Atlas Journal, clique sur « Envoyer au terminal », puis colle ici. Comptes, trades, stops, setups, émotions, notes et revues sont repris. Tu peux recommencer à tout moment : rien n'est créé en double, et ce que tu as rempli dans Atlas remplace l'ancienne valeur (une case vide dans Atlas n'efface rien).",
+        }[format]}</p>
+        {isFile ? (
+          <div className="t-row">
+            <input type="file" accept={format === "mt5" ? ".html,.htm" : ".csv,.txt"} onChange={(e) => file(e.target.files?.[0])} />
+            {format === "mt5" && <label className="t-row">Heure du rapport<select value={serverTz} onChange={(e) => setServerTz(e.target.value as "ny" | "paris")}><option value="ny">Heure serveur MT5 (UTC+2, +3 en été)</option><option value="paris">Heure de Paris</option></select></label>}
+            {fileName && <span className="t-muted">{fileName}</span>}
+          </div>
+        ) : (
+          <textarea rows={12} style={{ width: "100%" }} value={text} onChange={(e) => setText(e.target.value)} placeholder="Colle ici…" />
+        )}
         {res && (
           <div className="t-box" style={{ marginTop: 6 }}>
             {res.found} trades lus, <b className="t-up">{res.added} ajoutés</b>, {res.duplicates} déjà présents{res.skipped ? `, ${res.skipped} lignes ignorées` : ""}.
             {res.expected != null && res.expected > res.found && <div className="t-amber">Le relevé annonce {res.expected} trades : il en manque {res.expected - res.found}. Vérifie que tout le tableau a été copié (pages suivantes comprises).</div>}
           </div>
         )}
+        {atlas && (
+          <div className="t-box" style={{ marginTop: 6 }}>
+            {atlas.accounts.map((a) => (
+              <div key={a.login}>{a.label} · {a.login}{a.created ? " (compte créé)" : ""} : {a.found} trades lus, <b className="t-up">{a.added} ajoutés</b>, {a.updated} mis à jour, {a.duplicates - a.updated} inchangés.</div>
+            ))}
+            <div className="t-muted">{atlas.setupsAdded} setup{atlas.setupsAdded > 1 ? "s" : ""} ajouté{atlas.setupsAdded > 1 ? "s" : ""}, {atlas.reviews} revue{atlas.reviews > 1 ? "s" : ""} reprise{atlas.reviews > 1 ? "s" : ""}{atlas.classified ? `, ${atlas.classified} trades classés par leur code` : ""}.</div>
+          </div>
+        )}
         {err && <div className="t-err">{err}</div>}
         <div className="t-row" style={{ marginTop: 10, justifyContent: "flex-end" }}>
           <button className="t-btn" onClick={onClose}>Fermer</button>
-          <button className="t-btn primary" onClick={run} disabled={!text.trim()}>Importer</button>
+          <button className="t-btn primary" onClick={run} disabled={!text.trim() || busy}>{busy ? "Import…" : "Importer"}</button>
         </div>
       </div>
     </div>
   )
 }
 
-function TradeDrawer({ t, account, onClose }: { t: Trade; account: Account; onClose: () => void }) {
+function TradeDrawer({ t, account, setups, onClose }: { t: Trade & { comment?: string | null }; account: Account; setups: Setup[]; onClose: () => void }) {
   const [x, setX] = useState(t)
   const [err, setErr] = useState<string | null>(null)
   const set = (k: keyof Trade, v: unknown) => setX((o) => ({ ...o, [k]: v }))
   const save = async () => {
     try {
-      await action({ action: "trade.update", trade: { id: x.id, stopLoss: x.stopLoss || null, takeProfit: x.takeProfit || null, setup: x.setup || null, style: x.style || null, emotionBefore: x.emotionBefore || null, emotionAfter: x.emotionAfter || null, confidence: x.confidence || null, planFollowed: x.planFollowed ?? null, mistakes: x.mistakes, tags: x.tags || null, notes: x.notes || null } })
+      await action({ action: "trade.update", trade: { id: x.id, stopLoss: x.stopLoss || null, takeProfit: x.takeProfit || null, setup: x.setup || null, style: x.style || null, emotionBefore: x.emotionBefore || null, emotionAfter: x.emotionAfter || null, confidence: x.confidence || null, planFollowed: x.planFollowed ?? null, mistakes: x.mistakes, checklist: x.checklist, tags: x.tags || null, notes: x.notes || null } })
       onClose()
     } catch (e) { setErr((e as Error).message) }
   }
   const r = rMultiple(x), risk = riskAmount(x), size = account.stages[account.stageIndex]?.size || account.size
+  const lib = setups.find((s) => s.name === x.setup)
   return (
     <div className="t-modal" onClick={onClose}>
       <div onClick={(e) => e.stopPropagation()}>
@@ -166,13 +216,24 @@ function TradeDrawer({ t, account, onClose }: { t: Trade; account: Account; onCl
         <div className="t-form" style={{ marginTop: 8 }}>
           <label>Stop loss<input type="number" step="any" value={x.stopLoss ?? ""} onChange={(e) => set("stopLoss", e.target.value ? +e.target.value : null)} /></label>
           <label>Take profit<input type="number" step="any" value={x.takeProfit ?? ""} onChange={(e) => set("takeProfit", e.target.value ? +e.target.value : null)} /></label>
-          <label>Setup<input value={x.setup ?? ""} onChange={(e) => set("setup", e.target.value)} list="ttb-setups" /></label>
+          <label>Setup<input value={x.setup ?? ""} onChange={(e) => set("setup", e.target.value)} list="ttb-setups" placeholder={setups.length ? "choisis ou écris" : "écris le nom"} /></label>
           <label>Style<select value={x.style ?? ""} onChange={(e) => set("style", e.target.value || null)}><option value="">—</option><option value="day">Day trading</option><option value="swing">Swing</option></select></label>
           <label>Émotion avant<select value={x.emotionBefore ?? ""} onChange={(e) => set("emotionBefore", e.target.value || null)}><option value="">—</option>{EMOTIONS.map((m) => <option key={m}>{m}</option>)}</select></label>
           <label>Émotion après<select value={x.emotionAfter ?? ""} onChange={(e) => set("emotionAfter", e.target.value || null)}><option value="">—</option>{EMOTIONS.map((m) => <option key={m}>{m}</option>)}</select></label>
           <label>Confiance (1 à 5)<input type="number" min={1} max={5} value={x.confidence ?? ""} onChange={(e) => set("confidence", e.target.value ? +e.target.value : null)} /></label>
           <label>Plan respecté<select value={x.planFollowed == null ? "" : x.planFollowed ? "1" : "0"} onChange={(e) => set("planFollowed", e.target.value === "" ? null : e.target.value === "1")}><option value="">—</option><option value="1">Oui</option><option value="0">Non</option></select></label>
         </div>
+        {x.comment && <p className="t-muted">Commentaire MT5 : {x.comment}</p>}
+        {lib && lib.checklist.length > 0 && (
+          <>
+            <div className="t-h">Checklist « {lib.name} » ({lib.checklist.filter((c) => x.checklist.includes(c)).length}/{lib.checklist.length})</div>
+            <div className="t-col">
+              {lib.checklist.map((c) => (
+                <label key={c} className="t-row"><input type="checkbox" checked={x.checklist.includes(c)} onChange={() => set("checklist", x.checklist.includes(c) ? x.checklist.filter((y) => y !== c) : [...x.checklist, c])} />{c}</label>
+              ))}
+            </div>
+          </>
+        )}
         <div className="t-h">Erreurs</div>
         <div className="t-row">
           {Object.entries(MISTAKES).map(([k, l]) => (
@@ -197,13 +258,19 @@ export function JournalPanel() {
   const [open, setOpen] = useState<Trade | null>(null)
   const [filter, setFilter] = useState<"all" | "win" | "loss" | "nosl" | "long" | "short">("all")
   const [q, setQ] = useState("")
+  const [sym, setSym] = useState("")
+  const [setupF, setSetupF] = useState("")
   if (j.error) return <ErrorBox error={j.error} />
   if (!j.data) return <Loading />
   const acc = j.account
   const trades = j.data.trades.filter((t) =>
     (filter === "all" || (filter === "win" && netOf(t) > 0) || (filter === "loss" && netOf(t) < 0) || (filter === "nosl" && !t.stopLoss) || filter === t.side) &&
-    (!q || `${t.symbol} ${t.setup ?? ""} ${t.tags ?? ""} ${t.notes ?? ""}`.toLowerCase().includes(q.toLowerCase())))
-  const setups = [...new Set(j.data.trades.map((t) => t.setup).filter(Boolean))] as string[]
+    (!sym || t.symbol === sym) && (!setupF || (setupF === "__none__" ? !t.setup : t.setup === setupF)) &&
+    (!q || `${t.symbol} ${t.setup ?? ""} ${t.tags ?? ""} ${t.notes ?? ""} ${t.comment ?? ""}`.toLowerCase().includes(q.toLowerCase())))
+  const setups = [...new Set([...j.data.setups.map((s) => s.name), ...j.data.trades.map((t) => t.setup).filter(Boolean)])] as string[]
+  const symbols = [...new Set(j.data.trades.map((t) => t.symbol))].sort()
+  const todo = j.data.trades.filter((t) => !t.setup).length
+  const color = (name: string | null) => j.data!.setups.find((s) => s.name === name)?.color ?? undefined
   const saveSl = async (t: Trade, k: "stopLoss" | "takeProfit", v: string) => {
     const n = v ? parseFloat(v.replace(",", ".")) : null
     if (n === (t[k] ?? null) || (n != null && !(n > 0))) return
@@ -212,11 +279,13 @@ export function JournalPanel() {
   const size = acc ? acc.stages[acc.stageIndex]?.size || acc.size : 0
   return (
     <div>
-      <AccountBar j={j} extra={acc && <><button className="t-btn primary" onClick={() => setImp(true)}>Importer</button>
+      <AccountBar j={j} extra={<><button className="t-btn primary" onClick={() => setImp(true)}>Importer</button>{acc && <>
         <Tabs value={filter} options={[["all", "Tous"], ["win", "Gagnants"], ["loss", "Perdants"], ["long", "Achats"], ["short", "Ventes"], ["nosl", "Stop à saisir"]]} onChange={setFilter} />
-        <input placeholder="Rechercher" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 120 }} /></>} />
+        <select value={sym} onChange={(e) => setSym(e.target.value)}><option value="">Tous les actifs</option>{symbols.map((x) => <option key={x}>{x}</option>)}</select>
+        <select value={setupF} onChange={(e) => setSetupF(e.target.value)}><option value="">Tous les setups</option>{setups.map((x) => <option key={x}>{x}</option>)}<option value={"__none__"}>À classer ({todo})</option></select>
+        <input placeholder="Rechercher" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 120 }} /></>}</>} />
       <datalist id="ttb-setups">{setups.map((s) => <option key={s} value={s} />)}</datalist>
-      {!acc ? <div className="t-msg">Crée ton compte (bouton « + Compte »), puis importe tes trades depuis The5ers ou un CSV.</div> : (
+      {!acc ? <div className="t-msg">Clique sur « Importer › Depuis Atlas » pour reprendre ton journal Atlas, ou crée ton compte (« + Compte ») puis importe tes trades depuis The5ers, MT5 ou un CSV.</div> : (
         <table className="t-table">
           <thead><tr><th className="l">Ouverture (Paris)</th><th className="l">Symbole</th><th className="l">Sens</th><th>Lots</th><th>Entrée</th><th>Sortie</th><th>Stop loss</th><th>Take profit</th><th>Risque %</th><th>R</th><th>Net</th><th className="l">Setup</th><th className="l">Émotion</th></tr></thead>
           <tbody>
@@ -234,7 +303,7 @@ export function JournalPanel() {
                   <td className={over ? "t-down" : "t-muted"}>{risk ? fmt((risk / size) * 100) : "—"}</td>
                   <td className={tone(r)}>{r != null ? fmtSigned(r) : "—"}</td>
                   <td className={tone(netOf(t))}>{fmtSigned(netOf(t))}</td>
-                  <td className="l">{t.setup ?? <span className="t-dim">—</span>}</td>
+                  <td className="l">{t.setup ? <span><i style={{ display: "inline-block", width: 7, height: 7, borderRadius: 4, marginRight: 4, background: color(t.setup) ?? "var(--t-dim)" }} />{t.setup}</span> : <span className="t-dim">à classer</span>}</td>
                   <td className="l t-muted">{t.emotionBefore ?? ""}{t.mistakes.length ? <span className="t-down"> · {t.mistakes.length} erreur{t.mistakes.length > 1 ? "s" : ""}</span> : ""}</td>
                 </tr>
               )
@@ -243,8 +312,8 @@ export function JournalPanel() {
           </tbody>
         </table>
       )}
-      {imp && acc && <ImportModal accountId={acc.id} onClose={() => setImp(false)} />}
-      {open && acc && <TradeDrawer t={open} account={acc} onClose={() => setOpen(null)} />}
+      {imp && <ImportModal accountId={acc?.id ?? null} onClose={() => setImp(false)} />}
+      {open && acc && <TradeDrawer t={open} account={acc} setups={j.data.setups} onClose={() => setOpen(null)} />}
     </div>
   )
 }
@@ -391,9 +460,11 @@ export function PsyPanel() {
               {scale("focus", "Concentration", "1 dispersé · 5 très concentré")}
               {scale("stress", "Sérénité", "1 très stressé · 5 serein")}
               <div className="t-row"><span style={{ width: 110 }}>Émotion</span><select value={self.emotion ?? ""} onChange={(e) => setSelf((x) => ({ ...x, emotion: e.target.value || null }))}><option value="">—</option>{EMOTIONS.map((m) => <option key={m}>{m}</option>)}</select></div>
+              <div className="t-row"><button className="t-btn primary" onClick={() => action({ action: "checkin.save", checkin: { date: today, sleep: self.sleep, focus: self.focus, stress: self.stress, decision: r.level } })}>Enregistrer le check-in</button><span className="t-dim">{war ? "check-in du jour enregistré, le copilote en tient compte" : "le copilote en tient compte une fois enregistré"}</span></div>
             </div>
           </div>
         </div>
+        <RulesBox rules={j.data.rules} />
         <div className="t-h" style={{ marginTop: 10 }}>Calendrier des 30 derniers jours tradés</div>
         <div className="t-heat" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(70px, 1fr))" }}>
           {days.map((d) => <div key={d.key} style={{ minHeight: 40, background: d.net >= 0 ? `rgba(49,209,124,${0.15 + Math.min(0.6, Math.abs(d.net) / (acc.size * 0.02))})` : `rgba(255,82,82,${0.15 + Math.min(0.6, Math.abs(d.net) / (acc.size * 0.02))})` }}><span className="t-muted">{d.key.slice(5)}</span><b>{fmtSigned(d.net, 0)}</b></div>)}
@@ -474,6 +545,104 @@ export function ReviewPanel() {
           {msg && <span className={msg === "Enregistré" ? "t-up" : "t-down"}>{msg}</span>}
         </div>
       </div>
+    </div>
+  )
+}
+
+const PALETTE = ["#5b9cf0", "#25b07d", "#e2a94b", "#b48cf2", "#ef6f6c", "#4cc3c9", "#d98cc4", "#9aa0a6"]
+
+function SetupForm({ initial, count, onClose }: { initial: Setup | null; count: number; onClose: () => void }) {
+  const [s, setS] = useState({ name: initial?.name ?? "", code: initial?.code ?? "", color: initial?.color ?? PALETTE[count % PALETTE.length], description: initial?.description ?? "", checklist: (initial?.checklist ?? []).join("\n") })
+  const [err, setErr] = useState<string | null>(null)
+  const save = async () => {
+    try {
+      const r = (await action({ action: "setup.save", setup: { id: initial?.id, name: s.name, code: s.code || null, color: s.color, description: s.description || null, checklist: s.checklist.split("\n").map((x) => x.trim()).filter(Boolean) } })) as { classified: number }
+      if (r.classified) alert(`${r.classified} trade${r.classified > 1 ? "s" : ""} classé${r.classified > 1 ? "s" : ""} grâce au code « ${s.code.toUpperCase()} ».`)
+      onClose()
+    } catch (e) { setErr((e as Error).message) }
+  }
+  return (
+    <div className="t-box">
+      <div className="t-h">{initial ? "Modifier le setup" : "Nouveau setup"}</div>
+      <div className="t-form">
+        <label>Nom<input value={s.name} maxLength={60} onChange={(e) => setS({ ...s, name: e.target.value })} placeholder="Cassure de range" /></label>
+        <label>Code dans le commentaire MT5<input value={s.code} maxLength={12} onChange={(e) => setS({ ...s, code: e.target.value })} placeholder="CASS" /></label>
+        <label>Couleur<input type="color" value={s.color} onChange={(e) => setS({ ...s, color: e.target.value })} /></label>
+      </div>
+      <label className="t-col" style={{ marginTop: 6 }}><span className="t-muted">Description (contexte, déclencheur, gestion)</span><textarea rows={3} maxLength={600} value={s.description} onChange={(e) => setS({ ...s, description: e.target.value })} /></label>
+      <label className="t-col" style={{ marginTop: 6 }}><span className="t-muted">Checklist avant d&apos;entrer (une condition par ligne)</span><textarea rows={4} value={s.checklist} onChange={(e) => setS({ ...s, checklist: e.target.value })} placeholder={"Tendance H4 claire\nNiveau tracé avant la séance\nStop loss placé avant l'entrée"} /></label>
+      {err && <div className="t-err">{err}</div>}
+      <div className="t-row" style={{ marginTop: 8, justifyContent: "flex-end" }}>
+        <button className="t-btn" onClick={onClose}>Annuler</button>
+        <button className="t-btn primary" onClick={save} disabled={!s.name.trim()}>Enregistrer</button>
+      </div>
+    </div>
+  )
+}
+
+/** SETP : bibliothèque de setups, résultats de chacun et respect de sa checklist. */
+export function SetupsPanel() {
+  const j = useJournal()
+  const [edit, setEdit] = useState<Setup | "new" | null>(null)
+  if (j.error) return <ErrorBox error={j.error} />
+  if (!j.data) return <Loading />
+  const { setups, trades } = j.data
+  const rows = [...setups.map((s) => ({ s, list: trades.filter((t) => t.setup === s.name) })), ...[...new Set(trades.map((t) => t.setup).filter((x): x is string => !!x && !setups.some((s) => s.name === x)))].map((name) => ({ s: { id: "", name, code: null, color: null, description: null, checklist: [] } as Setup, list: trades.filter((t) => t.setup === name) }))]
+  const todo = trades.filter((t) => !t.setup)
+  return (
+    <div>
+      <div className="t-bar">
+        <button className="t-btn primary" onClick={() => setEdit("new")}>+ Setup</button>
+        <span className="t-muted">{setups.length} setup{setups.length > 1 ? "s" : ""} · {todo.length} trade{todo.length > 1 ? "s" : ""} à classer sur ce compte</span>
+        {(j.data.legacy.playbooks > 0 || j.data.legacy.notes > 0) && <button className="t-btn" onClick={async () => { const r = (await action({ action: "legacy.import" })) as { setups: number; reviews: number }; alert(`${r.setups} playbook${r.setups > 1 ? "s" : ""} repris en setups, ${r.reviews} note${r.reviews > 1 ? "s" : ""} du journal quotidien reprise${r.reviews > 1 ? "s" : ""} dans REV.`) }}>Reprendre mes anciens playbooks ({j.data.legacy.playbooks}) et notes ({j.data.legacy.notes})</button>}
+      </div>
+      {edit && <SetupForm initial={edit === "new" ? null : edit} count={setups.length} onClose={() => setEdit(null)} />}
+      {!rows.length && !edit && <div className="t-msg">Aucun setup. Crée ton premier setup : donne-lui un code (ex. CASS) et écris ce code dans le commentaire de tes ordres MT5, chaque trade sera classé tout seul à l&apos;import.</div>}
+      {rows.length > 0 && (
+        <table className="t-table">
+          <thead><tr><th className="l">Setup</th><th className="l">Code</th><th>Trades</th><th>Réussite</th><th>Net</th><th>Moyenne</th><th>R moyen</th><th>Profit factor</th><th>Checklist</th><th /></tr></thead>
+          <tbody>
+            {rows.map(({ s, list }) => {
+              const st = computeStats(list)
+              const chk = s.checklist.length && list.length ? list.reduce((a, t) => a + s.checklist.filter((c) => t.checklist.includes(c)).length / s.checklist.length, 0) / list.length * 100 : null
+              return (
+                <tr key={s.name}>
+                  <td className="l"><i style={{ display: "inline-block", width: 8, height: 8, borderRadius: 4, marginRight: 6, background: s.color ?? "var(--t-dim)" }} />{s.name}{!s.id && <span className="t-dim"> (hors bibliothèque)</span>}{s.description && <div className="t-muted" style={{ whiteSpace: "normal", maxWidth: 360 }}>{s.description}</div>}</td>
+                  <td className="l t-amber">{s.code ?? ""}</td>
+                  <td>{st.count}</td>
+                  <td>{st.count ? `${fmt(st.winRate, 0)} %` : "—"}</td>
+                  <td className={tone(st.net)}>{st.count ? fmtSigned(st.net) : "—"}</td>
+                  <td className={tone(st.expectancy)}>{st.count ? fmtSigned(st.expectancy) : "—"}</td>
+                  <td className={tone(st.avgR)}>{st.avgR != null ? `${fmtSigned(st.avgR)} R` : "—"}</td>
+                  <td>{st.count ? (Number.isFinite(st.profitFactor) ? fmt(st.profitFactor) : "∞") : "—"}</td>
+                  <td className={chk == null ? "t-dim" : chk >= 80 ? "t-up" : chk >= 50 ? "t-amber" : "t-down"}>{chk == null ? "—" : `${fmt(chk, 0)} %`}</td>
+                  <td>{s.id ? <span className="t-row"><button className="t-btn" onClick={() => setEdit(s)}>Modifier</button><button className="t-btn danger" onClick={async () => { if (confirm(`Supprimer le setup « ${s.name} » ? Les trades gardent leur étiquette.`)) await action({ action: "setup.delete", id: s.id }) }}>×</button></span> : <button className="t-btn" onClick={() => setEdit({ ...s })}>Ajouter</button>}</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      )}
+      <p className="t-muted">Checklist : part moyenne des conditions cochées sur les trades du setup. Un setup qui gagne quand la checklist est respectée et perd sinon, c&apos;est ta discipline qui coûte, pas le setup.</p>
+    </div>
+  )
+}
+
+/** Règles de trading personnelles : relues avant la séance, transmises au copilote. */
+function RulesBox({ rules }: { rules: Rule[] }) {
+  const [text, setText] = useState("")
+  const add = async () => { if (text.trim()) { await action({ action: "rule.save", rule: { text } }); setText("") } }
+  return (
+    <div style={{ marginTop: 10 }}>
+      <div className="t-h">Mes règles de trading</div>
+      {rules.map((r) => (
+        <div key={r.id} className="t-row" style={{ flexWrap: "nowrap" }}>
+          <input type="checkbox" checked={r.active} title="Règle active" onChange={() => action({ action: "rule.save", rule: { id: r.id, text: r.text, active: !r.active } })} />
+          <span className={r.active ? "" : "t-dim"} style={{ flex: 1 }}>{r.text}</span>
+          <button className="t-btn danger" onClick={() => action({ action: "rule.delete", id: r.id })}>×</button>
+        </div>
+      ))}
+      <div className="t-row"><input value={text} maxLength={300} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} placeholder="ex. Pas plus de 2 pertes par jour, puis j'arrête" style={{ flex: 1 }} /><button className="t-btn" onClick={add} disabled={!text.trim()}>Ajouter</button></div>
     </div>
   )
 }

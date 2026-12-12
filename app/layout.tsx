@@ -17,9 +17,8 @@ const geistMono = Geist_Mono({
 })
 
 export const metadata: Metadata = {
-  title: "SMC Setup Lab - Validation Smart Money Concept",
-  description:
-    "Validez vos setups de trading avec la méthode Smart Money Concept. Suivez cassures, SMT divergence, patterns, niveaux clés et gestion du risque.",
+  title: "Trade Toolbox · Terminal",
+  description: "Terminal de trading personnel : marchés, macro, géopolitique, fondamental, journal, psychologie et méthode ICT/SMC.",
 }
 
 export const viewport: Viewport = {
