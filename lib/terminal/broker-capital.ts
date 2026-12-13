@@ -11,9 +11,12 @@ const BASE = { demo: "https://demo-api-capital.backend-capital.com/api/v1" } as 
 
 export class BrokerConfigError extends Error {}
 
+/** Valeurs lues sans espaces ni retours à la ligne autour (fréquents après un copier-coller). */
+const envv = (k: string) => process.env[k]?.trim() || undefined
+
 export function brokerConfig() {
-  const key = process.env.CAPITAL_API_KEY, identifier = process.env.CAPITAL_IDENTIFIER, password = process.env.CAPITAL_API_PASSWORD
-  const env = process.env.CAPITAL_ENV
+  const key = envv("CAPITAL_API_KEY"), identifier = envv("CAPITAL_IDENTIFIER"), password = envv("CAPITAL_API_PASSWORD")
+  const env = envv("CAPITAL_ENV")
   const missing = [!key && "CAPITAL_API_KEY", !identifier && "CAPITAL_IDENTIFIER", !password && "CAPITAL_API_PASSWORD", !env && "CAPITAL_ENV"].filter(Boolean) as string[]
   return { configured: missing.length === 0 && env === "demo", env: env ?? null, missing, refusedEnv: !!env && env !== "demo" }
 }
@@ -26,11 +29,16 @@ async function login(): Promise<NonNullable<typeof session>> {
   if (!cfg.configured) throw new BrokerConfigError(`Variables manquantes sur Vercel : ${cfg.missing.join(", ")}`)
   const res = await fetch(`${BASE.demo}/session`, {
     method: "POST",
-    headers: { "X-CAP-API-KEY": process.env.CAPITAL_API_KEY!, "Content-Type": "application/json" },
-    body: JSON.stringify({ identifier: process.env.CAPITAL_IDENTIFIER, password: process.env.CAPITAL_API_PASSWORD, encryptedPassword: false }),
+    headers: { "X-CAP-API-KEY": envv("CAPITAL_API_KEY")!, "Content-Type": "application/json" },
+    body: JSON.stringify({ identifier: envv("CAPITAL_IDENTIFIER"), password: envv("CAPITAL_API_PASSWORD"), encryptedPassword: false }),
     cache: "no-store", signal: AbortSignal.timeout(20000),
   })
-  if (!res.ok) throw new Error(`Connexion à Capital.com refusée (HTTP ${res.status}${await errCode(res)})`)
+  if (!res.ok) {
+    const code = await errCode(res)
+    const hint = code.includes("invalid.api.key") ? " — clé API inconnue, en pause ou expirée : vérifie-la dans Capital.com (Paramètres → Intégrations API)"
+      : code.includes("invalid.details") ? " — e-mail ou mot de passe de la clé API incorrect" : ""
+    throw new Error(`Connexion à Capital.com refusée (HTTP ${res.status}${code})${hint}`)
+  }
   const cst = res.headers.get("CST"), token = res.headers.get("X-SECURITY-TOKEN")
   if (!cst || !token) throw new Error("Capital.com n'a pas renvoyé les jetons de session")
   session = { cst, token, at: Date.now() }
