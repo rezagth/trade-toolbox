@@ -2,6 +2,7 @@ import "server-only"
 import { getCached, setCached } from "@/lib/fundamental-cache"
 import type { Bar } from "./indicators"
 import { resolveSymbol, type SymbolInfo } from "./symbols"
+import { parseFredCsv } from "./macro-calc"
 
 /**
  * Couche de données de marché unique : Yahoo Finance d'abord, Twelve Data ensuite (si TWELVEDATA_API_KEY),
@@ -11,7 +12,7 @@ import { resolveSymbol, type SymbolInfo } from "./symbols"
 
 export type Timeframe = "5m" | "15m" | "1h" | "4h" | "1d" | "1wk"
 export const TIMEFRAMES: Timeframe[] = ["5m", "15m", "1h", "4h", "1d", "1wk"]
-export type Source = "yahoo" | "twelvedata" | "demo"
+export type Source = "yahoo" | "twelvedata" | "fred" | "demo"
 
 export type BarsResult = {
   symbol: string
@@ -51,7 +52,7 @@ const TF_CFG: Record<Timeframe, { yInt: string; yRange: string; tdInt: string; t
   "1wk": { yInt: "1wk", yRange: "10y", tdInt: "1week", tdSize: 520, ttl: 3_600_000, secs: 604800 },
 }
 
-const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36"
+const UA = "Mozilla/5.0 (compatible; TradeToolbox/1.0; terminal personnel)"
 const DEMO = () => process.env.MARKET_DATA_DEMO === "1"
 
 // ─── cache en mémoire + regroupement des requêtes simultanées ────────────────
@@ -104,13 +105,43 @@ type YahooChart = {
   }
 }
 
+// Yahoo refuse les rafales (429) : au plus 3 requêtes à la fois, espacées de 200 ms, pour tout le serveur.
+// Une requête qui attend plus de 8 s dans la file abandonne Yahoo et passe à la source suivante.
+const YG = globalThis as unknown as { __yahooActive?: number; __yahooLast?: number; __yahooWait?: (() => void)[] }
+async function yahooSlot<T>(fn: () => Promise<T>): Promise<T> {
+  YG.__yahooActive ??= 0; YG.__yahooWait ??= []
+  const deadline = Date.now() + 8000
+  while (YG.__yahooActive >= 3) {
+    const left = deadline - Date.now()
+    if (left <= 0) throw new Error("Yahoo : file d'attente pleine")
+    await new Promise<void>((r) => {
+      const t = setTimeout(() => { const i = YG.__yahooWait!.indexOf(wake); if (i >= 0) YG.__yahooWait!.splice(i, 1); r() }, left)
+      const wake = () => { clearTimeout(t); r() }
+      YG.__yahooWait!.push(wake)
+    })
+  }
+  YG.__yahooActive++
+  try {
+    const gap = 200 - (Date.now() - (YG.__yahooLast ?? 0))
+    YG.__yahooLast = Date.now() + Math.max(0, gap)
+    if (gap > 0) await new Promise((r) => setTimeout(r, gap))
+    return await fn()
+  } finally {
+    YG.__yahooActive--
+    YG.__yahooWait.shift()?.()
+  }
+}
+
 async function yahooBars(info: SymbolInfo, tf: Timeframe) {
   if (Date.now() < yahooCooldownUntil) throw new Error("Yahoo : limite de requêtes, nouvel essai dans une minute")
   const c = TF_CFG[tf]
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(info.yahoo)}?interval=${c.yInt}&range=${c.yRange}&includePrePost=false`
-  const res = await fetch(url, { headers: { "User-Agent": UA, Accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(8000) })
+  const res = await yahooSlot(() => {
+    if (Date.now() < yahooCooldownUntil) throw new Error("Yahoo : limite de requêtes, nouvel essai dans une minute")
+    return fetch(url, { headers: { "User-Agent": UA, Accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(10000) })
+  })
   if (res.status === 429) {
-    yahooCooldownUntil = Date.now() + 60_000
+    yahooCooldownUntil = Date.now() + 30_000
     throw new Error("Yahoo : limite de requêtes (429)")
   }
   if (!res.ok) throw new Error(`Yahoo : HTTP ${res.status}`)
@@ -127,6 +158,29 @@ async function yahooBars(info: SymbolInfo, tf: Timeframe) {
   const meta = r.meta ?? {}
   if (meta.regularMarketPrice && bars.length && tf === "1d") bars[bars.length - 1].c = meta.regularMarketPrice
   return { bars, currency: meta.currency, exchange: meta.exchangeName, name: meta.longName || meta.shortName }
+}
+
+// ─── FRED (repli quotidien, sans clé) ────────────────────────────────────────
+// Clôtures officielles publiées par la Fed de Saint-Louis (J-1 pour la plupart) : une seule valeur par jour,
+// donc ouverture = plus haut = plus bas = clôture. Sert quand Yahoo et Twelve Data ne répondent pas.
+const FRED_IDS: Record<string, string> = {
+  SPX: "SP500", NAS100: "NASDAQ100", US30: "DJIA", VIX: "VIXCLS", JP225: "NIKKEI225",
+  US10Y: "DGS10", US5Y: "DGS5", US30Y: "DGS30", US3M: "DTB3",
+  USOIL: "DCOILWTICO", UKOIL: "DCOILBRENTEU", NATGAS: "DHHNGSP",
+}
+async function fredBars(info: SymbolInfo, tf: Timeframe) {
+  const id = FRED_IDS[info.symbol]
+  if (!id) throw new Error("FRED : symbole non couvert")
+  if (tf !== "1d") throw new Error("FRED : quotidien uniquement")
+  const start = new Date(Date.now() - 400 * 86_400_000).toISOString().slice(0, 10)
+  const res = await fetch(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${id}&cosd=${start}`, { headers: { "User-Agent": "Mozilla/5.0 (compatible; TradeToolbox/1.0; terminal personnel)" }, cache: "no-store", signal: AbortSignal.timeout(20000) })
+  if (!res.ok) throw new Error(`FRED : HTTP ${res.status}`)
+  const bars: Bar[] = parseFredCsv(await res.text()).map((o) => {
+    const t = Math.floor(Date.parse(o.date + "T00:00:00Z") / 1000)
+    return { t, o: o.value, h: o.value, l: o.value, c: o.value, v: 0 }
+  })
+  if (!bars.length) throw new Error("FRED : aucune donnée")
+  return { bars, currency: info.cls === "taux" ? "%" : "USD", exchange: `FRED ${id} (clôture officielle)` }
 }
 
 // ─── Twelve Data ─────────────────────────────────────────────────────────────
@@ -214,13 +268,13 @@ export async function getBars(input: string, tf: Timeframe = "1d"): Promise<Bars
   const info = resolveSymbol(input)
   if (!info) return { symbol: input, name: input, cls: "action", tf, source: null, bars: [], error: "Symbole invalide" }
   const c = TF_CFG[tf]
-  // Un repli (démo ou erreur) n'est gardé qu'une minute : on retente vite la vraie source.
-  return memo(`bars:${info.symbol}:${tf}`, (r: BarsResult) => (r.source && r.source !== "demo" ? c.ttl : 60_000), async () => {
+  // Un repli (FRED, démo ou erreur) n'est gardé qu'une à deux minutes : on retente vite la source principale.
+  return memo(`bars:${info.symbol}:${tf}`, (r: BarsResult) => (r.source === "yahoo" || r.source === "twelvedata" ? c.ttl : r.source === "fred" ? 120_000 : 60_000), async () => {
     const base = { symbol: info.symbol, name: info.name, cls: info.cls, tf }
     const persistent = tf === "1d" || tf === "1wk"
     const dbKey = `term:bars:${info.symbol}:${tf}`
     const errors: string[] = []
-    for (const [source, fn] of [["yahoo", yahooBars], ["twelvedata", twelveBars]] as const) {
+    for (const [source, fn] of [["yahoo", yahooBars], ["twelvedata", twelveBars], ["fred", fredBars]] as const) {
       try {
         const r = await fn(info, tf)
         let bars = r.bars

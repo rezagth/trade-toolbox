@@ -4,7 +4,7 @@ import {
   parseRss, percentile, recessionProbability, sdmxByArea, surpriseVsTrend, tagNews, wordDiff,
 } from "@/lib/terminal/world-calc"
 import { altmanZ, cagr, dcf, extendedFacts, piotroski, reverseDcf, type Annual } from "@/lib/terminal/fund-calc"
-import { eventStudy, firstFridays, monthlyReturns, seasonality } from "@/lib/terminal/synth-calc"
+import { eventStudy, monthlyReturns, parseFomcCalendar, seasonality } from "@/lib/terminal/synth-calc"
 import type { Bar } from "@/lib/terminal/indicators"
 
 describe("lecture des formats", () => {
@@ -170,9 +170,12 @@ describe("synthèse", () => {
     expect(s.months[2].avg).toBeCloseTo(5, 6)
     expect(s.grid[0].year).toBe(2024)
   })
-  it("premiers vendredis", () => {
-    const f = firstFridays(2026, new Date("2026-03-31T00:00:00Z"))
-    expect(f).toEqual(["2026-01-02", "2026-02-06", "2026-03-06"])
+  it("calendrier officiel du FOMC", () => {
+    const html = `<h4><a>2026 FOMC Meetings</a></h4><div class="fomc-meeting__month"><strong>January</strong></div><div class="fomc-meeting__date">27-28</div>
+      <div class="fomc-meeting__month"><strong>December</strong></div><div class="fomc-meeting__date">8-9*</div>
+      <h4><a>2021 FOMC Meetings</a></h4><div class="fomc-meeting__month"><strong>Apr/May</strong></div><div class="fomc-meeting__date">30-1</div>
+      <div class="fomc-meeting__month"><strong>August</strong></div><div class="fomc-meeting__date">22 (notation vote)</div>`
+    expect(parseFomcCalendar(html)).toEqual(["2021-05-01", "2026-01-28", "2026-12-09"])
   })
   it("étude d'événements", () => {
     const bars = [bar("2026-01-01", 100, 100), bar("2026-01-02", 100, 100), bar("2026-01-05", 100, 102, 103, 99), bar("2026-01-06", 102, 101)]

@@ -231,17 +231,17 @@ export async function getNews(symbol?: string) {
   return { symbol: info?.symbol ?? null, items: (info && filtered.length ? filtered : list).slice(0, 120), filteredEmpty: !!info && !filtered.length, pressPending: !markets.length }
 }
 
-// ─── ELEC : élections et rendez-vous politiques ─────────────────────────────
-/** Rendez-vous connus à date ; les dates exactes non encore fixées sont indiquées au mois près. */
-export const ELECTIONS = [
-  { when: "2027-04", country: "France", flag: "🇫🇷", event: "Élection présidentielle (deux tours, avril 2027, dates à confirmer)", assets: ["EURUSD", "FRA40"], note: "Écart de taux France-Allemagne à surveiller" },
-  { when: "2027-08", country: "Espagne", flag: "🇪🇸", event: "Élections législatives (au plus tard en 2027)", assets: ["EURUSD"], note: "" },
-  { when: "2027-12", country: "Italie", flag: "🇮🇹", event: "Élections législatives (au plus tard fin 2027)", assets: ["EURUSD"], note: "Écart de taux Italie-Allemagne" },
-]
+// ─── ELEC : décisions de taux et actualité politique ────────────────────────
+/** Uniquement des données publiées : décisions et votes du calendrier ForexFactory, titres de la presse mondiale (GDELT). */
 export async function getElections() {
-  const cal = await ffCalendar()
-  const meetings = cal.filter((e) => /(rate decision|monetary policy|cash rate|bank rate|policy rate|fomc|election)/i.test(e.event) && e.at > Date.now() - 6 * H)
-  return { elections: ELECTIONS, meetings }
+  const elections = GEO_THEMES.find((t) => t.id === "elections")!
+  const [cal, news] = await Promise.all([
+    ffCalendar(),
+    Promise.race([theme(elections).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 4000))]),
+  ])
+  const meetings = cal.filter((e) => /(rate decision|monetary policy|cash rate|bank rate|policy rate|fomc|overnight rate)/i.test(e.event) && e.at > Date.now() - 6 * H)
+  const votes = cal.filter((e) => /(election|vote|referendum|budget)/i.test(e.event) && e.at > Date.now() - 6 * H)
+  return { meetings, votes, articles: news?.articles ?? [], pressPending: !news, paused: (G.__gdeltPauseUntil ?? 0) > Date.now() }
 }
 
 export async function getCalendar() {

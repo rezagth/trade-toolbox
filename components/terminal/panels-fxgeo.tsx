@@ -252,11 +252,15 @@ export function ElectionsPanel() {
       {d.meetings.length ? (
         <table className="t-table"><tbody>{d.meetings.map((m) => <tr key={m.id}><td className="l">{parisTime(m.at)}</td><td className="l"><b>{m.currency}</b> {m.event}</td><td>{m.forecast ? `prévu ${m.forecast}` : ""}</td><td className="t-muted">{m.previous ? `précédent ${m.previous}` : ""}</td></tr>)}</tbody></table>
       ) : <p className="t-dim">Aucune décision dans les deux prochaines semaines.</p>}
-      <div className="t-h" style={{ marginTop: 10 }}>Rendez-vous politiques</div>
-      <table className="t-table">
-        <tbody>{d.elections.map((e) => <tr key={e.event}><td className="l">{e.when}</td><td className="l">{e.flag} <b>{e.country}</b></td><td className="l" style={{ whiteSpace: "normal" }}>{e.event}{e.note && <span className="t-dim"> · {e.note}</span>}</td><td className="l">{e.assets.map((a) => <span key={a} className="t-tag">{a}</span>)}</td></tr>)}</tbody>
-      </table>
-      <p className="t-dim" style={{ marginTop: 6 }}>Dates au mois près tant qu&apos;elles ne sont pas officiellement fixées. Les élections surprises ou anticipées apparaissent dans GEO (thème « Élections, politique ») et dans NEWS.</p>
+      <div className="t-h" style={{ marginTop: 10 }}>Votes et rendez-vous politiques au calendrier</div>
+      {d.votes.length ? (
+        <table className="t-table"><tbody>{d.votes.map((m) => <tr key={m.id}><td className="l">{parisTime(m.at)}</td><td className="l"><b>{m.currency}</b> {m.event}</td></tr>)}</tbody></table>
+      ) : <p className="t-dim">Aucun vote ni élection au calendrier économique des deux prochaines semaines.</p>}
+      <div className="t-h" style={{ marginTop: 10 }}>Élections et politique dans la presse mondiale (3 derniers jours)</div>
+      {d.articles.length ? (
+        <table className="t-table"><tbody>{d.articles.map((a) => <tr key={a.url}><td className="l t-dim">{a.seendate ? parisTime(Date.parse(a.seendate)) : ""}</td><td className="l" style={{ whiteSpace: "normal" }}><a href={a.url} target="_blank" rel="noreferrer">{a.title}</a> <span className="t-dim">{a.domain}</span></td></tr>)}</tbody></table>
+      ) : <p className="t-dim">{d.paused ? "GDELT a demandé de ralentir : les titres reviennent automatiquement dès qu'il accepte de nouveau les requêtes." : d.pressPending ? "Titres en cours de collecte auprès de GDELT, ils s'affichent au prochain rafraîchissement." : "Aucun titre trouvé."}</p>}
+      <p className="t-dim" style={{ marginTop: 6 }}>Sources : calendrier ForexFactory, presse mondiale analysée par GDELT. Aucune date n&apos;est saisie à la main.</p>
     </div>
   )
 }

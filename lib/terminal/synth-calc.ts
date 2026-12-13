@@ -44,21 +44,27 @@ export function seasonality(weekly: Bar[], daily: Bar[], hourly: Bar[]) {
   return { months, grid, dow, hours, years: years.length, current: months[now.getUTCMonth()] }
 }
 
-/** Dates des réunions du FOMC (décision le second jour, 20 h heure de Paris environ). */
-export const FOMC_DATES = [
-  "2024-01-31", "2024-03-20", "2024-05-01", "2024-06-12", "2024-07-31", "2024-09-18", "2024-11-07", "2024-12-18",
-  "2025-01-29", "2025-03-19", "2025-05-07", "2025-06-18", "2025-07-30", "2025-09-17", "2025-10-29", "2025-12-10",
-  "2026-01-28", "2026-03-18", "2026-04-29", "2026-06-17", "2026-07-29", "2026-09-16", "2026-10-28", "2026-12-09",
-]
-/** Premier vendredi du mois (règle approximative de publication de l'emploi américain). */
-export function firstFridays(fromYear: number, toDate = new Date()) {
-  const out: string[] = []
-  for (let y = fromYear; y <= toDate.getUTCFullYear(); y++) for (let m = 0; m < 12; m++) {
-    const d = new Date(Date.UTC(y, m, 1))
-    while (d.getUTCDay() !== 5) d.setUTCDate(d.getUTCDate() + 1)
-    if (d <= toDate) out.push(d.toISOString().slice(0, 10))
+const MONTH_NUM: Record<string, number> = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 }
+/**
+ * Dates de décision du FOMC lues sur la page officielle de la Fed (federalreserve.gov/monetarypolicy/fomccalendars.htm) :
+ * le jour de la décision est le dernier jour de la réunion (« 27-28 » → le 28, « April/May 30-1 » → le 1er mai).
+ */
+export function parseFomcCalendar(html: string): string[] {
+  const out = new Set<string>()
+  const parts = html.split(/<h4[^>]*>/i)
+  for (const part of parts) {
+    const y = /(\d{4}) FOMC Meetings/i.exec(part.slice(0, 400))?.[1]
+    if (!y) continue
+    for (const m of part.matchAll(/fomc-meeting__month[^>]*>\s*<strong>([^<]+)<\/strong>[\s\S]*?fomc-meeting__date[^>]*>([^<]+)</gi)) {
+      const months = m[1].split("/").map((x) => MONTH_NUM[x.trim().slice(0, 3).toLowerCase()])
+      const days = m[2].replace(/[^0-9-]/g, "").split("-").filter(Boolean).map(Number)
+      if (!days.length || months.some((x) => !x)) continue
+      const day = days[days.length - 1], month = months[months.length - 1]
+      if (/unscheduled|notation vote|cancel/i.test(m[2])) continue
+      out.add(`${y}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`)
+    }
   }
-  return out
+  return [...out].sort()
 }
 
 /** Réaction moyenne d'un actif autour d'une liste de dates (barres journalières). */

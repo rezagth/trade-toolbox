@@ -3,9 +3,10 @@ import { getRisk } from "./boards"
 import { getEconomy } from "./macro"
 import { getBars, getQuotes, mapLimit } from "./market"
 import { resolveSymbol, TICKER_STRIP } from "./symbols"
-import { bigMoves, eventStudy, firstFridays, FOMC_DATES, seasonality } from "./synth-calc"
+import { bigMoves, eventStudy, parseFomcCalendar, seasonality } from "./synth-calc"
 import { getGeo, getStrength } from "./fxgeo"
 import { ffCalendar, getCentralBanks, getLiquidity, getRecession, getSentiment, getVol } from "./world"
+import { cached, fetchJson, fetchText } from "./sources"
 
 const settle = <T,>(p: Promise<T>) => p.then((v) => v, () => null)
 
@@ -45,15 +46,28 @@ export async function getMarketBrief() {
 }
 
 // ─── EVTS : réaction aux grands rendez-vous ─────────────────────────────────
+/** Dates officielles des décisions du FOMC (page du calendrier de la Fed), gardées 7 jours. */
+function fomcDates() {
+  return cached("feeds", "fomc-calendar", 7 * 24 * 3_600_000, async () => parseFomcCalendar(await fetchText("https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm", 30000)), { valid: (v) => v.length > 20 })
+}
+
+/** Dates réelles de publication du rapport sur l'emploi américain (FRED, release 50) : exige FRED_API_KEY. */
+function nfpDates() {
+  const key = process.env.FRED_API_KEY
+  if (!key) throw new Error("Les dates réelles de publication de l'emploi américain viennent de l'API FRED : ajoute la variable FRED_API_KEY (clé gratuite sur fred.stlouisfed.org).")
+  return cached("fred", "release50-dates", 7 * 24 * 3_600_000, async () => {
+    const j = await fetchJson<{ release_dates?: { date: string }[] }>(`https://api.stlouisfed.org/fred/release/dates?release_id=50&realtime_start=2010-01-01&include_release_dates_with_no_data=true&limit=10000&file_type=json&api_key=${key}`, 30000)
+    return (j.release_dates ?? []).map((d) => d.date)
+  }, { valid: (v) => v.length > 20 })
+}
+
 export async function getEventStudy(s: string, kind = "fomc") {
   const info = resolveSymbol(s)
   if (!info) throw new Error("Symbole invalide")
-  const daily = await getBars(info.symbol, "1d")
-  const from = daily.bars.length ? new Date(daily.bars[0].t * 1000).getUTCFullYear() : 2024
-  const dates = kind === "nfp" ? firstFridays(from) : kind === "fomc" ? FOMC_DATES : []
+  const [daily, dates] = await Promise.all([getBars(info.symbol, "1d"), kind === "nfp" ? nfpDates() : fomcDates()])
   const study = eventStudy(daily.bars, dates.filter((d) => d <= new Date().toISOString().slice(0, 10)))
   return {
-    symbol: info.symbol, kind, label: kind === "nfp" ? "Emploi américain (premier vendredi du mois, date approximative)" : "Décisions du FOMC (Fed)",
+    symbol: info.symbol, kind, label: kind === "nfp" ? "Rapport sur l'emploi américain (dates de publication FRED)" : "Décisions du FOMC (calendrier officiel de la Fed)",
     ...study, big: bigMoves(daily.bars, 8), source: daily.source,
   }
 }
