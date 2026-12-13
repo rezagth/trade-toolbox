@@ -277,6 +277,7 @@ export const GEO_THEMES: GeoTheme[] = [
   { id: "elections", label: "Élections, politique", query: '(election OR "snap election" OR "government collapse" OR impeachment)', assets: [{ symbol: "EURUSD", dir: "mixed", why: "risque politique européen" }, { symbol: "GBPUSD", dir: "mixed", why: "risque politique britannique" }] },
   { id: "energy", label: "Énergie, OPEP", query: '(OPEC OR "oil supply" OR "gas supply" OR "pipeline attack")', assets: [{ symbol: "USOIL", dir: "mixed", why: "offre de pétrole" }, { symbol: "USDCAD", dir: "mixed", why: "pétrodevise" }] },
   { id: "fiscal", label: "Dette et budgets", query: '("debt ceiling" OR "government shutdown" OR "sovereign downgrade" OR "bond vigilantes")', assets: [{ symbol: "US10Y", dir: "up", why: "prime de risque sur les taux" }, { symbol: "XAUUSD", dir: "up", why: "défiance budgétaire" }] },
+  { id: "shipping", label: "Détroits et transport maritime", query: '("Red Sea" OR "Suez Canal" OR "Bab el-Mandeb" OR "Strait of Hormuz" OR "Panama Canal" OR "Malacca" OR "shipping attack" OR "tanker seized")', assets: [{ symbol: "USOIL", dir: "up", why: "pétrole bloqué ou détourné" }, { symbol: "UKOIL", dir: "up", why: "Brent, référence maritime" }, { symbol: "NATGAS", dir: "up", why: "GNL transporté par mer" }] },
   { id: "cyber", label: "Cyberattaques", query: '(cyberattack OR ransomware OR "critical infrastructure attack")', assets: [{ symbol: "SPX", dir: "down", why: "aversion au risque" }] },
 ]
 

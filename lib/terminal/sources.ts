@@ -17,6 +17,7 @@ export const SOURCES: Record<string, { label: string; site: string; what: string
   treasury: { label: "Trésor américain", site: "api.fiscaldata.treasury.gov", what: "Dette fédérale, coût de la dette" },
   ffcal: { label: "Calendrier ForexFactory", site: "nfs.faireconomy.media", what: "Calendrier économique de la semaine" },
   feeds: { label: "Banques centrales (RSS)", site: "Fed, BCE, BoE, BoJ, BoC, BNS, RBNZ", what: "Communiqués et discours" },
+  gpr: { label: "Indice de risque géopolitique", site: "matteoiacoviello.com", what: "Indice GPR quotidien (Caldara et Iacoviello, Fed)" },
   govyields: { label: "Taux souverains à 2 ans", site: "BCE, Banque d'Angleterre, Trésor japonais, Banque du Canada", what: "Taux à 2 ans quotidiens hors États-Unis" },
   gdelt: { label: "GDELT", site: "api.gdeltproject.org", what: "Volume et ton de la presse mondiale, titres" },
   finra: { label: "FINRA", site: "cdn.finra.org", what: "Volumes vendus à découvert" },

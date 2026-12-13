@@ -187,7 +187,7 @@ export function HelpPanel({ run }: { run: (cmd: string) => void }) {
         <div key={g}>
           <div className="t-h">{g}</div>
           <table className="t-table"><tbody>
-            {FUNCTIONS.filter((f) => f.group === g).map((f) => (
+            {FUNCTIONS.filter((f) => f.group === g && !f.hidden).map((f) => (
               <tr key={f.code} data-click onClick={() => run(f.code)}><td className="t-amber" style={{ width: 50 }}>{f.code}</td><td className="l">{f.title}</td><td className="l t-muted">{f.help}{f.equityOnly ? " (actions US)" : ""}</td></tr>
             ))}
           </tbody></table>

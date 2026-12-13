@@ -1,0 +1,27 @@
+# Tâches planifiées du terminal : alertes de cours (toutes les 15 minutes en semaine) et brief du matin.
+# À configurer une fois dans GitHub > Settings > Secrets and variables > Actions :
+#   APP_URL      adresse du site (ex. https://trade-toolbox-wheat.vercel.app)
+#   CRON_SECRET  même valeur que la variable CRON_SECRET de Vercel (au moins 16 caractères)
+name: terminal-cron
+on:
+  schedule:
+    - cron: "*/15 * * * 0-5"   # alertes (dimanche soir au vendredi)
+    - cron: "15 6 * * 1-5"     # brief à 7 h 15 (Paris, heure d'hiver)
+  workflow_dispatch:
+    inputs:
+      task:
+        description: "alerts ou brief"
+        default: alerts
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Appel du terminal
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          TASK: ${{ github.event.inputs.task || (github.event.schedule == '15 6 * * 1-5' && 'brief' || 'alerts') }}
+        run: |
+          if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then echo "Secrets APP_URL et CRON_SECRET absents : rien à faire."; exit 0; fi
+          curl -fsS -m 150 -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron?task=$TASK"

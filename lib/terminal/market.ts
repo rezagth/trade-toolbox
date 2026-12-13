@@ -10,8 +10,8 @@ import { parseFredCsv } from "./macro-calc"
  * Cache en mémoire par processus, requêtes identiques regroupées, cache en base pour le journalier.
  */
 
-export type Timeframe = "5m" | "15m" | "1h" | "4h" | "1d" | "1wk"
-export const TIMEFRAMES: Timeframe[] = ["5m", "15m", "1h", "4h", "1d", "1wk"]
+export type Timeframe = "1m" | "5m" | "15m" | "1h" | "4h" | "1d" | "1wk"
+export const TIMEFRAMES: Timeframe[] = ["1m", "5m", "15m", "1h", "4h", "1d", "1wk"]
 export type Source = "yahoo" | "twelvedata" | "fred" | "demo"
 
 export type BarsResult = {
@@ -44,6 +44,7 @@ export type Quote = {
 }
 
 const TF_CFG: Record<Timeframe, { yInt: string; yRange: string; tdInt: string; tdSize: number; ttl: number; secs: number; agg?: number }> = {
+  "1m": { yInt: "1m", yRange: "5d", tdInt: "1min", tdSize: 800, ttl: 30_000, secs: 60 },
   "5m": { yInt: "5m", yRange: "5d", tdInt: "5min", tdSize: 600, ttl: 60_000, secs: 300 },
   "15m": { yInt: "15m", yRange: "1mo", tdInt: "15min", tdSize: 700, ttl: 120_000, secs: 900 },
   "1h": { yInt: "60m", yRange: "3mo", tdInt: "1h", tdSize: 700, ttl: 300_000, secs: 3600 },
@@ -164,7 +165,7 @@ async function yahooBars(info: SymbolInfo, tf: Timeframe) {
 // Clôtures officielles publiées par la Fed de Saint-Louis (J-1 pour la plupart) : une seule valeur par jour,
 // donc ouverture = plus haut = plus bas = clôture. Sert quand Yahoo et Twelve Data ne répondent pas.
 const FRED_IDS: Record<string, string> = {
-  SPX: "SP500", NAS100: "NASDAQ100", US30: "DJIA", VIX: "VIXCLS", JP225: "NIKKEI225",
+  SPX: "SP500", VIX: "VIXCLS", JP225: "NIKKEI225",
   US10Y: "DGS10", US5Y: "DGS5", US30Y: "DGS30", US3M: "DTB3",
   USOIL: "DCOILWTICO", UKOIL: "DCOILBRENTEU", NATGAS: "DHHNGSP",
 }
@@ -274,7 +275,13 @@ export async function getBars(input: string, tf: Timeframe = "1d"): Promise<Bars
     const persistent = tf === "1d" || tf === "1wk"
     const dbKey = `term:bars:${info.symbol}:${tf}`
     const errors: string[] = []
-    for (const [source, fn] of [["yahoo", yahooBars], ["twelvedata", twelveBars], ["fred", fredBars]] as const) {
+    // Or et argent : Yahoo ne donne que le contrat à terme (écart de plusieurs dollars avec le comptant des courtiers).
+    // En intraday, où le niveau exact compte, on prend d'abord le comptant de Twelve Data si la clé existe.
+    const spotFirst = (info.symbol === "XAUUSD" || info.symbol === "XAGUSD") && !persistent && !!process.env.TWELVEDATA_API_KEY
+    const order = spotFirst
+      ? ([["twelvedata", twelveBars], ["yahoo", yahooBars], ["fred", fredBars]] as const)
+      : ([["yahoo", yahooBars], ["twelvedata", twelveBars], ["fred", fredBars]] as const)
+    for (const [source, fn] of order) {
       try {
         const r = await fn(info, tf)
         let bars = r.bars
@@ -376,4 +383,18 @@ export async function getQuotes(symbols: string[]): Promise<Quote[]> {
 
 export function closesOf(r: BarsResult) {
   return r.bars.map((b) => b.c)
+}
+
+/** Dernier cours Yahoo d'un ticker brut (contrats à terme datés, etc.), via la même file d'attente polie. */
+export async function yahooLast(ticker: string): Promise<{ price: number; name: string | null } | null> {
+  return memo(`ylast:${ticker}`, (v: unknown) => (v ? 15 * 60_000 : 60_000), async () => {
+    if (Date.now() < yahooCooldownUntil) return null
+    try {
+      const res = await yahooSlot(() => fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?interval=1d&range=5d`, { headers: { "User-Agent": UA, Accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(10000) }))
+      if (res.status === 429) { yahooCooldownUntil = Date.now() + 30_000; return null }
+      if (!res.ok) return null
+      const meta = ((await res.json()) as YahooChart).chart?.result?.[0]?.meta as { regularMarketPrice?: number; shortName?: string } | undefined
+      return meta?.regularMarketPrice ? { price: meta.regularMarketPrice, name: meta.shortName ?? null } : null
+    } catch { return null }
+  })
 }

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import type { getBiasBoard, getCurrencyProfile, getEventReactions, getRateSpread, getRatePricing } from "@/lib/terminal/fxfund"
 import type { Go } from "./panels-market"
+import { FedPathTable } from "./panels-macroadv"
 import { Dial, ErrorBox, fmt, fmtSigned, Gauge, Kpi, LineChart, Loading, parisTime, SourceNote, Spark, tone, useApi } from "./ui"
 
 type R<F extends (...a: never[]) => unknown> = Awaited<ReturnType<F>>
@@ -145,6 +146,7 @@ export function RatePricingPanel({ go }: { go: Go }) {
           ))}
         </tbody>
       </table>
+      <FedPathTable />
       <div className="t-pad">
         <p className="t-dim">
           <b>Court terme</b> : taux à 3 mois moins taux directeur, après retrait de la prime habituelle de chaque marché (mesurée quand la banque centrale n&apos;a pas bougé ensuite). Au-delà de 25 pb, un mouvement à la prochaine réunion est presque entièrement anticipé.

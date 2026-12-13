@@ -11,6 +11,10 @@ import { getBreadth, getCentralBanks, getLiquidity, getRecession, getSentiment, 
 import { getCalendar, getCommodities, getElections, getFxFundamentals, getGeo, getNews, getStrength } from "@/lib/terminal/fxgeo"
 import { getDividends, getEarnings, getFundScreener, getHolders, getQuality, getShortVolume, getValuation } from "@/lib/terminal/fund"
 import { getEventStudy, getHeatmap, getMarketBrief, getSeasonality } from "@/lib/terminal/synth"
+import { getAssetBias, getMultiBias } from "@/lib/terminal/bias"
+import { getHourStats, getScan } from "@/lib/terminal/scan"
+import { getGpr } from "@/lib/terminal/gpr"
+import { getFedPath, getGlobalLiquidity, getMacroRegimes, getSurpriseIndex } from "@/lib/terminal/macro-adv"
 import { getBiasBoard, getCurrencyProfile, getEventReactions, getRateSpread, getRatePricing } from "@/lib/terminal/fxfund"
 
 export const dynamic = "force-dynamic"
@@ -98,6 +102,16 @@ const HANDLERS: Record<string, (q: URLSearchParams, userId: string) => Promise<u
   sprd: async (q) => getRateSpread(sym(q)),
   bias: async (_q, userId) => getBiasBoard(userId),
   calreact: async () => getEventReactions(),
+  // Biais multi-actifs
+  abias: async (q) => getAssetBias(sym(q), { deep: q.get("deep") === "1" }),
+  mbias: async (q) => getMultiBias(q.get("g") ?? "Indices"),
+  scan: async (q) => getScan(q.get("g") ?? "Tous"),
+  hour: async (q) => getHourStats(sym(q)),
+  fedpath: async () => getFedPath(),
+  esi: async () => getSurpriseIndex(),
+  gliq: async () => getGlobalLiquidity(),
+  regime: async () => getMacroRegimes(),
+  gpr: async () => getGpr(),
 }
 
 /** Pourcentage saisi par l'utilisateur (8 = 8 %) converti en fraction, borné. */

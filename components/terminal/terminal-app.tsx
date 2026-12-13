@@ -11,11 +11,15 @@ import { CnPanel, DesPanel, FaPanel, InsPanel, RvPanel, ScreenerPanel, SectorPan
 import { ToolFrame } from "./panels-tools"
 import { JournalPanel, PropPanel, PsyPanel, ReviewPanel, SetupsPanel } from "./panels-journal"
 import { CotPanel, CurvePanel, EcoPanel, RiskPanel } from "./panels-macro"
-import { BreadthPanel, CentralBanksPanel, LiquidityPanel, RecessionPanel, SentimentPanel, StatusPanel, SurprisePanel, TopicPanel, VolPanel, WorldEcoPanel } from "./panels-world"
+import { CentralBanksPanel, SentimentPanel, StatusPanel, SurprisePanel, VolPanel, WorldEcoPanel } from "./panels-world"
 import { CalendarPanel, CommoditiesPanel, ElectionsPanel, FxFundPanel, GeoPanel, NewsPanel, StrengthPanel } from "./panels-fxgeo"
 import { DividendPanel, EarningsPanel, FundScreenerPanel, HoldersPanel, QualityPanel, ShortPanel, ValuationPanel } from "./panels-fund"
 import { EventStudyPanel, HeatmapPanel, MarketBriefPanel, SeasonalityPanel } from "./panels-synth"
-import { BiasPanel, CurrencyPanel, RatePricingPanel, RateSpreadPanel } from "./panels-fxfund"
+import { CurrencyPanel, RatePricingPanel, RateSpreadPanel } from "./panels-fxfund"
+import { BiasHub, ThesisJournal, ThesisPanel } from "./panels-bias"
+import { HourPanel, ScanPanel } from "./panels-tech"
+import { UsEconomyPanel, UsFinancePanel } from "./panels-us"
+import { GlobalLiquidityPanel, GprPanel, RegimePanel, SurpriseIndexPanel } from "./panels-macroadv"
 import { CorrPanel, IntradayPanel, SizePanel, TechPanel, WatchPanel, WorldPanel } from "./panels-market"
 import { fmt, Pct, useApi } from "./ui"
 
@@ -51,22 +55,32 @@ function PanelBody({ p, i, go, run }: { p: Panel; i: number; go: (s: string, fn?
     case "SEAS": return <SeasonalityPanel symbol={s} />
     case "ECOW": return <WorldEcoPanel go={go} />
     case "CB": return <CentralBanksPanel />
-    case "INFL": return <TopicPanel topic="inflation" />
-    case "LAB": return <TopicPanel topic="labor" />
-    case "GROW": return <TopicPanel topic="growth" />
-    case "HOUS": return <TopicPanel topic="housing" />
-    case "CRED": return <TopicPanel topic="credit" />
-    case "LIQ": return <LiquidityPanel />
-    case "REC": return <RecessionPanel />
+    case "USEC": return <UsEconomyPanel />
+    case "USFIN": return <UsFinancePanel />
+    case "INFL": return <UsEconomyPanel initial="inflation" />
+    case "LAB": return <UsEconomyPanel initial="labor" />
+    case "GROW": return <UsEconomyPanel initial="growth" />
+    case "HOUS": return <UsEconomyPanel initial="housing" />
+    case "CRED": return <UsFinancePanel initial="credit" />
+    case "LIQ": return <UsFinancePanel initial="liq" />
+    case "REC": return <UsFinancePanel initial="rec" />
     case "SURP": return <SurprisePanel />
     case "VOL": return <VolPanel />
     case "SENT": return <SentimentPanel />
-    case "BRDT": return <BreadthPanel />
+    case "BRDT": return <UsFinancePanel initial="breadth" />
     case "FXF": return <FxFundPanel symbol={s} />
     case "CCY": return <CurrencyPanel symbol={s} go={go} />
     case "WIRP": return <RatePricingPanel go={go} />
     case "SPRD": return <RateSpreadPanel symbol={s} go={go} />
-    case "BIAS": return <BiasPanel go={go} />
+    case "BIAS": return <BiasHub go={go} />
+    case "THES": return <ThesisPanel symbol={s} go={go} />
+    case "THJ": return <ThesisJournal go={go} />
+    case "SCAN": return <ScanPanel go={go} />
+    case "HOUR": return <HourPanel symbol={s} />
+    case "ESI": return <SurpriseIndexPanel go={go} />
+    case "GLIQ": return <GlobalLiquidityPanel />
+    case "REGM": return <RegimePanel go={go} />
+    case "GPR": return <GprPanel go={go} />
     case "CSM": return <StrengthPanel go={go} />
     case "CMDT": return <CommoditiesPanel />
     case "GEO": return <GeoPanel go={go} />
@@ -116,7 +130,7 @@ function PanelView({ i, run }: { i: number; run: (cmd: string) => void }) {
     <section className="t-panel" data-active={active ? "1" : "0"} onMouseDown={() => setActive(i)}>
       <header className="t-ph">
         <select className="t-fn" value={p.fn} onChange={(e) => update(i, { fn: e.target.value as FnCode })} title={def.title} style={{ appearance: "none", cursor: "pointer" }}>
-          {FUNCTIONS.map((f) => <option key={f.code} value={f.code}>{f.code} · {f.title}</option>)}
+          {FUNCTIONS.filter((f) => !f.hidden || f.code === p.fn).map((f) => <option key={f.code} value={f.code}>{f.code} · {f.title}</option>)}
         </select>
         <button className="t-link" data-c={p.link} title={`Lien : ${p.link === "none" ? "aucun" : p.link} (clic pour changer)`} onClick={() => update(i, { link: nextLink })} />
         {def.symbol && <input className="t-sym" value={sym} onChange={(e) => setSym(e.target.value.toUpperCase())} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} aria-label="Symbole du panneau" />}

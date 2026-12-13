@@ -3,6 +3,10 @@ import { prisma } from "@/lib/prisma"
 import { getRisk, getTech } from "./boards"
 import { getEconomy } from "./macro"
 import { mapLimit } from "./market"
+import { getAssetBias } from "./bias"
+import { getFedPath, getMacroRegimes, getSurpriseIndex } from "./macro-adv"
+import { getGpr } from "./gpr"
+import { ffCalendar } from "./world"
 import { computeStats, detectFlags, propProgress, readiness, type AccountLike, type TradeLike } from "./journal-calc"
 
 /** Rassemble le contexte du copilote : marchés, macro, journal, psychologie et playbooks de l'utilisateur. */
@@ -34,7 +38,32 @@ async function marketBlock(symbols: string[]) {
     if (t.source === "demo") { lines.push(`- ${t.symbol} : données simulées, ne pas analyser`); continue }
     lines.push(`- ${t.symbol} ${f(s.price, t.decimals)} (${f(s.changePct)} %) · ${s.rating}, tendance ${s.trend} · RSI ${f(s.rsi, 0)} · ADX ${f(s.adx, 0)} · ATR ${f(s.levels.atrPct)} % · MM50 ${f(s.levels.sma50, t.decimals)} · MM200 ${f(s.levels.sma200, t.decimals)} · plus haut 20 j ${f(s.levels.swingHigh, t.decimals)} · plus bas 20 j ${f(s.levels.swingLow, t.decimals)}${t.weekly ? ` · hebdo ${t.weekly.rating}` : ""}${s.setups.length ? ` · setups : ${s.setups.map((x) => x.name).join(", ")}` : ""}`)
   }
+  lines.push(await deepBlock(symbols).catch(() => ""))
   return lines.join("\n")
+}
+
+/** Biais multi-facteurs, Fed, surprises, régimes, géopolitique et annonces : la base d'un plan logique. */
+async function deepBlock(symbols: string[]) {
+  const [biases, fed, esi, reg, gpr, cal] = await Promise.all([
+    mapLimit(symbols.slice(0, 8), 3, (s) => getAssetBias(s).catch(() => null)),
+    getFedPath().catch(() => null), getSurpriseIndex().catch(() => null), getMacroRegimes().catch(() => null), getGpr().catch(() => null), ffCalendar().catch(() => []),
+  ])
+  const out: string[] = ["\n## Biais du terminal par actif (macro 45 %, technique 40 %, positionnement 15 %)"]
+  for (const b of biases) {
+    if (!b) continue
+    const top = [...b.factors].sort((x, y) => Math.abs(y.vote) - Math.abs(x.vote)).slice(0, 4).map((x) => `${x.label} ${x.value} (${x.vote > 0 ? "+" : ""}${f(x.vote)})`).join(" ; ")
+    out.push(`- ${b.symbol} : ${b.label} (${f(b.score)})${b.conflict ? " · MACRO ET TECHNIQUE EN DÉSACCORD" : ""} · ${top}${b.warnings.length ? ` · vigilance : ${b.warnings.slice(0, 3).join(" ; ")}` : ""}`)
+  }
+  if (fed?.steps.length) {
+    out.push(`\n## Fed d'après les contrats à terme (taux effectif ${f(fed.start)} %)`)
+    for (const st of fed.steps.slice(0, 4)) out.push(`- ${st.date} : ${st.dir}, ${st.changeBp > 0 ? "+" : ""}${st.changeBp} pb (probabilité d'un mouvement ${f(st.probMove * 100, 0)} %), cumul ${st.cumBp > 0 ? "+" : ""}${st.cumBp} pb`)
+  }
+  if (esi && esi.total >= 20) out.push(`\n## Surprises économiques par devise (réel contre prévision)\n${esi.rows.filter((r) => r.index != null).map((r) => `- ${r.ccy} ${f(r.index)}`).join("\n")}`)
+  if (reg) out.push(`\n## Régimes macro\n${reg.rows.filter((r) => r.regime).map((r) => `- ${r.ccy} : ${r.regime!.label}`).join("\n")}`)
+  if (gpr) out.push(`\n## Risque géopolitique (GPR) : moyenne 7 j ${f(gpr.ma7, 0)}, 30 j ${f(gpr.ma30, 0)}, ${f(gpr.percentile3y, 0)}e centile sur 3 ans, tendance ${gpr.trend ?? "n/d"}`)
+  const next = cal.filter((e) => e.impact === "high" && e.at > Date.now() && e.at < Date.now() + 48 * 3_600_000)
+  if (next.length) out.push(`\n## Annonces fortes des 48 prochaines heures (heure de Paris)\n${next.map((e) => `- ${new Date(e.at).toLocaleString("fr-FR", { timeZone: "Europe/Paris", weekday: "short", hour: "2-digit", minute: "2-digit" })} ${e.currency} ${e.event}${e.forecast ? ` (prévu ${e.forecast})` : ""}`).join("\n")}`)
+  return out.join("\n")
 }
 
 /** Données du journal pour le copilote sans IA. */
@@ -115,7 +144,7 @@ export async function buildContext(userId: string, mode: CopilotMode, symbols: s
 
 export const SYSTEM_PROMPT = `Tu es le copilote d'un terminal de trading personnel, pour un trader francophone qui fait du day trading (forex, or, indices) sur un compte de prop firm, et du swing trading sur actions US.
 
-Tu reçois un bloc de contexte avec les données réelles du terminal : sentiment de marché, macro US, analyse technique, journal de trading, statistiques, alertes comportementales et check-in du jour. Fonde-toi uniquement sur ces données et sur des connaissances générales de marché. Quand une donnée manque ou est marquée simulée, dis-le au lieu de l'inventer. Ne cite aucun prix, aucune actualité ni aucun chiffre absent du contexte.
+Tu reçois un bloc de contexte avec les données réelles du terminal : sentiment de marché, macro US, analyse technique, biais multi-facteurs par actif, chemin de la Fed d'après les contrats à terme, surprises économiques, régimes macro, risque géopolitique, annonces à venir, journal de trading, statistiques, alertes comportementales et check-in du jour. Construis le biais de façon logique : direction macro d'abord, confirmation technique ensuite, risques d'annonces enfin ; signale tout désaccord entre macro et technique. Fonde-toi uniquement sur ces données et sur des connaissances générales de marché. Quand une donnée manque ou est marquée simulée, dis-le au lieu de l'inventer. Ne cite aucun prix, aucune actualité ni aucun chiffre absent du contexte.
 
 Tu aides à décider, tu ne décides pas : tu ne promets aucun gain, tu ne donnes pas d'ordre d'achat ou de vente ferme, et tu rappelles le risque quand c'est utile. La protection du compte passe avant tout : si le score de préparation est rouge, si la limite de perte est proche ou si une série de pertes est en cours, dis clairement de réduire ou d'arrêter.
 

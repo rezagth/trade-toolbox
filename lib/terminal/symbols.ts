@@ -20,8 +20,10 @@ const FX = ["EUR", "USD", "GBP", "JPY", "CHF", "AUD", "NZD", "CAD", "SEK", "NOK"
 
 const KNOWN: Record<string, Omit<SymbolInfo, "symbol">> = {
   SPX: { name: "S&P 500", cls: "indice", yahoo: "^GSPC", twelve: "SPX", base: 6100, decimals: 2 },
-  NAS100: { name: "Nasdaq 100", cls: "indice", yahoo: "^NDX", twelve: "NDX", base: 21500, decimals: 2 },
-  US30: { name: "Dow Jones", cls: "indice", yahoo: "^DJI", twelve: "DJI", base: 44000, decimals: 2 },
+  // Contrats à terme (cotés presque 24 h sur 24 comme les CFD des courtiers), et non l'indice au comptant figé hors séance
+  NAS100: { name: "Nasdaq 100 (à terme)", cls: "indice", yahoo: "NQ=F", twelve: "NDX", base: 21500, decimals: 2 },
+  US30: { name: "Dow Jones (à terme)", cls: "indice", yahoo: "YM=F", twelve: "DJI", base: 44000, decimals: 2 },
+  US500: { name: "S&P 500 (à terme)", cls: "indice", yahoo: "ES=F", twelve: "SPX", base: 6100, decimals: 2 },
   RUT: { name: "Russell 2000", cls: "indice", yahoo: "^RUT", twelve: "RUT", base: 2300, decimals: 2 },
   GER40: { name: "DAX", cls: "indice", yahoo: "^GDAXI", base: 20000, decimals: 2 },
   FRA40: { name: "CAC 40", cls: "indice", yahoo: "^FCHI", base: 7500, decimals: 2 },

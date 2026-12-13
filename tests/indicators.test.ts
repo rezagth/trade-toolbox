@@ -97,7 +97,7 @@ describe("synthèse et outils", () => {
 describe("symboles", () => {
   it("reconnaît forex, indices, alias et actions", () => {
     expect(resolveSymbol("eur/usd")!.yahoo).toBe("EURUSD=X")
-    expect(resolveSymbol("NAS100")!.yahoo).toBe("^NDX")
+    expect(resolveSymbol("NAS100")!.yahoo).toBe("NQ=F")
     expect(resolveSymbol("gold")!.symbol).toBe("XAUUSD")
     expect(resolveSymbol("BRK.B")!.yahoo).toBe("BRK-B")
     expect(resolveSymbol("AAPL")!.cls).toBe("action")

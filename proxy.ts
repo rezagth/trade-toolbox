@@ -5,6 +5,7 @@ function isPublicPath(pathname: string) {
   return (
     pathname === "/login" ||
     pathname.startsWith("/api/auth/") ||
+    pathname === "/api/cron" || // protégé par CRON_SECRET dans la route
     pathname.startsWith("/_next/") ||
     pathname === "/favicon.ico"
   )

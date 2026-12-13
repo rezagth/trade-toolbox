@@ -6,10 +6,10 @@ export type FnCode =
   | "GP" | "TA" | "DAY" | "DES" | "FA" | "RV" | "INS" | "CN" | "EQS" | "SECT" | "WEI" | "W" | "CORR" | "SIZE"
   | "ECO" | "GC" | "COT" | "RISK" | "CAL" | "JRNL" | "SETP" | "SMT" | "LIQM" | "RSIM" | "ICT" | "PSY" | "PROP" | "REV" | "AI" | "ALRT" | "HELP"
   | "MKT" | "IMAP" | "ECOW" | "CB" | "INFL" | "LAB" | "GROW" | "HOUS" | "CRED" | "LIQ" | "REC" | "SURP" | "VOL" | "SENT" | "BRDT"
-  | "FXF" | "CSM" | "CMDT" | "GEO" | "NEWS" | "ELEC" | "EVTS" | "SEAS" | "CCY" | "WIRP" | "SPRD" | "BIAS"
+  | "FXF" | "CSM" | "CMDT" | "GEO" | "NEWS" | "ELEC" | "EVTS" | "SEAS" | "CCY" | "WIRP" | "SPRD" | "BIAS" | "THES" | "THJ" | "SCAN" | "HOUR" | "ESI" | "GLIQ" | "REGM" | "GPR" | "USEC" | "USFIN"
   | "VAL" | "QUAL" | "ERN" | "HDS" | "SI" | "DVD" | "FSCR" | "STAT"
 
-export type FnDef = { code: FnCode; title: string; group: string; symbol: boolean; equityOnly?: boolean; help: string }
+export type FnDef = { code: FnCode; title: string; group: string; symbol: boolean; equityOnly?: boolean; hidden?: boolean; help: string }
 
 export const FUNCTIONS: FnDef[] = [
   { code: "MKT", title: "Tableau du matin", group: "Synthèse", symbol: false, help: "Points clés du jour : sentiment, liquidité, récession, géopolitique, devises, annonces et banques centrales" },
@@ -17,6 +17,8 @@ export const FUNCTIONS: FnDef[] = [
   { code: "EVTS", title: "Réaction aux événements", group: "Synthèse", symbol: true, help: "Comment l'actif réagit aux décisions de la Fed et à l'emploi américain, plus grosses séances" },
   { code: "SEAS", title: "Saisonnalité", group: "Synthèse", symbol: true, help: "Rendement moyen par mois, par jour de la semaine et par heure, grille année par mois" },
   { code: "GP", title: "Graphique", group: "Analyse technique", symbol: true, help: "Bougies multi-unités de temps, moyennes, Bollinger, VWAP, RSI, MACD, niveaux" },
+  { code: "SCAN", title: "Scanner technique", group: "Analyse technique", symbol: false, help: "Tendance, régime, structure, cassures, divergences et compressions sur forex, indices, matières premières, crypto et actions" },
+  { code: "HOUR", title: "Statistiques horaires", group: "Analyse technique", symbol: true, help: "Amplitude moyenne par heure et par jour sur 2 ans, niveaux ICT du jour" },
   { code: "TA", title: "Synthèse technique", group: "Analyse technique", symbol: true, help: "Note globale, signaux, setups de swing, pivots, profil de volume, stops ATR" },
   { code: "DAY", title: "Tableau intraday", group: "Analyse technique", symbol: true, help: "Day trading : gap, ADR consommé, VWAP, range d'ouverture, niveaux de la veille" },
   { code: "SIZE", title: "Taille de position", group: "Analyse technique", symbol: true, help: "Calcul de la taille selon le risque, le stop et l'ATR" },
@@ -40,28 +42,36 @@ export const FUNCTIONS: FnDef[] = [
   { code: "RISK", title: "Risk-on / risk-off", group: "Macro", symbol: false, help: "Baromètre du sentiment à partir de signaux croisés" },
   { code: "ECOW", title: "Économie mondiale", group: "Macro", symbol: false, help: "Taux directeurs, inflation, chômage, croissance, indicateur avancé, taux réels et dette des 9 grandes économies" },
   { code: "CB", title: "Banques centrales", group: "Macro", symbol: false, help: "Taux, dernier mouvement, prochaine réunion, ton faucon ou colombe, trajectoire anticipée de la Fed, communiqué du FOMC comparé au précédent" },
-  { code: "INFL", title: "Inflation US en détail", group: "Macro", symbol: false, help: "CPI, PCE, logement, services, biens, anticipations, salaires" },
-  { code: "LAB", title: "Emploi US", group: "Macro", symbol: false, help: "Chômage, règle de Sahm, emplois, inscriptions, JOLTS, salaires" },
-  { code: "GROW", title: "Croissance US", group: "Macro", symbol: false, help: "PIB, GDPNow, production, ventes, commandes, confiance" },
-  { code: "HOUS", title: "Immobilier US", group: "Macro", symbol: false, help: "Mises en chantier, permis, ventes, prix, taux immobiliers" },
-  { code: "CRED", title: "Crédit et conditions financières", group: "Macro", symbol: false, help: "Écarts de crédit, stress financier, conditions de prêt, M2" },
-  { code: "LIQ", title: "Liquidité de la Fed", group: "Macro", symbol: false, help: "Bilan de la Fed moins compte du Trésor et prises en pension : le carburant des actifs risqués" },
-  { code: "REC", title: "Risque de récession", group: "Macro", symbol: false, help: "Probabilité à 12 mois (modèle de la Fed de New York) et 11 signaux avancés" },
+  { code: "USEC", title: "Économie américaine", group: "Macro", symbol: false, help: "Onglets inflation, emploi, croissance et immobilier (anciens INFL, LAB, GROW, HOUS)" },
+  { code: "USFIN", title: "Conditions financières US", group: "Macro", symbol: false, help: "Onglets crédit, liquidité de la Fed, risque de récession et largeur du marché (anciens CRED, LIQ, REC, BRDT)" },
+  { code: "INFL", title: "Inflation US en détail", group: "Macro", symbol: false, hidden: true, help: "CPI, PCE, logement, services, biens, anticipations, salaires" },
+  { code: "LAB", title: "Emploi US", group: "Macro", symbol: false, hidden: true, help: "Chômage, règle de Sahm, emplois, inscriptions, JOLTS, salaires" },
+  { code: "GROW", title: "Croissance US", group: "Macro", symbol: false, hidden: true, help: "PIB, GDPNow, production, ventes, commandes, confiance" },
+  { code: "HOUS", title: "Immobilier US", group: "Macro", symbol: false, hidden: true, help: "Mises en chantier, permis, ventes, prix, taux immobiliers" },
+  { code: "CRED", title: "Crédit et conditions financières", group: "Macro", symbol: false, hidden: true, help: "Écarts de crédit, stress financier, conditions de prêt, M2" },
+  { code: "LIQ", title: "Liquidité de la Fed", group: "Macro", symbol: false, hidden: true, help: "Bilan de la Fed moins compte du Trésor et prises en pension : le carburant des actifs risqués" },
+  { code: "REC", title: "Risque de récession", group: "Macro", symbol: false, hidden: true, help: "Probabilité à 12 mois (modèle de la Fed de New York) et 11 signaux avancés" },
+  { code: "ESI", title: "Surprises par devise", group: "Macro", symbol: false, help: "Réel contre prévision pour les 8 devises, archivé chaque jour par le terminal" },
+  { code: "GLIQ", title: "Liquidité mondiale", group: "Macro", symbol: false, help: "Bilans de la Fed, de la BCE et de la BoJ en dollars, et leur lien avec les actions et le bitcoin" },
+  { code: "REGM", title: "Régimes macro", group: "Macro", symbol: false, help: "Croissance et inflation par pays : goldilocks, surchauffe, stagflation, ralentissement, et ce qui en profite" },
   { code: "SURP", title: "Surprises économiques", group: "Macro", symbol: false, help: "Les chiffres sortent-ils au-dessus ou en dessous de leur tendance ?" },
   { code: "VOL", title: "Volatilité", group: "Macro", symbol: false, help: "VIX et volatilités implicites, structure par terme, volatilité réalisée" },
   { code: "SENT", title: "Peur et avidité", group: "Macro", symbol: false, help: "Indice composite maison sur 7 composantes" },
-  { code: "BRDT", title: "Largeur du marché", group: "Macro", symbol: false, help: "Part des grandes valeurs au-dessus de leurs moyennes, hausses contre baisses, par secteur" },
+  { code: "BRDT", title: "Largeur du marché", group: "Macro", symbol: false, hidden: true, help: "Part des grandes valeurs au-dessus de leurs moyennes, hausses contre baisses, par secteur" },
   { code: "ECO", title: "Économie US", group: "Macro", symbol: false, help: "Banques centrales, inflation, emploi, croissance, crédit, régime macro" },
   { code: "GC", title: "Courbe des taux", group: "Macro", symbol: false, help: "Courbe US aujourd'hui, il y a un mois et un an, pentes" },
   { code: "COT", title: "Positions COT", group: "Macro", symbol: false, help: "Positionnement des spéculateurs (CFTC) et extrêmes" },
   { code: "CAL", title: "Calendrier économique", group: "Macro", symbol: false, help: "Annonces de la semaine et de la suivante, prévisions, précédent, impact" },
-  { code: "BIAS", title: "Biais fondamental des paires", group: "Analyse fondamentale forex", symbol: false, help: "Score de 16 paires (taux, anticipations, écart de taux, inflation, COT, PPA, tendance) et tes trades face à l'écart de taux" },
+  { code: "BIAS", title: "Biais de tous les actifs", group: "Biais et thèses", symbol: false, help: "Biais macro, positionnement et technique : forex, indices, matières premières, crypto, actions" },
+  { code: "THES", title: "Fiche de biais et thèse", group: "Biais et thèses", symbol: true, help: "Tous les facteurs d'un actif, points de vigilance, stops suggérés ; écris ta thèse, le terminal la vérifie à l'échéance" },
+  { code: "THJ", title: "Journal des thèses", group: "Biais et thèses", symbol: false, help: "Toutes tes thèses, leur résultat et ton taux de réussite avec et contre le terminal" },
   { code: "CCY", title: "Fiche devise", group: "Analyse fondamentale forex", symbol: true, help: "Tout sur une devise : taux, anticipations, inflation, emploi, croissance, balance courante, banque centrale, annonces, points clés" },
   { code: "WIRP", title: "Anticipations de taux", group: "Analyse fondamentale forex", symbol: false, help: "Ce que le marché attend des 8 banques centrales : prochaine réunion et horizon 2 ans" },
   { code: "SPRD", title: "Écart de taux et prix", group: "Analyse fondamentale forex", symbol: true, help: "Écart de taux à 2 ans entre les deux pays superposé au prix : la paire est-elle en avance ou en retard ?" },
   { code: "FXF", title: "Fondamentaux forex", group: "Forex et matières premières", symbol: true, help: "Écart de taux, taux réels, inflation, indicateur avancé, PPA, COT, saisonnalité : score de la paire" },
   { code: "CSM", title: "Force des devises", group: "Forex et matières premières", symbol: false, help: "Classement des 8 devises majeures sur 1 jour à 3 mois, meilleures combinaisons" },
   { code: "CMDT", title: "Matières premières", group: "Forex et matières premières", symbol: false, help: "Or contre taux réels, pétrole, gaz, cuivre/or, or/argent, stocks (EIA)" },
+  { code: "GPR", title: "Risque géopolitique (indice GPR)", group: "Géopolitique et actualités", symbol: false, help: "Indice quotidien de la Fed (actes et menaces) et réaction de l'or, du pétrole, du yen, du franc et des actions après chaque pic" },
   { code: "GEO", title: "Géopolitique", group: "Géopolitique et actualités", symbol: false, help: "10 thèmes suivis dans la presse mondiale (GDELT), intensité, ton, actifs exposés, incertitude politique" },
   { code: "NEWS", title: "Actualités", group: "Géopolitique et actualités", symbol: false, help: "Banques centrales et grande presse, filtrées par actif, impact estimé" },
   { code: "ELEC", title: "Agenda politique", group: "Géopolitique et actualités", symbol: false, help: "Élections et décisions de banques centrales à venir" },
@@ -87,8 +97,8 @@ const ALIASES: Record<string, FnCode> = { CHART: "GP", G: "GP", GIP: "GP", JOURN
   STATUS: "STAT", SOURCES: "STAT", MORNING: "MKT", MATIN: "MKT", HEAT: "IMAP", HEATMAP: "IMAP", WORLD: "ECOW", MONDE: "ECOW", WECO: "ECOW", BC: "CB", FED: "CB",
   CPI: "INFL", INFLATION: "INFL", JOBS: "LAB", NFP: "LAB", EMPLOI: "LAB", GDP: "GROW", PIB: "GROW", HOUSING: "HOUS", CREDIT: "CRED",
   LIQUIDITY: "LIQ", RECESSION: "REC", FEAR: "SENT", FG: "SENT", BREADTH: "BRDT", BRDTH: "BRDT", FX: "FXF", FXFUND: "FXF", STRENGTH: "CSM",
-  CMDTY: "CMDT", COMMO: "CMDT", GEOPO: "GEO", GPR: "GEO", TOP: "NEWS", ELECTIONS: "ELEC", EVENTS: "EVTS", SEASON: "SEAS",
-  DEVISE: "CCY", CURRENCY: "CCY", FICHE: "CCY", FEDWATCH: "WIRP", PRICING: "WIRP", ANTICIPATIONS: "WIRP", SPREAD: "SPRD", ECART: "SPRD", DIFF: "SPRD", BIAIS: "BIAS", SCORE: "BIAS",
+  CMDTY: "CMDT", COMMO: "CMDT", GEOPO: "GEO", GEOPOL: "GEO", TOP: "NEWS", ELECTIONS: "ELEC", EVENTS: "EVTS", SEASON: "SEAS",
+  DEVISE: "CCY", CURRENCY: "CCY", FICHE: "CCY", FEDWATCH: "WIRP", PRICING: "WIRP", ANTICIPATIONS: "WIRP", SPREAD: "SPRD", ECART: "SPRD", DIFF: "SPRD", BIAIS: "BIAS", SCORE: "BIAS", THESE: "THES", THESIS: "THES", PLAN: "THES", FICHEBIAIS: "THES", THESES: "THJ", SCANNER: "SCAN", SCREENTECH: "SCAN", HEURES: "HOUR", HOURS: "HOUR", KILLZONE: "HOUR", SESSIONS: "HOUR", SURPRISES: "ESI", ECOUS: "USEC", MACROUS: "USEC", FINUS: "USFIN", CONDITIONS: "USFIN", CESI: "ESI", LIQUIDITE: "GLIQ", GLOBALLIQ: "GLIQ", REGIME: "REGM", REGIMES: "REGM", QUADRANT: "REGM",
   DCF: "VAL", VALUATION: "VAL", PIOTROSKI: "QUAL", QUALITY: "QUAL", EARNINGS: "ERN", HOLDERS: "HDS", SHORT: "SI", DIV: "DVD", DVDS: "DVD", FUND: "FSCR" }
 const TFS = new Set(["5M", "15M", "1H", "4H", "1D", "1W", "1WK"])
 
@@ -116,7 +126,7 @@ export function suggest(input: string, known: string[]): { label: string; value:
   if (!q) return []
   const last = q.split(/\s+/).pop() ?? ""
   const head = q.slice(0, q.length - last.length)
-  const fns = FUNCTIONS.filter((f) => f.code.startsWith(last) || f.title.toUpperCase().includes(last)).map((f) => ({ label: `${head}${f.code}`, value: `${head}${f.code}`, hint: f.title }))
+  const fns = FUNCTIONS.filter((f) => !f.hidden || f.code === last).filter((f) => f.code.startsWith(last) || f.title.toUpperCase().includes(last)).map((f) => ({ label: `${head}${f.code}`, value: `${head}${f.code}`, hint: f.title }))
   const syms = known.filter((s) => s.startsWith(last) && s !== last).slice(0, 6).map((s) => ({ label: `${head}${s}`, value: `${head}${s}`, hint: resolveSymbol(s)?.name ?? "" }))
   return [...syms, ...fns].slice(0, 8)
 }

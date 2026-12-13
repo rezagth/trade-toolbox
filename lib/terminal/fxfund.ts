@@ -148,7 +148,7 @@ function computeBiasRows() {
   }).then((r) => r.filter((x): x is NonNullable<typeof x> => !!x).sort((a, b) => b.score - a.score))
 }
 type BiasRow = Awaited<ReturnType<typeof computeBiasRows>>[number]
-const biasRows = () => memo<BiasRow[]>("fxbias:rows", (v) => (v.length >= 12 ? 1_800_000 : 120_000), computeBiasRows)
+export const biasRows = () => memo<BiasRow[]>("fxbias:rows", (v) => (v.length >= 12 ? 1_800_000 : 120_000), computeBiasRows)
 
 export async function getBiasBoard(userId: string | null) {
   const rows = await biasRows()
