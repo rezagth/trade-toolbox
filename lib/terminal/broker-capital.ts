@@ -22,8 +22,24 @@ export function brokerConfig() {
 }
 
 let session: { cst: string; token: string; at: number } | null = null
+let loggingIn: Promise<NonNullable<typeof session>> | null = null
 
-async function login(): Promise<NonNullable<typeof session>> {
+/** Une seule ouverture de session à la fois (Capital.com : 1 par seconde) ; un refus 429 est réessayé. */
+function login(): Promise<NonNullable<typeof session>> {
+  loggingIn ??= (async () => {
+    try {
+      for (let i = 0; ; i++) {
+        try { return await loginOnce() } catch (e) {
+          if (i >= 3 || !(e as Error).message.includes("429")) throw e
+          await new Promise((r) => setTimeout(r, 1500 * (i + 1)))
+        }
+      }
+    } finally { loggingIn = null }
+  })()
+  return loggingIn
+}
+
+async function loginOnce(): Promise<NonNullable<typeof session>> {
   const cfg = brokerConfig()
   if (cfg.refusedEnv) throw new BrokerConfigError("CAPITAL_ENV doit valoir « demo » : l'exécution réelle n'est pas activée.")
   if (!cfg.configured) throw new BrokerConfigError(`Variables manquantes sur Vercel : ${cfg.missing.join(", ")}`)
@@ -61,6 +77,7 @@ export async function capital<T>(method: "GET" | "POST" | "PUT" | "DELETE", path
       cache: "no-store", signal: AbortSignal.timeout(20000),
     })
     if (res.status === 401 && attempt === 0) { session = null; continue }
+    if (res.status === 429 && attempt === 0) { await new Promise((r) => setTimeout(r, 1200)); continue }
     if (!res.ok) throw new Error(`${method} ${path} : HTTP ${res.status}${await errCode(res)}`)
     s.at = Date.now()
     return (await res.json().catch(() => ({}))) as T
