@@ -15,6 +15,7 @@ import { BreadthPanel, CentralBanksPanel, LiquidityPanel, RecessionPanel, Sentim
 import { CalendarPanel, CommoditiesPanel, ElectionsPanel, FxFundPanel, GeoPanel, NewsPanel, StrengthPanel } from "./panels-fxgeo"
 import { DividendPanel, EarningsPanel, FundScreenerPanel, HoldersPanel, QualityPanel, ShortPanel, ValuationPanel } from "./panels-fund"
 import { EventStudyPanel, HeatmapPanel, MarketBriefPanel, SeasonalityPanel } from "./panels-synth"
+import { BiasPanel, CurrencyPanel, RatePricingPanel, RateSpreadPanel } from "./panels-fxfund"
 import { CorrPanel, IntradayPanel, SizePanel, TechPanel, WatchPanel, WorldPanel } from "./panels-market"
 import { fmt, Pct, useApi } from "./ui"
 
@@ -62,6 +63,10 @@ function PanelBody({ p, i, go, run }: { p: Panel; i: number; go: (s: string, fn?
     case "SENT": return <SentimentPanel />
     case "BRDT": return <BreadthPanel />
     case "FXF": return <FxFundPanel symbol={s} />
+    case "CCY": return <CurrencyPanel symbol={s} go={go} />
+    case "WIRP": return <RatePricingPanel go={go} />
+    case "SPRD": return <RateSpreadPanel symbol={s} go={go} />
+    case "BIAS": return <BiasPanel go={go} />
     case "CSM": return <StrengthPanel go={go} />
     case "CMDT": return <CommoditiesPanel />
     case "GEO": return <GeoPanel go={go} />

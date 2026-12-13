@@ -333,6 +333,11 @@ export function fxScore(f: {
   rateBase: number | null; rateQuote: number | null; rateBase6m: number | null; rateQuote6m: number | null
   cpiBase: number | null; cpiQuote: number | null; cliBase: number | null; cliQuote: number | null
   cotIndex: number | null; pppDeviation: number | null; momentum3m: number | null
+  /** écart d'anticipations de taux (base − cotation), en points de base sur l'horizon 2 ans */
+  pricingGap?: number | null
+  /** variation sur 3 mois de l'écart de taux de marché (base − cotation), en points */
+  spreadChg3m?: number | null
+  spreadTenor?: string
 }) {
   const out: FxFactor[] = []
   const pct = (v: number | null, d = 2) => (v == null ? "n/d" : `${v.toFixed(d)} %`)
@@ -348,6 +353,8 @@ export function fxScore(f: {
       out.push({ label: "Écart de taux réels", value: `${real >= 0 ? "+" : ""}${real.toFixed(2)} pt`, vote: Math.max(-1, Math.min(1, real / 2)), detail: `taux réel ${pct(f.rateBase - f.cpiBase)} contre ${pct(f.rateQuote - f.cpiQuote)}` })
     }
   }
+  if (f.pricingGap != null) out.push({ label: "Anticipations de taux", value: `${f.pricingGap >= 0 ? "+" : ""}${f.pricingGap} pb`, vote: Math.max(-1, Math.min(1, f.pricingGap / 75)), detail: f.pricingGap > 0 ? "le marché attend une politique plus dure pour la devise de base" : f.pricingGap < 0 ? "le marché attend une politique plus souple pour la devise de base" : "anticipations équivalentes" })
+  if (f.spreadChg3m != null) out.push({ label: `Écart de taux ${f.spreadTenor ?? "de marché"} sur 3 mois`, value: `${f.spreadChg3m >= 0 ? "+" : ""}${f.spreadChg3m.toFixed(2)} pt`, vote: Math.max(-1, Math.min(1, f.spreadChg3m / 0.4)), detail: f.spreadChg3m > 0 ? "l'écart se creuse en faveur de la devise de base" : "l'écart se réduit au détriment de la devise de base" })
   if (f.cliBase != null && f.cliQuote != null) {
     const d = f.cliBase - f.cliQuote
     out.push({ label: "Indicateur avancé OCDE", value: `${d >= 0 ? "+" : ""}${d.toFixed(2)}`, vote: Math.max(-1, Math.min(1, d)), detail: "dynamique économique attendue à 6-9 mois" })

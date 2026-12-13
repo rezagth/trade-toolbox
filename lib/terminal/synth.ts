@@ -47,7 +47,7 @@ export async function getMarketBrief() {
 
 // ─── EVTS : réaction aux grands rendez-vous ─────────────────────────────────
 /** Dates officielles des décisions du FOMC (page du calendrier de la Fed), gardées 7 jours. */
-function fomcDates() {
+export function fomcDates() {
   return cached("feeds", "fomc-calendar", 7 * 24 * 3_600_000, async () => parseFomcCalendar(await fetchText("https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm", 30000)), { valid: (v) => v.length > 20 })
 }
 

@@ -297,6 +297,55 @@ export async function getBars(input: string, tf: Timeframe = "1d"): Promise<Bars
   })
 }
 
+/**
+ * Historique horaire long (environ 2 ans) pour mesurer la réaction aux annonces : Yahoo (60 min sur 730 jours),
+ * sinon Twelve Data (5 000 bougies horaires). Gardé 6 heures en mémoire et en base.
+ */
+export async function hourlyHistory(input: string): Promise<{ bars: Bar[]; source: Source | null; error?: string }> {
+  const info = resolveSymbol(input)
+  if (!info) return { bars: [], source: null, error: "Symbole invalide" }
+  return memo(`h730:${info.symbol}`, (r: { source: Source | null }) => (r.source ? 6 * 3_600_000 : 60_000), async () => {
+    const dbKey = `term:h730:${info.symbol}`
+    const errors: string[] = []
+    const round = (bars: Bar[]) => bars.map((b) => ({ t: b.t, o: +b.o.toPrecision(7), h: +b.h.toPrecision(7), l: +b.l.toPrecision(7), c: +b.c.toPrecision(7), v: 0 }))
+    try {
+      if (Date.now() < yahooCooldownUntil) throw new Error("Yahoo : limite de requêtes")
+      const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(info.yahoo)}?interval=60m&range=730d&includePrePost=false`
+      const res = await yahooSlot(() => fetch(url, { headers: { "User-Agent": UA, Accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(20000) }))
+      if (res.status === 429) { yahooCooldownUntil = Date.now() + 30_000; throw new Error("Yahoo : limite de requêtes (429)") }
+      if (!res.ok) throw new Error(`Yahoo : HTTP ${res.status}`)
+      const r = ((await res.json()) as YahooChart).chart?.result?.[0]
+      const q = r?.indicators?.quote?.[0] ?? {}
+      const bars: Bar[] = []
+      r?.timestamp?.forEach((t, i) => {
+        const o = q.open?.[i], h = q.high?.[i], l = q.low?.[i], c = q.close?.[i]
+        if (o != null && h != null && l != null && c != null) bars.push({ t, o, h, l, c, v: 0 })
+      })
+      if (bars.length > 500) {
+        const out = { bars: round(bars), source: "yahoo" as Source }
+        setCached(dbKey, out, 6 * 3_600_000).catch(() => {})
+        return out
+      }
+      throw new Error("Yahoo : historique horaire incomplet")
+    } catch (e) { errors.push((e as Error).message) }
+    try {
+      const key = process.env.TWELVEDATA_API_KEY
+      if (!key || !info.twelve) throw new Error("Twelve Data : indisponible pour ce symbole")
+      if (!twelveSlot()) throw new Error("Twelve Data : limite d'appels par minute atteinte")
+      const res = await fetch(`https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(info.twelve)}&interval=1h&outputsize=5000&timezone=UTC&apikey=${key}`, { cache: "no-store", signal: AbortSignal.timeout(20000) })
+      const json = (await res.json()) as { status?: string; message?: string; values?: Array<Record<string, string>> }
+      if (json.status === "error" || !json.values?.length) throw new Error(`Twelve Data : ${json.message ?? "aucune donnée"}`)
+      const bars = json.values.map((v) => ({ t: Math.floor(Date.parse(v.datetime.replace(" ", "T") + "Z") / 1000), o: +v.open, h: +v.high, l: +v.low, c: +v.close, v: 0 })).filter((b) => Number.isFinite(b.c)).reverse()
+      const out = { bars: round(bars), source: "twelvedata" as Source }
+      setCached(dbKey, out, 6 * 3_600_000).catch(() => {})
+      return out
+    } catch (e) { errors.push((e as Error).message) }
+    const cachedOut = await getCached<{ bars: Bar[]; source: Source }>(dbKey)
+    if (cachedOut?.bars?.length) return cachedOut
+    return { bars: [], source: null, error: errors.join(" · ") }
+  })
+}
+
 /** Cotations (prix, variation du jour, mini-graphique 30 jours) pour une liste de symboles. */
 export async function getQuotes(symbols: string[]): Promise<Quote[]> {
   const list = Array.from(new Set(symbols.map((s) => s.trim()).filter(Boolean))).slice(0, 60)

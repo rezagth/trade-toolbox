@@ -11,6 +11,7 @@ import { getBreadth, getCentralBanks, getLiquidity, getRecession, getSentiment, 
 import { getCalendar, getCommodities, getElections, getFxFundamentals, getGeo, getNews, getStrength } from "@/lib/terminal/fxgeo"
 import { getDividends, getEarnings, getFundScreener, getHolders, getQuality, getShortVolume, getValuation } from "@/lib/terminal/fund"
 import { getEventStudy, getHeatmap, getMarketBrief, getSeasonality } from "@/lib/terminal/synth"
+import { getBiasBoard, getCurrencyProfile, getEventReactions, getRateSpread, getRatePricing } from "@/lib/terminal/fxfund"
 
 export const dynamic = "force-dynamic"
 export const maxDuration = 300
@@ -21,7 +22,7 @@ const num = (q: URLSearchParams, k: string) => { const v = q.get(k); const n = v
  * Données de marché du terminal, lecture seule : /api/terminal/data/<fonction>?s=SYMBOLE
  * quotes, bars, tech, intraday, company, insiders, economy, curve, cot, risk, sectors, screener, corr.
  */
-const HANDLERS: Record<string, (q: URLSearchParams) => Promise<unknown>> = {
+const HANDLERS: Record<string, (q: URLSearchParams, userId: string) => Promise<unknown>> = {
   quotes: async (q) => getQuotes((q.get("s") ?? "").split(",")),
   bars: async (q) => {
     const tf = (TIMEFRAMES.includes(q.get("tf") as Timeframe) ? q.get("tf") : "1d") as Timeframe
@@ -91,6 +92,12 @@ const HANDLERS: Record<string, (q: URLSearchParams) => Promise<unknown>> = {
   evts: async (q) => getEventStudy(sym(q), q.get("k") === "nfp" ? "nfp" : "fomc"),
   seas: async (q) => getSeasonality(sym(q)),
   imap: async () => getHeatmap(),
+  // Analyse fondamentale forex
+  ccy: async (q) => getCurrencyProfile((q.get("c") ?? "USD").toUpperCase()),
+  wirp: async () => getRatePricing(),
+  sprd: async (q) => getRateSpread(sym(q)),
+  bias: async (_q, userId) => getBiasBoard(userId),
+  calreact: async () => getEventReactions(),
 }
 
 /** Pourcentage saisi par l'utilisateur (8 = 8 %) converti en fraction, borné. */
@@ -103,12 +110,13 @@ function sym(q: URLSearchParams) {
 }
 
 export async function GET(req: Request, ctx: { params: Promise<{ fn: string }> }) {
-  if (!(await getSessionUserId())) return NextResponse.json({ error: "Non authentifié" }, { status: 401 })
+  const userId = await getSessionUserId()
+  if (!userId) return NextResponse.json({ error: "Non authentifié" }, { status: 401 })
   const { fn } = await ctx.params
   const h = HANDLERS[fn]
   if (!h) return NextResponse.json({ error: "Fonction inconnue" }, { status: 404 })
   try {
-    return NextResponse.json(await h(new URL(req.url).searchParams))
+    return NextResponse.json(await h(new URL(req.url).searchParams, userId))
   } catch (e) {
     const status = e instanceof SecConfigError ? 503 : 400
     return NextResponse.json({ error: (e as Error).message }, { status })

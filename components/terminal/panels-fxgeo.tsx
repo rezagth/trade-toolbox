@@ -3,6 +3,8 @@
 import { Fragment, useMemo, useState } from "react"
 import type { getCalendar, getCommodities, getElections, getFxFundamentals, getGeo, getNews, getStrength } from "@/lib/terminal/fxgeo"
 import type { Go } from "./panels-market"
+import { releaseKey } from "@/lib/terminal/fxfund-calc"
+import { ReactionCell, ReactionTable, useReactions } from "./panels-fxfund"
 import { ago, Dial, ErrorBox, fmt, fmtSigned, Gauge, Kpi, LineChart, Loading, parisTime, SourceNote, Spark, Tabs, tone, useApi } from "./ui"
 
 type R<F extends (...a: never[]) => unknown> = Awaited<ReturnType<F>>
@@ -54,6 +56,8 @@ export function FxFundPanel({ symbol }: { symbol: string }) {
         <Kpi label="Écart à la PPA" value={d.pppDeviation != null ? `${fmtSigned(d.pppDeviation, 0)} %` : "—"} sub={d.pppDeviation == null ? undefined : d.pppDeviation > 0 ? `${d.base.ccy} surévalué` : `${d.base.ccy} sous-évalué`} />
         <Kpi label="Index COT" value={d.cotIndex != null ? `${fmt(d.cotIndex, 0)}/100` : "—"} sub="positionnement des spéculateurs" />
         <Kpi label="Tendance 3 mois" value={`${fmtSigned(d.momentum3m, 1)} %`} cls={tone(d.momentum3m)} />
+        <Kpi label="Anticipations de taux" value={d.pricing.gap != null ? `${fmtSigned(d.pricing.gap, 0)} pb` : "—"} cls={tone(d.pricing.gap)} sub={`${d.base.ccy} ${d.pricing.base.bias ?? "n/d"} · ${d.quote.ccy} ${d.pricing.quote.bias ?? "n/d"}`} />
+        <Kpi label={d.spread ? `Écart de taux ${d.spread.tenor}` : "Écart de taux de marché"} value={d.spread?.last != null ? `${fmtSigned(d.spread.last, 2)} pt` : "—"} sub={d.spread?.chg3m != null ? `${fmtSigned(d.spread.chg3m, 2)} pt sur 3 mois (SPRD)` : undefined} cls={tone(d.spread?.chg3m)} />
       </div>
       <div className="t-h" style={{ marginTop: 10 }}>Saisonnalité ({d.seasonality.years} ans de données hebdomadaires)</div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(12, 1fr)", gap: 2, alignItems: "end", height: 90 }}>
@@ -64,7 +68,7 @@ export function FxFundPanel({ symbol }: { symbol: string }) {
         ))}
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(12, 1fr)", gap: 2 }}>{MONTHS.map((m) => <span key={m} className="t-dim" style={{ fontSize: 10, textAlign: "center" }}>{m}</span>)}</div>
-      <p className="t-dim" style={{ marginTop: 6 }}>Chaque facteur vote de −1 (baissier pour {d.base.ccy}) à +1 (haussier). Les fondamentaux donnent la direction de fond sur des semaines ou des mois, pas le point d&apos;entrée : combine avec TA et GP. Sources : BRI, OCDE, Banque mondiale, CFTC.</p>
+      <p className="t-dim" style={{ marginTop: 6 }}>Chaque facteur vote de −1 (baissier pour {d.base.ccy}) à +1 (haussier). Les fondamentaux donnent la direction de fond sur des semaines ou des mois, pas le point d&apos;entrée : combine avec TA et GP. Sources : BRI, OCDE, Banque mondiale, CFTC, taux souverains (FRED, BCE, Banque d&apos;Angleterre, Trésor japonais, Banque du Canada).</p>
     </div>
   )
 }
@@ -271,6 +275,8 @@ export function CalendarPanel() {
   const { data: d, error } = useApi<R<typeof getCalendar>>(`${D}calendar`, 600_000)
   const [impact, setImpact] = useState<"high" | "medium" | "all">("medium")
   const [ccy, setCcy] = useState<string>("all")
+  const [showReact, setShowReact] = useState(false)
+  const react = useReactions()
   const rows = useMemo(() => (d?.items ?? []).filter((e) => (impact === "all" || (impact === "high" ? e.impact === "high" : e.impact !== "low")) && (ccy === "all" || e.currency === ccy)), [d, impact, ccy])
   if (error) return <ErrorBox error={error} />
   if (!d) return <Loading text="Calendrier de la semaine et de la suivante…" />
@@ -281,10 +287,12 @@ export function CalendarPanel() {
       <div className="t-bar">
         <Tabs value={impact} onChange={setImpact} options={[["high", "Fort impact"], ["medium", "Moyen et fort"], ["all", "Tout"]]} />
         <select value={ccy} onChange={(e) => setCcy(e.target.value)}><option value="all">Toutes devises</option>{CCYS.map((c) => <option key={c}>{c}</option>)}</select>
+        <button className="t-btn" data-on={showReact ? "1" : "0"} onClick={() => setShowReact((v) => !v)}>Réaction moyenne</button>
         <span className="t-dim">heure de Paris · source ForexFactory</span>
       </div>
+      {showReact && <ReactionTable r={react.data} error={react.error} />}
       <table className="t-table">
-        <thead><tr><th className="l">Heure</th><th className="l">Devise</th><th className="l">Annonce</th><th>Réel</th><th>Prévision</th><th>Précédent</th></tr></thead>
+        <thead><tr><th className="l">Heure</th><th className="l">Devise</th><th className="l">Annonce</th><th>Réel</th><th>Prévision</th><th>Précédent</th><th title="Mouvement médian de l'EURUSD dans l'heure et demie suivant les publications passées">Réaction EURUSD</th></tr></thead>
         <tbody>
           {rows.map((e) => {
             const dlabel = new Date(e.at).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long" })
@@ -293,7 +301,7 @@ export function CalendarPanel() {
             const past = e.at < now
             return (
               <Fragment key={e.id}>
-                {head && <tr><td colSpan={6} className="l t-amber" style={{ background: "#111", textTransform: "capitalize" }}>{dlabel}</td></tr>}
+                {head && <tr><td colSpan={7} className="l t-amber" style={{ background: "#111", textTransform: "capitalize" }}>{dlabel}</td></tr>}
                 <tr style={{ opacity: past ? 0.55 : 1 }}>
                   <td className="l">{new Date(e.at).toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" })}</td>
                   <td className="l"><span style={{ display: "inline-block", width: 6, height: 6, marginRight: 4, background: e.impact === "high" ? "var(--t-down)" : e.impact === "medium" ? "var(--t-amber)" : "#555" }} />{e.currency}</td>
@@ -301,6 +309,7 @@ export function CalendarPanel() {
                   <td><b>{e.actual ?? ""}</b></td>
                   <td>{e.forecast ?? ""}</td>
                   <td className="t-muted">{e.previous ?? ""}</td>
+                  <ReactionCell r={react.data} k={releaseKey(e.event, e.currency)} />
                 </tr>
               </Fragment>
             )

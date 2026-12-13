@@ -35,6 +35,8 @@ const OECD = {
   une: (a: string) => `OECD.SDD.TPS,DSD_LFS@DF_IALFS_UNE_M,1.0/${a}.UNE_LF_M...Y._T.Y_GE15..M?lastNObservations=36`,
   gdp: (a: string) => `OECD.SDD.NAD,DSD_NAMAIN1@DF_QNA_EXPENDITURE_GROWTH_OECD,1.1/Q..${a}.S1..B1GQ......GY.?lastNObservations=12`,
   cli: (a: string) => `OECD.SDD.STES,DSD_STES@DF_CLI,4.1/${a}.M.LI...AA...H?lastNObservations=36`,
+  st3m: (a: string) => `OECD.SDD.STES,DSD_STES@DF_FINMARK,4.0/${a}.M.IR3TIB.PA.....?lastNObservations=30`,
+  lt10y: (a: string) => `OECD.SDD.STES,DSD_STES@DF_FINMARK,4.0/${a}.M.IRLT.PA.....?lastNObservations=30`,
 }
 /** L'OCDE répond en erreur 500 aux requêtes simultanées : les appels passent un par un, avec une nouvelle tentative. */
 let oecdQueue: Promise<unknown> = Promise.resolve()
@@ -121,14 +123,22 @@ export async function getWorld() {
 }
 
 // ─── CB : banques centrales ─────────────────────────────────────────────────
-const FEEDS: { cb: string; url: string; kind: "Communiqué" | "Discours" }[] = [
+/** Décisions de taux dans le calendrier ForexFactory. */
+export const RATE_EVENT = /(rate decision|rate statement|cash rate|policy rate|bank rate|interest rate decision|monetary policy statement|federal funds rate|main refinancing rate|overnight rate|official cash rate)/i
+// La RBA refuse les accès automatisés (403) : elle n'est pas suivie. Les flux mêlant recherche et politique monétaire sont filtrés.
+const MONETARY = /monetary|policy|rate|statement|outlook|minutes|summary of opinions|governor|speech|inflation|ocr|economic/i
+const FEEDS: { cb: string; url: string; kind: "Communiqué" | "Discours"; only?: RegExp }[] = [
   { cb: "Fed", url: "https://www.federalreserve.gov/feeds/press_monetary.xml", kind: "Communiqué" },
   { cb: "Fed", url: "https://www.federalreserve.gov/feeds/speeches.xml", kind: "Discours" },
   { cb: "BCE", url: "https://www.ecb.europa.eu/rss/press.html", kind: "Communiqué" },
   { cb: "BoE", url: "https://www.bankofengland.co.uk/rss/news", kind: "Communiqué" },
+  { cb: "BoJ", url: "https://www.boj.or.jp/en/rss/whatsnew.xml", kind: "Communiqué", only: MONETARY },
+  { cb: "BoC", url: "https://www.bankofcanada.ca/content_type/press-releases/feed/", kind: "Communiqué" },
+  { cb: "BNS", url: "https://www.snb.ch/public/rss/en/pressrel", kind: "Communiqué" },
+  { cb: "RBNZ", url: "https://www.rbnz.govt.nz/feeds/news", kind: "Communiqué", only: MONETARY },
 ]
 export async function centralBankFeeds(): Promise<(FeedItem & { cb: string; kind: string })[]> {
-  const lists = await mapLimit(FEEDS, 4, (f) => cached("feeds", f.url, 1 * H, async () => parseRss(await fetchText(f.url, 20000), f.cb), { valid: (v) => v.length > 0 }).then((items) => items.map((i) => ({ ...i, cb: f.cb, kind: f.kind }))).catch(() => []))
+  const lists = await mapLimit(FEEDS, 4, (f) => cached("feeds", f.url, 1 * H, async () => parseRss(await fetchText(f.url, 20000), f.cb), { valid: (v) => v.length > 0 }).then((items) => items.filter((i) => !f.only || f.only.test(i.title)).map((i) => ({ ...i, cb: f.cb, kind: f.kind }))).catch(() => []))
   return lists.flat().sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""))
 }
 
@@ -149,7 +159,6 @@ export async function getCentralBanks() {
   const [rates, cal, feeds, dff, b3, b6, b12, s2, stmts] = await Promise.all([
     bisRates(), ffCalendar(), centralBankFeeds(), fredSeries("DFF", "2024-01-01"), fredSeries("DTB3", "2024-01-01"), fredSeries("DTB6", "2024-01-01"), fredSeries("DTB1YR", "2024-01-01"), fredSeries("DGS2", "2024-01-01"), fomcStatements(),
   ])
-  const RATE_EVENT = /(rate decision|rate statement|cash rate|policy rate|bank rate|interest rate decision|monetary policy statement|federal funds rate|main refinancing rate|overnight rate|official cash rate)/i
   const banks = COUNTRIES.map((c) => {
     const r = rates[c.bis] ?? []
     let lastChange: { date: string; from: number; to: number } | null = null

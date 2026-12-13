@@ -1,11 +1,12 @@
 import "server-only"
-import { getCot } from "./macro"
-import { fredSeries } from "./macro"
+import { fredSeries, getCot } from "./macro"
 import type { Obs } from "./macro-calc"
 import { closesOf, getBars, mapLimit } from "./market"
 import { cached, fetchJson, fetchText } from "./sources"
 import { resolveSymbol } from "./symbols"
 import { bisRates, centralBankFeeds, ffCalendar, oecd, worldBank } from "./world"
+import { marketRates, pairSpread, pricingOf } from "./fxrates"
+import { changeSince, pairCotIndex } from "./fxfund-calc"
 import {
   at, byCcy, changeOver, currencyStrength, daily, fxScore, gdeltArticles, gdeltTimeline, GEO_THEMES, heat, last, linreg, MAJORS, sample, tagNews, type GdeltArticle,
 } from "./world-calc"
@@ -13,6 +14,13 @@ import {
 const H = 3_600_000
 
 // ─── FXF : fondamentaux d'une paire ─────────────────────────────────────────
+const COT_CCY: Record<string, string> = { EURUSD: "EUR", GBPUSD: "GBP", USDJPY: "JPY", USDCHF: "CHF", USDCAD: "CAD", AUDUSD: "AUD", NZDUSD: "NZD", DXY: "USD" }
+/** Indice COT par devise : part acheteuse des spéculateurs sur la devise elle-même (0 à 100, sur 3 ans). */
+export function cotByCcy(cot: { symbol?: string; index?: number }[]): Record<string, number | null> {
+  const out: Record<string, number | null> = {}
+  for (const r of cot) if (r.symbol && COT_CCY[r.symbol]) out[COT_CCY[r.symbol]] = r.index ?? null
+  return out
+}
 export async function getFxFundamentals(pair: string) {
   const info = resolveSymbol(pair)
   const m = /^([A-Z]{3})([A-Z]{3})$/.exec(info?.symbol ?? "")
@@ -20,8 +28,8 @@ export async function getFxFundamentals(pair: string) {
   const [base, quote] = [m[1], m[2]]
   const cb = byCcy(base), cq = byCcy(quote)
   if (!cb || !cq) throw new Error(`Devises couvertes : ${["USD", "EUR", "GBP", "JPY", "CHF", "CAD", "AUD", "NZD", "CNY"].join(", ")}`)
-  const [rates, cpi, cli, ppp, fxRate, cot, bars, wk] = await Promise.all([
-    bisRates(), oecd("cpi"), oecd("cli"), worldBank("PA.NUS.PPP"), worldBank("PA.NUS.FCRF"), getCot().catch(() => []), getBars(info.symbol, "1d").catch(() => null), getBars(info.symbol, "1wk").catch(() => null),
+  const [rates, cpi, cli, ppp, fxRate, cot, bars, wk, mkt] = await Promise.all([
+    bisRates(), oecd("cpi"), oecd("cli"), worldBank("PA.NUS.PPP"), worldBank("PA.NUS.FCRF"), getCot().catch(() => []), getBars(info.symbol, "1d").catch(() => null), getBars(info.symbol, "1wk").catch(() => null), marketRates().catch(() => ({} as Awaited<ReturnType<typeof marketRates>>)),
   ])
   const r = (c: typeof cb) => rates[c.bis] ?? []
   const lv = (o: Obs[]) => last(o)?.value ?? null
@@ -34,13 +42,17 @@ export async function getFxFundamentals(pair: string) {
   const c = bars ? closesOf(bars) : []
   const spot = c.at(-1) ?? null
   const pppDeviation = fair && spot ? (spot / fair - 1) * 100 : null
-  const cotRow = (cot as { symbol?: string; index?: number }[]).find((x) => x.symbol === info.symbol || (x.symbol && ((x.symbol === `${quote}${base}`))))
-  const cotIndex = cotRow?.index != null ? (cotRow.symbol === info.symbol ? cotRow.index : 100 - cotRow.index) : null
+  // Les contrats COT portent sur la devise étrangère (achat d'euros, de yens…) ; le dollar passe par l'indice dollar.
+  const cotIndex = pairCotIndex(cotByCcy(cot as { symbol?: string; index?: number }[]), base, quote)
+  const pb2 = pricingOf(mkt[base]), pq2 = pricingOf(mkt[quote])
+  const pricingGap = pb2.far != null && pq2.far != null ? pb2.far - pq2.far : pb2.near != null && pq2.near != null ? pb2.near - pq2.near : null
+  const spread = pairSpread(mkt, base, quote)
+  const spreadChg3m = spread ? changeSince(spread.series, 91) : null
   const momentum3m = c.length > 64 ? (c.at(-1)! / c.at(-64)! - 1) * 100 : null
   const score = fxScore({
     rateBase: lv(r(cb)), rateQuote: lv(r(cq)), rateBase6m: ago(r(cb), 182), rateQuote6m: ago(r(cq), 182),
     cpiBase: lv(cpi[cb.oecd] ?? []), cpiQuote: lv(cpi[cq.oecd] ?? []), cliBase: lv(cli[cb.oecd] ?? []), cliQuote: lv(cli[cq.oecd] ?? []),
-    cotIndex, pppDeviation, momentum3m,
+    cotIndex, pppDeviation, momentum3m, pricingGap, spreadChg3m, spreadTenor: spread ? `${spread.tenor}` : undefined,
   })
   // Saisonnalité mensuelle sur l'historique hebdomadaire disponible
   const wbars = wk?.bars ?? []
@@ -63,6 +75,7 @@ export async function getFxFundamentals(pair: string) {
     symbol: info.symbol, base: side(cb), quote: side(cq), spot, fair, pppDeviation, pppYear: last(ppp[cb.wb] ?? ppp[cq.wb] ?? [])?.date.slice(0, 4) ?? null,
     carryAnnual: lv(r(cb)) != null && lv(r(cq)) != null ? lv(r(cb))! - lv(r(cq))! : null, cotIndex, momentum3m, score,
     seasonality: { years, thisMonth: seasonality[thisMonth], months: seasonality.map((s) => ({ ...s, avg: s.avg != null && s.n ? s.avg / s.n : null })) },
+    pricing: { base: pb2, quote: pq2, gap: pricingGap }, spread: spread ? { tenor: spread.tenor, freq: spread.freq, last: spread.series.at(-1)?.value ?? null, chg3m: spreadChg3m } : null,
     priceSource: bars?.source ?? null, fxCheck: fxOf(cq) && fxOf(cb) ? fxOf(cq)! / fxOf(cb)! : null,
   }
 }

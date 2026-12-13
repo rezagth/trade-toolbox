@@ -6,7 +6,7 @@ export type FnCode =
   | "GP" | "TA" | "DAY" | "DES" | "FA" | "RV" | "INS" | "CN" | "EQS" | "SECT" | "WEI" | "W" | "CORR" | "SIZE"
   | "ECO" | "GC" | "COT" | "RISK" | "CAL" | "JRNL" | "SETP" | "SMT" | "LIQM" | "RSIM" | "ICT" | "PSY" | "PROP" | "REV" | "AI" | "ALRT" | "HELP"
   | "MKT" | "IMAP" | "ECOW" | "CB" | "INFL" | "LAB" | "GROW" | "HOUS" | "CRED" | "LIQ" | "REC" | "SURP" | "VOL" | "SENT" | "BRDT"
-  | "FXF" | "CSM" | "CMDT" | "GEO" | "NEWS" | "ELEC" | "EVTS" | "SEAS"
+  | "FXF" | "CSM" | "CMDT" | "GEO" | "NEWS" | "ELEC" | "EVTS" | "SEAS" | "CCY" | "WIRP" | "SPRD" | "BIAS"
   | "VAL" | "QUAL" | "ERN" | "HDS" | "SI" | "DVD" | "FSCR" | "STAT"
 
 export type FnDef = { code: FnCode; title: string; group: string; symbol: boolean; equityOnly?: boolean; help: string }
@@ -55,6 +55,10 @@ export const FUNCTIONS: FnDef[] = [
   { code: "GC", title: "Courbe des taux", group: "Macro", symbol: false, help: "Courbe US aujourd'hui, il y a un mois et un an, pentes" },
   { code: "COT", title: "Positions COT", group: "Macro", symbol: false, help: "Positionnement des spéculateurs (CFTC) et extrêmes" },
   { code: "CAL", title: "Calendrier économique", group: "Macro", symbol: false, help: "Annonces de la semaine et de la suivante, prévisions, précédent, impact" },
+  { code: "BIAS", title: "Biais fondamental des paires", group: "Analyse fondamentale forex", symbol: false, help: "Score de 16 paires (taux, anticipations, écart de taux, inflation, COT, PPA, tendance) et tes trades face à l'écart de taux" },
+  { code: "CCY", title: "Fiche devise", group: "Analyse fondamentale forex", symbol: true, help: "Tout sur une devise : taux, anticipations, inflation, emploi, croissance, balance courante, banque centrale, annonces, points clés" },
+  { code: "WIRP", title: "Anticipations de taux", group: "Analyse fondamentale forex", symbol: false, help: "Ce que le marché attend des 8 banques centrales : prochaine réunion et horizon 2 ans" },
+  { code: "SPRD", title: "Écart de taux et prix", group: "Analyse fondamentale forex", symbol: true, help: "Écart de taux à 2 ans entre les deux pays superposé au prix : la paire est-elle en avance ou en retard ?" },
   { code: "FXF", title: "Fondamentaux forex", group: "Forex et matières premières", symbol: true, help: "Écart de taux, taux réels, inflation, indicateur avancé, PPA, COT, saisonnalité : score de la paire" },
   { code: "CSM", title: "Force des devises", group: "Forex et matières premières", symbol: false, help: "Classement des 8 devises majeures sur 1 jour à 3 mois, meilleures combinaisons" },
   { code: "CMDT", title: "Matières premières", group: "Forex et matières premières", symbol: false, help: "Or contre taux réels, pétrole, gaz, cuivre/or, or/argent, stocks (EIA)" },
@@ -84,6 +88,7 @@ const ALIASES: Record<string, FnCode> = { CHART: "GP", G: "GP", GIP: "GP", JOURN
   CPI: "INFL", INFLATION: "INFL", JOBS: "LAB", NFP: "LAB", EMPLOI: "LAB", GDP: "GROW", PIB: "GROW", HOUSING: "HOUS", CREDIT: "CRED",
   LIQUIDITY: "LIQ", RECESSION: "REC", FEAR: "SENT", FG: "SENT", BREADTH: "BRDT", BRDTH: "BRDT", FX: "FXF", FXFUND: "FXF", STRENGTH: "CSM",
   CMDTY: "CMDT", COMMO: "CMDT", GEOPO: "GEO", GPR: "GEO", TOP: "NEWS", ELECTIONS: "ELEC", EVENTS: "EVTS", SEASON: "SEAS",
+  DEVISE: "CCY", CURRENCY: "CCY", FICHE: "CCY", FEDWATCH: "WIRP", PRICING: "WIRP", ANTICIPATIONS: "WIRP", SPREAD: "SPRD", ECART: "SPRD", DIFF: "SPRD", BIAIS: "BIAS", SCORE: "BIAS",
   DCF: "VAL", VALUATION: "VAL", PIOTROSKI: "QUAL", QUALITY: "QUAL", EARNINGS: "ERN", HOLDERS: "HDS", SHORT: "SI", DIV: "DVD", DVDS: "DVD", FUND: "FSCR" }
 const TFS = new Set(["5M", "15M", "1H", "4H", "1D", "1W", "1WK"])
 

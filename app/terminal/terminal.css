@@ -142,3 +142,7 @@
   .t-grid[data-l="3"] > .t-panel:first-child { grid-row: auto; }
   .t-strip, .t-status .t-hide-sm { display: none; }
 }
+
+/* Liens vers des sources externes (communiqués des banques centrales) */
+.t-href { color: var(--t-blue); text-decoration: none; }
+.t-href:hover { text-decoration: underline; }
