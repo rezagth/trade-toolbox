@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { htmlRows, matchSetup, parseAtlasExport, parseMt5Report, serverToUtc } from "@/lib/terminal/atlas"
+import { htmlRows, matchSetup, missingFields, parseAtlasExport, parseMt5Report, serverToUtc } from "@/lib/terminal/atlas"
 
 const dump = {
   cfg: {
@@ -75,5 +75,16 @@ describe("Rapport MT5 HTML", () => {
     expect(r.trades).toHaveLength(1)
     expect(r.trades[0]).toMatchObject({ ticket: "565881899773073", symbol: "GBPUSD", side: "short", volume: 0.31, openPrice: 1.32722, stopLoss: 1.329, takeProfit: null, closePrice: 1.32527, commission: -1.24, profit: 60.45, comment: "CASS" })
     expect(r.trades[0].openTime.toISOString()).toBe("2026-11-12T10:11:00.000Z")
+  })
+})
+
+describe("réimport : compléter sans écraser", () => {
+  it("remplit le stop manquant d'un trade déjà collé depuis The5ers", () => {
+    const cur = { stopLoss: null, takeProfit: null, closePrice: 1.1, comment: null }
+    expect(missingFields(cur, { stopLoss: 1.095, takeProfit: 1.11, closePrice: 1.1, comment: "CRT" })).toEqual({ stopLoss: 1.095, takeProfit: 1.11, comment: "CRT" })
+  })
+  it("n'écrase jamais une valeur déjà saisie", () => {
+    const cur = { stopLoss: 1.09, takeProfit: 1.12, closePrice: 1.1, comment: "mon commentaire" }
+    expect(missingFields(cur, { stopLoss: 1.095, takeProfit: 1.11, closePrice: 1.2, comment: "autre" })).toEqual({})
   })
 })

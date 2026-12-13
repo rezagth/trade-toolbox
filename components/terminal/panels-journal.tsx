@@ -105,7 +105,7 @@ function AccountModal({ initial, onClose }: { initial: Account | null; onClose: 
   )
 }
 
-type ImportRes = { found: number; added: number; duplicates: number; expected: number | null; skipped: number }
+type ImportRes = { found: number; added: number; duplicates: number; completed?: number; expected: number | null; skipped: number }
 type AtlasRes = { accounts: { login: string; label: string; created: boolean; found: number; added: number; duplicates: number; updated: number }[]; setupsAdded: number; reviews: number; classified: number }
 
 /** Les rapports MT5 sont souvent en UTF-16 : on détecte l'encodage avant de lire. */
@@ -150,7 +150,7 @@ function ImportModal({ accountId, onClose }: { accountId: string | null; onClose
           <Tabs value={format} options={tabs} onChange={(f) => { setFormat(f); setText(""); setFileName(""); setRes(null); setAtlas(null); setErr(null) }} />
         </div>
         <p className="t-muted">{{
-          paste: "Dans l'historique de ton compte The5ers, sélectionne tout le tableau des trades (avec la ligne « Trades: »), copie, puis colle ici. Les heures sont lues à l'heure de Paris.",
+          paste: "Dans l'historique de ton compte The5ers, sélectionne tout le tableau des trades (avec la ligne « Trades: »), copie, puis colle ici. Les heures sont lues à l'heure de Paris. Ce tableau ne contient pas les stops : importe ensuite le rapport MT5 pour les ajouter.",
           mt5: "Dans MetaTrader 5 : onglet Historique, vue « Positions », clic droit › Rapport › HTML. Le stop loss, le take profit et le commentaire de chaque trade sont repris ; un trade dont le commentaire contient le code d'un setup est classé tout seul.",
           csv: "Export MT4/MT5, cTrader ou maison : colonnes reconnues par leur intitulé (Symbol, Type, Volume, Open Time, Open Price, S/L, T/P, Close Time, Close Price, Commission, Swap, Profit).",
           atlas: "Dans Atlas Journal, clique sur « Envoyer au terminal », puis colle ici. Comptes, trades, stops, setups, émotions, notes et revues sont repris. Tu peux recommencer à tout moment : rien n'est créé en double, et ce que tu as rempli dans Atlas remplace l'ancienne valeur (une case vide dans Atlas n'efface rien).",
@@ -166,7 +166,7 @@ function ImportModal({ accountId, onClose }: { accountId: string | null; onClose
         )}
         {res && (
           <div className="t-box" style={{ marginTop: 6 }}>
-            {res.found} trades lus, <b className="t-up">{res.added} ajoutés</b>, {res.duplicates} déjà présents{res.skipped ? `, ${res.skipped} lignes ignorées` : ""}.
+            {res.found} trades lus, <b className="t-up">{res.added} ajoutés</b>, {res.duplicates} déjà présents{res.completed ? ` (dont ${res.completed} complétés : stop, objectif ou commentaire)` : ""}{res.skipped ? `, ${res.skipped} lignes ignorées` : ""}.
             {res.expected != null && res.expected > res.found && <div className="t-amber">Le relevé annonce {res.expected} trades : il en manque {res.expected - res.found}. Vérifie que tout le tableau a été copié (pages suivantes comprises).</div>}
           </div>
         )}

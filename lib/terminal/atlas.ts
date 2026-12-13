@@ -49,6 +49,16 @@ type AtlasSetup = { id: string; name: string; code?: string; color?: string; des
 type AtlasNote = { sl?: number; tp?: number; setup?: string | null; emo?: string; note?: string; chk?: string[]; plan?: string; recap?: string; good?: string; fix?: string }
 type AtlasDump = { format?: string; cfg?: { accounts?: Record<string, AtlasAccount>; setups?: AtlasSetup[]; settings?: { maxTrades?: number; riskLimit?: number } }; months?: Record<string, { login?: string; trades?: Record<string, AtlasTrade> }>; notes?: Record<string, AtlasNote> }
 
+/** Champs qu'un nouvel import peut compléter sur un trade déjà enregistré : seulement s'ils sont vides (rien n'est écrasé). */
+export function missingFields(cur: { stopLoss: number | null; takeProfit: number | null; closePrice: number | null; comment: string | null }, t: Pick<ImportedTrade, "stopLoss" | "takeProfit" | "closePrice" | "comment">) {
+  const patch: { stopLoss?: number; takeProfit?: number; closePrice?: number; comment?: string } = {}
+  if (!cur.stopLoss && t.stopLoss && t.stopLoss > 0) patch.stopLoss = t.stopLoss
+  if (!cur.takeProfit && t.takeProfit && t.takeProfit > 0) patch.takeProfit = t.takeProfit
+  if (cur.closePrice == null && t.closePrice != null && Number.isFinite(t.closePrice)) patch.closePrice = t.closePrice
+  if (!cur.comment && t.comment) patch.comment = t.comment
+  return patch
+}
+
 export type AtlasImport = {
   accounts: {
     login: string; label: string; firm: string | null; program: string | null; size: number; stageIndex: number

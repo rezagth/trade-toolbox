@@ -3,7 +3,7 @@ import { z } from "zod"
 import { prisma } from "@/lib/prisma"
 import { getSessionUserId } from "@/lib/auth"
 import { MISTAKES, parseCsv, parsePaste, PROGRAMS } from "@/lib/terminal/journal-calc"
-import { htmlRows, matchSetup, parseAtlasExport, parseMt5Report, type ImportedTrade, type ServerTz } from "@/lib/terminal/atlas"
+import { htmlRows, matchSetup, missingFields, parseAtlasExport, parseMt5Report, type ImportedTrade, type ServerTz } from "@/lib/terminal/atlas"
 
 export const dynamic = "force-dynamic"
 
@@ -106,8 +106,18 @@ const TzInput = z.union([z.literal("paris"), z.literal("ny"), z.number().min(-12
 /** Ajoute les trades absents (reconnus par leur ticket) et classe ceux qui n'ont pas de setup grâce au code du commentaire. */
 async function addTrades(userId: string, accountId: string, list: (ImportedTrade & { setup?: string | null })[]) {
   const setups = await prisma.journalSetup.findMany({ where: { userId } })
-  const existing = new Set((await prisma.trade.findMany({ where: { accountId }, select: { ticket: true } })).map((t) => t.ticket))
+  const known = await prisma.trade.findMany({ where: { accountId }, select: { id: true, ticket: true, stopLoss: true, takeProfit: true, closePrice: true, comment: true } })
+  const existing = new Set(known.map((t) => t.ticket))
   const fresh = list.filter((t) => !existing.has(t.ticket) && Number.isFinite(t.openPrice) && Number.isFinite(t.profit))
+  // Trades déjà présents : un import plus complet (rapport MT5 avec S/L, par exemple) remplit les cases vides
+  const byTicket = new Map(known.map((t) => [t.ticket, t]))
+  let completed = 0
+  for (const t of list) {
+    const cur = byTicket.get(t.ticket)
+    if (!cur) continue
+    const patch = missingFields(cur, t)
+    if (Object.keys(patch).length) { await prisma.trade.update({ where: { id: cur.id }, data: patch }); completed++ }
+  }
   if (fresh.length) await prisma.trade.createMany({
     data: fresh.map((t) => ({
       userId, accountId, ticket: t.ticket, symbol: t.symbol, side: t.side, volume: t.volume, openPrice: t.openPrice, closePrice: t.closePrice,
@@ -116,7 +126,7 @@ async function addTrades(userId: string, accountId: string, list: (ImportedTrade
     })),
     skipDuplicates: true,
   })
-  return { found: list.length, added: fresh.length, duplicates: list.length - fresh.length }
+  return { found: list.length, added: fresh.length, duplicates: list.length - fresh.length, completed }
 }
 
 /** Classe les trades sans setup dont le commentaire contient le code d'un setup. */
