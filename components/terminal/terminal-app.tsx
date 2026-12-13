@@ -19,6 +19,7 @@ import { CurrencyPanel, RatePricingPanel, RateSpreadPanel } from "./panels-fxfun
 import { BiasHub, ThesisJournal, ThesisPanel } from "./panels-bias"
 import { HourPanel, ScanPanel } from "./panels-tech"
 import { UsEconomyPanel, UsFinancePanel } from "./panels-us"
+import { BotPanel } from "./panels-bot"
 import { GlobalLiquidityPanel, GprPanel, RegimePanel, SurpriseIndexPanel } from "./panels-macroadv"
 import { CorrPanel, IntradayPanel, SizePanel, TechPanel, WatchPanel, WorldPanel } from "./panels-market"
 import { fmt, Pct, useApi } from "./ui"
@@ -81,6 +82,7 @@ function PanelBody({ p, i, go, run }: { p: Panel; i: number; go: (s: string, fn?
     case "GLIQ": return <GlobalLiquidityPanel />
     case "REGM": return <RegimePanel go={go} />
     case "GPR": return <GprPanel go={go} />
+    case "BOT": return <BotPanel />
     case "CSM": return <StrengthPanel go={go} />
     case "CMDT": return <CommoditiesPanel />
     case "GEO": return <GeoPanel go={go} />

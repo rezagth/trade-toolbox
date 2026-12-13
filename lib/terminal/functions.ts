@@ -6,7 +6,7 @@ export type FnCode =
   | "GP" | "TA" | "DAY" | "DES" | "FA" | "RV" | "INS" | "CN" | "EQS" | "SECT" | "WEI" | "W" | "CORR" | "SIZE"
   | "ECO" | "GC" | "COT" | "RISK" | "CAL" | "JRNL" | "SETP" | "SMT" | "LIQM" | "RSIM" | "ICT" | "PSY" | "PROP" | "REV" | "AI" | "ALRT" | "HELP"
   | "MKT" | "IMAP" | "ECOW" | "CB" | "INFL" | "LAB" | "GROW" | "HOUS" | "CRED" | "LIQ" | "REC" | "SURP" | "VOL" | "SENT" | "BRDT"
-  | "FXF" | "CSM" | "CMDT" | "GEO" | "NEWS" | "ELEC" | "EVTS" | "SEAS" | "CCY" | "WIRP" | "SPRD" | "BIAS" | "THES" | "THJ" | "SCAN" | "HOUR" | "ESI" | "GLIQ" | "REGM" | "GPR" | "USEC" | "USFIN"
+  | "FXF" | "CSM" | "CMDT" | "GEO" | "NEWS" | "ELEC" | "EVTS" | "SEAS" | "CCY" | "WIRP" | "SPRD" | "BIAS" | "THES" | "THJ" | "SCAN" | "HOUR" | "ESI" | "GLIQ" | "REGM" | "GPR" | "USEC" | "USFIN" | "BOT"
   | "VAL" | "QUAL" | "ERN" | "HDS" | "SI" | "DVD" | "FSCR" | "STAT"
 
 export type FnDef = { code: FnCode; title: string; group: string; symbol: boolean; equityOnly?: boolean; hidden?: boolean; help: string }
@@ -81,6 +81,7 @@ export const FUNCTIONS: FnDef[] = [
   { code: "RSIM", title: "Simulateur de risque", group: "Méthode ICT/SMC", symbol: false, help: "Simulation Monte-Carlo : réussite, R, risque par trade, probabilité de passer ou de casser le compte" },
   { code: "ICT", title: "Antisèche ICT/SMC", group: "Méthode ICT/SMC", symbol: false, help: "Order blocks, FVG, breaker, structure, PD arrays, sessions, SMT, Power of 3" },
   { code: "SETP", title: "Setups", group: "Journal et psychologie", symbol: false, help: "Bibliothèque de setups : code de classement, checklist, résultats de chacun" },
+  { code: "BOT", title: "Robot de swing (test sans argent)", group: "Journal et psychologie", symbol: false, help: "35 règles de retour à la moyenne sur 14 marchés, calculées chaque soir : signaux, positions virtuelles, résultats comparés au backtest" },
   { code: "PROP", title: "Prop firm et stats", group: "Journal et psychologie", symbol: false, help: "Progression d'étape, limites, statistiques détaillées" },
   { code: "PSY", title: "Psychologie", group: "Journal et psychologie", symbol: false, help: "État du jour, tilt, alertes comportementales, performance par émotion" },
   { code: "REV", title: "Revue", group: "Journal et psychologie", symbol: false, help: "Plan et bilan du jour, revue de la semaine" },
@@ -93,7 +94,7 @@ export const FUNCTIONS: FnDef[] = [
 export const FN: Record<FnCode, FnDef> = Object.fromEntries(FUNCTIONS.map((f) => [f.code, f])) as Record<FnCode, FnDef>
 
 const NOISE = new Set(["US", "EQUITY", "CURNCY", "INDEX", "COMDTY", "GO", "<GO>"])
-const ALIASES: Record<string, FnCode> = { CHART: "GP", G: "GP", GIP: "GP", JOURNAL: "JRNL", J: "JRNL", SETUP: "SETP", TRACKER: "SMT", SIM: "RSIM", SIMU: "RSIM", CHEAT: "ICT", SMC: "ICT", LIQMAP: "LIQM", SETUPS: "SETP", PLAYBOOK: "SETP", ATLAS: "JRNL", MACRO: "ECO", NEWS: "CN", SCREEN: "EQS", SCREENER: "EQS", ALERT: "ALRT", ALERTS: "ALRT", IA: "AI", BRIEF: "AI", "?": "HELP", AIDE: "HELP", WATCH: "W", MON: "W", YC: "GC", SECTORS: "SECT", INTRADAY: "DAY", INSIDERS: "INS", PEERS: "RV", COMP: "RV",
+const ALIASES: Record<string, FnCode> = { ROBOT: "BOT", SWING: "BOT", PAPER: "BOT", CHART: "GP", G: "GP", GIP: "GP", JOURNAL: "JRNL", J: "JRNL", SETUP: "SETP", TRACKER: "SMT", SIM: "RSIM", SIMU: "RSIM", CHEAT: "ICT", SMC: "ICT", LIQMAP: "LIQM", SETUPS: "SETP", PLAYBOOK: "SETP", ATLAS: "JRNL", MACRO: "ECO", NEWS: "CN", SCREEN: "EQS", SCREENER: "EQS", ALERT: "ALRT", ALERTS: "ALRT", IA: "AI", BRIEF: "AI", "?": "HELP", AIDE: "HELP", WATCH: "W", MON: "W", YC: "GC", SECTORS: "SECT", INTRADAY: "DAY", INSIDERS: "INS", PEERS: "RV", COMP: "RV",
   STATUS: "STAT", SOURCES: "STAT", MORNING: "MKT", MATIN: "MKT", HEAT: "IMAP", HEATMAP: "IMAP", WORLD: "ECOW", MONDE: "ECOW", WECO: "ECOW", BC: "CB", FED: "CB",
   CPI: "INFL", INFLATION: "INFL", JOBS: "LAB", NFP: "LAB", EMPLOI: "LAB", GDP: "GROW", PIB: "GROW", HOUSING: "HOUS", CREDIT: "CRED",
   LIQUIDITY: "LIQ", RECESSION: "REC", FEAR: "SENT", FG: "SENT", BREADTH: "BRDT", BRDTH: "BRDT", FX: "FXF", FXFUND: "FXF", STRENGTH: "CSM",

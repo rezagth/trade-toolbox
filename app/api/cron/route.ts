@@ -5,6 +5,7 @@ import { morningBriefAi } from "@/lib/terminal/brief"
 import { sendTelegram, telegramReady } from "@/lib/terminal/notify"
 import { archiveCalendar } from "@/lib/terminal/macro-adv"
 import { snapshotAllBias } from "@/lib/terminal/bias"
+import { snapshotBot } from "@/lib/terminal/bot"
 
 export const dynamic = "force-dynamic"
 export const maxDuration = 300
@@ -23,8 +24,8 @@ export async function GET(req: Request) {
   if (!authorized(req)) return NextResponse.json({ error: "Non autorisé" }, { status: 401 })
   const task = new URL(req.url).searchParams.get("task") ?? "alerts"
   if (task === "alerts") {
-    const [fired, , snap] = await Promise.all([checkAlerts(), archiveCalendar().catch(() => null), snapshotAllBias().catch(() => null)])
-    return NextResponse.json({ ok: true, fired: fired.length, telegram: telegramReady(), biasRecorded: snap?.recorded ?? null })
+    const [fired, , snap, bot] = await Promise.all([checkAlerts(), archiveCalendar().catch(() => null), snapshotAllBias().catch(() => null), snapshotBot().catch(() => null)])
+    return NextResponse.json({ ok: true, fired: fired.length, telegram: telegramReady(), biasRecorded: snap?.recorded ?? null, bot })
   }
   if (task === "brief") {
     const { text, engine } = await morningBriefAi()

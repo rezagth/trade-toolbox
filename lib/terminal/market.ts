@@ -398,3 +398,30 @@ export async function yahooLast(ticker: string): Promise<{ price: number; name: 
     } catch { return null }
   })
 }
+
+/** Bougies horaires d'un ticker Yahoo brut : 730 jours (gardés 6 h) complétés par les 5 derniers jours (gardés 10 min). */
+export async function yahooHourlyRaw(ticker: string): Promise<Bar[]> {
+  const get = (range: string) => async () => {
+    if (Date.now() < yahooCooldownUntil) throw new Error("Yahoo : limite de requêtes")
+    const res = await yahooSlot(() => fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?interval=60m&range=${range}&includePrePost=false`, { headers: { "User-Agent": UA, Accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(20000) }))
+    if (res.status === 429) { yahooCooldownUntil = Date.now() + 30_000; throw new Error("Yahoo : limite de requêtes (429)") }
+    if (!res.ok) throw new Error(`Yahoo ${ticker} : HTTP ${res.status}`)
+    const r = ((await res.json()) as YahooChart).chart?.result?.[0]
+    const q = r?.indicators?.quote?.[0] ?? {}
+    const bars: Bar[] = []
+    r?.timestamp?.forEach((t, i) => {
+      const o = q.open?.[i], h = q.high?.[i], l = q.low?.[i], c = q.close?.[i]
+      if (o != null && h != null && l != null && c != null) bars.push({ t, o, h, l, c, v: 0 })
+    })
+    if (!bars.length) throw new Error(`Yahoo ${ticker} : aucune donnée`)
+    return bars
+  }
+  const [long, recent] = await Promise.all([
+    memo(`yh730:${ticker}`, (v: Bar[]) => (v.length > 500 ? 6 * 3_600_000 : 60_000), get("730d")),
+    memo(`yh5d:${ticker}`, 10 * 60_000, get("5d")).catch(() => [] as Bar[]),
+  ])
+  const m = new Map<number, Bar>()
+  for (const b of long) m.set(b.t, b)
+  for (const b of recent) m.set(b.t, b)
+  return [...m.values()].sort((a, z) => a.t - z.t)
+}
