@@ -2,7 +2,7 @@ import "server-only"
 import { fredSeries } from "./macro"
 import type { Bar } from "./indicators"
 import { getBars, mapLimit } from "./market"
-import { getCompany, getDeepFacts } from "./sec"
+import { getCompany, getDeepFacts, SecConfigError } from "./sec"
 import { computeRatios } from "./sec-parse"
 import { cached, fetchText } from "./sources"
 import { isEquity, resolveSymbol, sectorOf, UNIVERSE } from "./symbols"
@@ -204,6 +204,7 @@ export const FUND_PRESETS: Record<string, string> = {
 }
 export async function getFundScreener(preset = "all") {
   const symbols = Object.values(UNIVERSE).flat()
+  let failed = 0
   const rows = (await mapLimit(symbols, 3, async (s) => {
     try {
       const [{ annual }, co, daily] = await Promise.all([getDeepFacts(s), getCompany(s), getBars(s, "1d")])
@@ -223,8 +224,14 @@ export async function getFundScreener(preset = "all") {
         fcfYield: cap && fcfOf(a) != null ? fcfOf(a)! / cap : null, roic: ret.roic, piotroski: pio.score, epsGrowth: epsG,
         divYield: dps && price ? dps / price : null, payout: dps && a.eps && a.eps > 0 ? dps / a.eps : null, accruals: ret.accruals, altman: altmanZ(a, cap)?.z ?? null,
       }
-    } catch { return null }
+    } catch (e) {
+      // Sans SEC_USER_AGENT, toutes les sociétés échoueraient en silence : on remonte le message.
+      if (e instanceof SecConfigError) throw e
+      failed++
+      return null
+    }
   })).filter((x): x is NonNullable<typeof x> => !!x)
+  if (!rows.length && failed) throw new Error("Comptes SEC indisponibles pour le moment : aucune société n'a pu être lue, réessaie dans quelques minutes.")
   const tests: Record<string, (r: (typeof rows)[number]) => boolean> = {
     all: () => true,
     value: (r) => (r.pe ?? 99) < 18 && (r.fcfYield ?? 0) > 0.05,
