@@ -122,7 +122,7 @@ export function RegimePanel({ go }: { go: Go }) {
         })}
       </div>
       <table className="t-table" style={{ marginTop: 10 }}>
-        <thead><tr><th className="l">Pays</th><th>Indicateur avancé</th><th>Sur 3 mois</th><th>Inflation</th><th>Sur 3 mois</th><th>Taux réel</th><th className="l">Régime</th></tr></thead>
+        <thead><tr><th className="l">Pays</th><th>Indicateur avancé</th><th>Croissance (sens)</th><th>Inflation</th><th>Sur 3 mois</th><th>Taux réel</th><th className="l">Régime</th></tr></thead>
         <tbody>
           {d.rows.map((r) => (
             <tr key={r.ccy}>
@@ -132,7 +132,7 @@ export function RegimePanel({ go }: { go: Go }) {
               <td>{r.cpi != null ? `${fmt(r.cpi, 1)} %` : "—"}</td>
               <td className={tone(r.cpiChg3m != null ? -r.cpiChg3m : null)}>{fmtSigned(r.cpiChg3m, 2)}</td>
               <td className={tone(r.realRate)}>{fmtSigned(r.realRate, 2)}</td>
-              <td className="l">{r.regime?.label ?? <span className="t-dim">données incomplètes</span>}</td>
+              <td className="l" title={[r.growthSrc && `Croissance : ${r.growthSrc}`, r.inflSrc && `Inflation : ${r.inflSrc}`].filter(Boolean).join(" · ")}>{r.regime?.label ?? <span className="t-dim">{r.partial ?? "données incomplètes"}</span>}</td>
             </tr>
           ))}
         </tbody>

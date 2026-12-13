@@ -104,3 +104,38 @@ export function thesisStats(rows: { t: Thesis; o: Outcome }[]) {
     invalidated: done.filter((r) => r.o.status === "invalidée").length,
   }
 }
+
+// ─── Le biais du terminal a-t-il raison ? ───────────────────────────────────
+export type BiasSnap = { date: string; rows: { symbol: string; cls: string; score: number }[] }
+export type TrackItem = { symbol: string; cls: string; score: number; move: number; date: string }
+
+/** Variation (%) entre la clôture du jour du relevé et `horizon` séances plus tard ; null si pas encore connue. */
+export function forwardMove(bars: DayBar[], date: string, horizon = 5): number | null {
+  const day = (t: number) => new Date(t * 1000).toISOString().slice(0, 10)
+  const i = bars.findIndex((b) => day(b.t) >= date)
+  if (i < 0 || !bars[i + horizon]) return null
+  return (bars[i + horizon].c / bars[i].c - 1) * 100
+}
+
+/** Taux de réussite du biais par force et par classe d'actifs (le biais neutre, |score| < 0,2, est écarté). */
+export function trackStats(items: TrackItem[]) {
+  const taken = items.filter((x) => Math.abs(x.score) >= 0.2 && x.move !== 0)
+  const stat = (xs: TrackItem[]) => ({
+    n: xs.length,
+    hit: xs.length ? xs.filter((x) => Math.sign(x.score) === Math.sign(x.move)).length / xs.length : null,
+    avg: xs.length ? xs.reduce((s, x) => s + Math.sign(x.score) * x.move, 0) / xs.length : null,
+  })
+  const by = <K extends string>(key: (x: TrackItem) => K) => {
+    const m = new Map<K, TrackItem[]>()
+    for (const x of taken) { const k = key(x); m.set(k, [...(m.get(k) ?? []), x]) }
+    return [...m.entries()].map(([k, xs]) => ({ key: k, ...stat(xs) })).sort((a, b) => b.n - a.n)
+  }
+  return {
+    all: stat(taken),
+    strong: stat(taken.filter((x) => Math.abs(x.score) >= 0.5)),
+    moderate: stat(taken.filter((x) => Math.abs(x.score) < 0.5)),
+    byClass: by((x) => x.cls),
+    bySymbol: by((x) => x.symbol).filter((r) => r.n >= 3),
+    neutral: items.length - taken.length,
+  }
+}

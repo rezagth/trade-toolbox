@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import type { getAssetBias, getMultiBias, listTheses } from "@/lib/terminal/bias"
+import type { getAssetBias, getBiasTrack, getMultiBias, listTheses } from "@/lib/terminal/bias"
 import type { Go } from "./panels-market"
 import { BiasPanel } from "./panels-fxfund"
 import { Dial, ErrorBox, fmt, fmtSigned, Gauge, Kpi, Loading, postJson, SourceNote, Tabs, tone, useApi } from "./ui"
@@ -197,5 +197,39 @@ export function ThesisList({ data, error, reload, go, decimals = 4 }: { data: Th
 /** Toutes les thèses (journal des biais). */
 export function ThesisJournal({ go }: { go: Go }) {
   const th = useApi<Theses>("/api/terminal/theses", 0)
-  return <div className="t-pad"><ThesisList data={th.data} error={th.error} reload={th.reload} go={go} /></div>
+  return <div className="t-pad"><ThesisList data={th.data} error={th.error} reload={th.reload} go={go} /><BiasTrack go={go} /></div>
+}
+
+/** Le biais du terminal, relevé chaque jour, vérifié 5 séances plus tard. */
+function BiasTrack({ go }: { go: Go }) {
+  const { data: d, error } = useApi<R<typeof getBiasTrack>>(`${D}btrack`, 1_800_000)
+  if (error) return <ErrorBox error={error} />
+  if (!d) return <Loading text="Historique du biais du terminal…" />
+  const hit = (v: number | null) => (v == null ? "—" : `${fmt(v * 100, 0)} %`)
+  const hitCls = (v: number | null, n: number) => (v == null || n < 10 ? "" : v >= 0.55 ? "t-up" : v <= 0.45 ? "t-down" : "t-muted")
+  return (
+    <div style={{ marginTop: 14 }}>
+      <div className="t-h">Le biais du terminal a-t-il raison ? (vérifié {d.horizon} séances plus tard)</div>
+      {d.all.n < 30 && <div className="t-box" style={{ borderColor: "var(--t-amber)", marginBottom: 8 }}>Mesure en construction : {d.all.n} biais vérifié{d.all.n > 1 ? "s" : ""} sur {d.days} jour{d.days > 1 ? "s" : ""} de relevés{d.since ? ` depuis le ${d.since}` : ""}, {d.pending} en attente des {d.horizon} séances. Le terminal relève son biais chaque jour de semaine (en ouvrant BIAS ou par la tâche planifiée) ; il faut une centaine de vérifications pour juger.</div>}
+      <div className="t-kpis">
+        <Kpi label="Réussite (biais non neutre)" value={hit(d.all.hit)} cls={hitCls(d.all.hit, d.all.n)} sub={`${d.all.n} vérifications`} />
+        <Kpi label="Biais fort (|score| ≥ 0,5)" value={hit(d.strong.hit)} cls={hitCls(d.strong.hit, d.strong.n)} sub={`${d.strong.n} · gain moyen ${d.strong.avg != null ? `${fmtSigned(d.strong.avg, 2)} %` : "—"}`} />
+        <Kpi label="Biais modéré" value={hit(d.moderate.hit)} cls={hitCls(d.moderate.hit, d.moderate.n)} sub={`${d.moderate.n} · gain moyen ${d.moderate.avg != null ? `${fmtSigned(d.moderate.avg, 2)} %` : "—"}`} />
+        <Kpi label="Neutres écartés" value={String(d.neutral)} />
+      </div>
+      {d.byClass.length > 0 && (
+        <table className="t-table">
+          <thead><tr><th className="l">Classe</th><th>Vérifications</th><th>Réussite</th><th>Gain moyen en suivant le biais</th></tr></thead>
+          <tbody>{d.byClass.map((r) => <tr key={r.key}><td className="l">{r.key}</td><td>{r.n}</td><td className={hitCls(r.hit, r.n)}>{hit(r.hit)}</td><td className={tone(r.avg)}>{r.avg != null ? `${fmtSigned(r.avg, 2)} %` : "—"}</td></tr>)}</tbody>
+        </table>
+      )}
+      {d.bySymbol.length > 0 && (
+        <table className="t-table" style={{ marginTop: 8 }}>
+          <thead><tr><th className="l">Actif</th><th>Vérifications</th><th>Réussite</th><th>Gain moyen</th></tr></thead>
+          <tbody>{d.bySymbol.slice(0, 15).map((r) => <tr key={r.key} data-click="1" onClick={() => go(r.key, "THES")}><td className="l"><b className="t-amber">{r.key}</b></td><td>{r.n}</td><td className={hitCls(r.hit, r.n)}>{hit(r.hit)}</td><td className={tone(r.avg)}>{r.avg != null ? `${fmtSigned(r.avg, 2)} %` : "—"}</td></tr>)}</tbody>
+        </table>
+      )}
+      <p className="t-dim">Réussite : part des biais haussiers suivis d&apos;une hausse et des baissiers suivis d&apos;une baisse, de la clôture du jour du relevé à {d.horizon} séances plus tard. Au-dessus de 55 % sur une centaine de cas, le biais apporte quelque chose ; autour de 50 %, il ne vaut pas mieux qu&apos;une pièce.</p>
+    </div>
+  )
 }

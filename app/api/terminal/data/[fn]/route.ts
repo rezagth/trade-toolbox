@@ -11,7 +11,7 @@ import { getBreadth, getCentralBanks, getLiquidity, getRecession, getSentiment, 
 import { getCalendar, getCommodities, getElections, getFxFundamentals, getGeo, getNews, getStrength } from "@/lib/terminal/fxgeo"
 import { getDividends, getEarnings, getFundScreener, getHolders, getQuality, getShortVolume, getValuation } from "@/lib/terminal/fund"
 import { getEventStudy, getHeatmap, getMarketBrief, getSeasonality } from "@/lib/terminal/synth"
-import { getAssetBias, getMultiBias } from "@/lib/terminal/bias"
+import { getAssetBias, getMultiBias, getBiasTrack, recordBias } from "@/lib/terminal/bias"
 import { getHourStats, getScan } from "@/lib/terminal/scan"
 import { getGpr } from "@/lib/terminal/gpr"
 import { getFedPath, getGlobalLiquidity, getMacroRegimes, getSurpriseIndex } from "@/lib/terminal/macro-adv"
@@ -100,7 +100,11 @@ const HANDLERS: Record<string, (q: URLSearchParams, userId: string) => Promise<u
   ccy: async (q) => getCurrencyProfile((q.get("c") ?? "USD").toUpperCase()),
   wirp: async () => getRatePricing(),
   sprd: async (q) => getRateSpread(sym(q)),
-  bias: async (_q, userId) => getBiasBoard(userId),
+  bias: async (_q, userId) => {
+    const b = await getBiasBoard(userId)
+    await recordBias(b.rows.map((r) => ({ symbol: r.pair, cls: "Forex", score: r.score }))).catch(() => null)
+    return b
+  },
   calreact: async () => getEventReactions(),
   // Biais multi-actifs
   abias: async (q) => getAssetBias(sym(q), { deep: q.get("deep") === "1" }),
@@ -112,6 +116,7 @@ const HANDLERS: Record<string, (q: URLSearchParams, userId: string) => Promise<u
   gliq: async () => getGlobalLiquidity(),
   regime: async () => getMacroRegimes(),
   gpr: async () => getGpr(),
+  btrack: async () => getBiasTrack(),
 }
 
 /** Pourcentage saisi par l'utilisateur (8 = 8 %) converti en fraction, borné. */

@@ -1,12 +1,12 @@
 import "server-only"
 import { getBars, mapLimit, memo, yahooLast } from "./market"
 import { fredSeries } from "./macro"
-import { ffCalendar, getWorld } from "./world"
+import { ffCalendar, getWorld, oecd, oecdPath } from "./world"
 import { fomcDates } from "./synth"
 import { kvGet, kvList, kvPut } from "./kv"
 import { changeSince } from "./fxfund-calc"
 import { fedPath, ffNumber, macroRegime, surpriseIndex, zqTicker, type Archived } from "./macro-adv-calc"
-import { changeCorrelation } from "./world-calc"
+import { changeCorrelation, changeOver } from "./world-calc"
 import type { Obs } from "./macro-calc"
 
 const DAY = 86_400_000
@@ -105,10 +105,31 @@ export async function getGlobalLiquidity() {
 
 // ─── Régimes macro par pays ─────────────────────────────────────────────────
 export async function getMacroRegimes() {
-  const w = await getWorld()
+  const [w, g4e, cpiQ, gdp] = await Promise.all([
+    getWorld(),
+    oecdPath("cli-g4e", "OECD.SDD.STES,DSD_STES@DF_CLI,4.1/G4E.M.LI...AA...H?lastNObservations=36"),
+    oecdPath("cpi-q-nzl", "OECD.SDD.TPS,DSD_PRICES@DF_PRICES_ALL,1.0/NZL.Q.N.CPI.PA._T.N.GY?lastNObservations=12"),
+    oecd("gdp"),
+  ])
+  const fresh = (o: Obs[] | undefined) => (o?.length && Date.now() - Date.parse(o.at(-1)!.date) < 400 * DAY ? o : [])
+  const rows = w.rows.map((r) => {
+    let growth = r.cliChg3m, growthSrc = "indicateur avancé OCDE"
+    let infl = r.cpiChg3m, inflSrc = "inflation sur 3 mois"
+    // Zone euro : indicateur avancé des quatre grandes économies (Allemagne, France, Italie, Espagne).
+    if (growth == null && r.ccy === "EUR") { growth = changeOver(fresh(g4e.G4E), 92); growthSrc = "indicateur avancé des 4 grandes économies de la zone" }
+    // Sans indicateur avancé : sens de la croissance du PIB (glissement annuel) sur 6 mois.
+    if (growth == null) { const g = fresh(gdp[r.oecd]); const ch = changeOver(g, 182); if (ch != null) { growth = ch; growthSrc = "croissance du PIB sur 6 mois" } }
+    // Nouvelle-Zélande : inflation publiée chaque trimestre.
+    if (infl == null && r.ccy === "NZD") { const q = fresh(cpiQ.NZL); const ch = changeOver(q, 92); if (ch != null) { infl = ch; inflSrc = "inflation trimestrielle" } }
+    const regime = macroRegime(growth, infl)
+    const partial = !regime && (growth != null || infl != null)
+      ? `Partiel : croissance ${growth == null ? "inconnue" : growth >= 0 ? "en hausse" : "en baisse"}, inflation ${infl == null ? "non publiée à jour gratuitement" : infl >= 0 ? "en hausse" : "en baisse"}`
+      : null
+    return { ccy: r.ccy, name: r.name, flag: r.flag, cli: r.cli, cliChg3m: growth, cpi: r.cpi, cpiChg3m: infl, rate: r.rate, realRate: r.realRate, regime, partial, growthSrc: growth != null ? growthSrc : null, inflSrc: infl != null ? inflSrc : null }
+  })
   return {
-    rows: w.rows.map((r) => ({ ccy: r.ccy, name: r.name, flag: r.flag, cli: r.cli, cliChg3m: r.cliChg3m, cpi: r.cpi, cpiChg3m: r.cpiChg3m, rate: r.rate, realRate: r.realRate, regime: macroRegime(r.cliChg3m, r.cpiChg3m) })),
-    note: "Sens de l'indicateur avancé de l'OCDE et de l'inflation sur 3 mois. Les conséquences par actif sont des tendances historiques, pas des certitudes.",
-    asOf: new Date(Date.now() - 0 * DAY).toISOString(),
+    rows,
+    note: "Croissance : sens de l'indicateur avancé de l'OCDE sur 3 mois (zone euro : ses 4 grandes économies ; sinon croissance du PIB sur 6 mois). Inflation : sens sur 3 mois (Nouvelle-Zélande : trimestrielle). Le Japon n'a plus de série d'inflation gratuite à jour. Les conséquences par actif sont des tendances historiques, pas des certitudes.",
+    asOf: new Date().toISOString(),
   }
 }

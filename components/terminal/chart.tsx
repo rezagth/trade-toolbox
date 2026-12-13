@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react"
 import { createChart, CrosshairMode, LineStyle, type IChartApi, type ISeriesApi, type LogicalRange, type Time, type UTCTimestamp } from "lightweight-charts"
-import { bollinger, ema, macd, pivots, rsi, sma, vwap, type Bar, type Series } from "@/lib/terminal/indicators"
+import { bollinger, ema, macd, pivots, rsi, sma, volumeProfile, vwap, type Bar, type Series } from "@/lib/terminal/indicators"
 import { zoneOffsetMin } from "@/lib/terminal/journal-calc"
 import { findFvgs, ictLevels, sessionStarts, structureBreaks } from "@/lib/terminal/ict"
 import { ErrorBox, fmt, fmtSigned, Loading, SourceNote, Tabs, tone, useApi } from "./ui"
@@ -10,11 +10,21 @@ import { ErrorBox, fmt, fmtSigned, Loading, SourceNote, Tabs, tone, useApi } fro
 type BarsResp = { symbol: string; name: string; tf: string; source: string | null; bars: Bar[]; error?: string; currency?: string }
 
 const TFS: [string, string][] = [["1m", "1M"], ["5m", "5M"], ["15m", "15M"], ["1h", "1H"], ["4h", "4H"], ["1d", "J"], ["1wk", "S"]]
-const OVERLAYS = ["MM20", "MM50", "MM200", "EMA21", "BOLL", "VWAP", "PIVOTS", "ICT", "FVG", "STRUCT", "SESS", "VOL"] as const
+const OVERLAYS = ["MM20", "MM50", "MM200", "EMA21", "BOLL", "VWAP", "PIVOTS", "ICT", "FVG", "STRUCT", "SESS", "VOL", "PROFIL"] as const
 type Overlay = (typeof OVERLAYS)[number]
 const COLORS: Record<string, string> = { MM20: "#4ea4ff", MM50: "#ff9e1b", MM200: "#d36bff", EMA21: "#00d1c1", BOLL: "#777", VWAP: "#ffd84d", ICT: "#ff7ad9", FVG: "#7aa7ff", STRUCT: "#e8e8e8", SESS: "#9be15d" }
 const ICT_COLORS: Record<string, string> = { PDH: "#ff5252", PDL: "#31d17c", AH: "#ffb36b", AL: "#ffb36b", MO: "#ff7ad9", WO: "#d36bff", PWH: "#ff8a8a", PWL: "#7fe0a8" }
 const DRAW_KEY = (s: string) => `ttb:lines:${s}`
+
+/** Tracés à la main, gardés par symbole dans le navigateur. Les horodatages sont ceux des bougies (UTC, secondes). */
+type Drawing = { kind: "h"; price: number } | { kind: "t"; a: { t: number; p: number }; b: { t: number; p: number } } | { kind: "z"; top: number; bottom: number }
+type DrawMode = "h" | "t" | "z" | null
+const DRAW_HELP: Record<"h" | "t" | "z", [string, string]> = {
+  h: ["Clique sur le prix…", "Ligne horizontale : un clic"],
+  t: ["Clique 2 points…", "Ligne oblique : deux clics, prolongée jusqu'à la dernière bougie"],
+  z: ["Clique haut et bas…", "Zone : deux clics (haut et bas)"],
+}
+const readDrawings = (raw: unknown): Drawing[] => (Array.isArray(raw) ? raw.flatMap((d): Drawing[] => (typeof d === "number" ? [{ kind: "h", price: d }] : d && typeof d === "object" && "kind" in d ? [d as Drawing] : [])) : [])
 
 const theme = {
   layout: { background: { color: "#0a0a0a" }, textColor: "#8c8c8c", fontFamily: "ui-monospace, Menlo, monospace", fontSize: 11 },
@@ -30,11 +40,13 @@ const line = (bars: Bar[], s: Series) => bars.flatMap((b, i) => (s[i] == null ? 
 
 export function PriceChart({ symbol, tf, onTf, decimals = 2 }: { symbol: string; tf: string; onTf: (tf: string) => void; decimals?: number }) {
   const { data, error, loading } = useApi<BarsResp>(symbol ? `/api/terminal/data/bars?s=${encodeURIComponent(symbol)}&tf=${tf}` : null, ["1m", "5m", "15m"].includes(tf) ? 30_000 : 120_000)
-  const [on, setOn] = useState<Record<Overlay, boolean>>({ MM20: true, MM50: true, MM200: true, EMA21: false, BOLL: false, VWAP: true, PIVOTS: false, ICT: false, FVG: false, STRUCT: false, SESS: false, VOL: true })
-  const [drawing, setDrawing] = useState(false)
-  const [lines, setLines] = useState<number[]>([])
-  useEffect(() => { try { setLines(JSON.parse(localStorage.getItem(DRAW_KEY(symbol)) ?? "[]")) } catch { setLines([]) } }, [symbol])
-  const saveLines = (l: number[]) => { setLines(l); try { localStorage.setItem(DRAW_KEY(symbol), JSON.stringify(l)) } catch { /* stockage plein */ } }
+  const [on, setOn] = useState<Record<Overlay, boolean>>({ MM20: true, MM50: true, MM200: true, EMA21: false, BOLL: false, VWAP: true, PIVOTS: false, ICT: false, FVG: false, STRUCT: false, SESS: false, VOL: true, PROFIL: false })
+  const [drawing, setDrawing] = useState<DrawMode>(null)
+  const [lines, setLines] = useState<Drawing[]>([])
+  const pending = useRef<{ t: number; p: number } | null>(null)
+  useEffect(() => { try { setLines(readDrawings(JSON.parse(localStorage.getItem(DRAW_KEY(symbol)) ?? "[]"))) } catch { setLines([]) } }, [symbol])
+  const saveLines = (l: Drawing[]) => { setLines(l); try { localStorage.setItem(DRAW_KEY(symbol), JSON.stringify(l)) } catch { /* stockage plein */ } }
+  const overlayRef = useRef<HTMLDivElement>(null)
   const [osc, setOsc] = useState<"RSI" | "MACD" | "AUCUN">("RSI")
   const mainRef = useRef<HTMLDivElement>(null), subRef = useRef<HTMLDivElement>(null)
   const [hover, setHover] = useState<Bar | null>(null)
@@ -84,15 +96,84 @@ export function PriceChart({ symbol, tf, onTf, decimals = 2 }: { symbol: string;
     if (on.STRUCT) for (const b of structureBreaks(bars, intraday ? 3 : 2).breaks.slice(-12)) markers.push({ time: local(b.t) as Time, position: b.dir === "haussier" ? "belowBar" : "aboveBar", color: b.kind === "CHoCH" ? "#ffd84d" : b.dir === "haussier" ? "#31d17c" : "#ff5252", shape: b.dir === "haussier" ? "arrowUp" : "arrowDown", text: b.kind })
     if (on.SESS && intraday && !["4h"].includes(tf)) for (const s of sessionStarts(bars).slice(-15)) markers.push({ time: local(s.t) as Time, position: "aboveBar", color: "#9be15d", shape: "square", text: s.label })
     if (markers.length) candles.setMarkers(markers.sort((a, b) => (a.time as number) - (b.time as number)))
-    for (const p of lines) candles.createPriceLine({ price: p, color: "#ffd84d", lineWidth: 1, lineStyle: LineStyle.Solid, axisLabelVisible: true, title: "✎" })
+    const byTime = new Map(bars.map((b) => [local(b.t) as number, b]))
+    // Tracés : lignes horizontales et bords de zones en lignes de prix, obliques en séries de deux points posés sur les bougies.
+    for (const d of lines) {
+      if (d.kind === "h") candles.createPriceLine({ price: d.price, color: "#ffd84d", lineWidth: 1, lineStyle: LineStyle.Solid, axisLabelVisible: true, title: "✎" })
+      else if (d.kind === "z") {
+        candles.createPriceLine({ price: d.top, color: "rgba(78,164,255,.9)", lineWidth: 1, lineStyle: LineStyle.Solid, axisLabelVisible: true, title: "zone" })
+        candles.createPriceLine({ price: d.bottom, color: "rgba(78,164,255,.9)", lineWidth: 1, lineStyle: LineStyle.Solid, axisLabelVisible: true, title: "" })
+      } else {
+        const slope = (d.b.p - d.a.p) / (d.b.t - d.a.t || 1)
+        const at = (t: number) => d.a.p + slope * (t - d.a.t)
+        const start = bars.find((b) => b.t >= Math.min(d.a.t, d.b.t)), end = bars[bars.length - 1]
+        if (!start || start.t >= end.t) continue
+        const ser = chart.addLineSeries({ color: "#ffd84d", lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, priceFormat: fmtPrice, autoscaleInfoProvider: () => null })
+        ser.setData([{ time: local(start.t) as Time, value: at(start.t) }, { time: local(end.t) as Time, value: at(end.t) }])
+      }
+    }
     chart.subscribeClick((pt) => {
       if (!drawing || !pt.point) return
       const price = candles.coordinateToPrice(pt.point.y)
-      if (price != null) { saveLines([...lines, +price.toFixed(decimals)]); setDrawing(false) }
+      if (price == null) return
+      const p = +price.toFixed(decimals)
+      if (drawing === "h") { saveLines([...lines, { kind: "h", price: p }]); setDrawing(null); return }
+      const bar = pt.time != null ? byTime.get(pt.time as number) : undefined
+      const t = bar?.t ?? bars[bars.length - 1].t
+      if (!pending.current) { pending.current = { t, p }; return }
+      const first = pending.current
+      pending.current = null
+      if (drawing === "z") saveLines([...lines, { kind: "z", top: Math.max(first.p, p), bottom: Math.min(first.p, p) }])
+      else if (t !== first.t) saveLines([...lines, { kind: "t", a: first.t < t ? first : { t, p }, b: first.t < t ? { t, p } : first }])
+      setDrawing(null)
     })
     chart.timeScale().fitContent()
     if (bars.length > 180) chart.timeScale().setVisibleLogicalRange({ from: bars.length - 180, to: bars.length + 3 })
-    const byTime = new Map(bars.map((b) => [local(b.t) as number, b]))
+
+    // Calque HTML : fond des zones et profil de volume de la partie visible, recalculés à chaque déplacement.
+    const paint = () => {
+      const ov = overlayRef.current
+      if (!ov) return
+      ov.replaceChildren()
+      const w = el.clientWidth - chart.priceScale("right").width()
+      for (const d of lines) {
+        if (d.kind !== "z") continue
+        const y1 = candles.priceToCoordinate(d.top), y2 = candles.priceToCoordinate(d.bottom)
+        if (y1 == null || y2 == null) continue
+        const div = document.createElement("div")
+        div.style.cssText = `position:absolute;left:0;width:${w}px;top:${Math.min(y1, y2)}px;height:${Math.max(1, Math.abs(y2 - y1))}px;background:rgba(78,164,255,.12)`
+        ov.appendChild(div)
+      }
+      if (!on.PROFIL) return
+      const r = chart.timeScale().getVisibleLogicalRange()
+      const vis = r ? bars.slice(Math.max(0, Math.floor(r.from)), Math.min(bars.length, Math.ceil(r.to) + 1)) : bars
+      if (vis.length < 5) return
+      const vp = volumeProfile(vis, 32)
+      const max = Math.max(...vp.rows.map((x) => x.vol)) || 1
+      const step = vp.rows.length > 1 ? vp.rows[1].price - vp.rows[0].price : 0
+      for (const row of vp.rows) {
+        const yt = candles.priceToCoordinate(row.price + step / 2), yb = candles.priceToCoordinate(row.price - step / 2)
+        if (yt == null || yb == null) continue
+        const inVa = vp.vah != null && vp.val != null && row.price <= vp.vah && row.price >= vp.val
+        const isPoc = row.price === vp.poc
+        const div = document.createElement("div")
+        const bw = (row.vol / max) * w * 0.28
+        div.style.cssText = `position:absolute;left:${w - bw}px;width:${bw}px;top:${yt + 0.5}px;height:${Math.max(1, yb - yt - 1)}px;background:${isPoc ? "rgba(255,158,27,.55)" : inVa ? "rgba(140,140,140,.32)" : "rgba(140,140,140,.16)"}`
+        ov.appendChild(div)
+      }
+      const poc = vp.poc != null ? candles.priceToCoordinate(vp.poc) : null
+      if (poc != null) {
+        const lab = document.createElement("div")
+        lab.textContent = "POC"
+        lab.style.cssText = `position:absolute;left:${w - 34}px;top:${poc - 14}px;font-size:10px;color:#ff9e1b`
+        ov.appendChild(lab)
+      }
+    }
+    let raf = 0
+    const schedule = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(paint) }
+    chart.timeScale().subscribeVisibleLogicalRangeChange(schedule)
+    chart.subscribeCrosshairMove(schedule)
+    schedule()
     chart.subscribeCrosshairMove((p) => setHover(p.time ? byTime.get(p.time as number) ?? null : null))
 
     let sub: IChartApi | null = null
@@ -117,11 +198,12 @@ export function PriceChart({ symbol, tf, onTf, decimals = 2 }: { symbol: string;
     }
     const ro = new ResizeObserver(() => {
       chart.applyOptions({ width: el.clientWidth, height: el.clientHeight })
+      schedule()
       if (sub && subRef.current) sub.applyOptions({ width: subRef.current.clientWidth, height: subRef.current.clientHeight })
     })
     ro.observe(el)
     if (subRef.current) ro.observe(subRef.current)
-    return () => { ro.disconnect(); chart.remove(); sub?.remove() }
+    return () => { cancelAnimationFrame(raf); ro.disconnect(); chart.remove(); sub?.remove() }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bars, on, osc, intraday, decimals, lines, drawing, tf])
 
@@ -137,7 +219,9 @@ export function PriceChart({ symbol, tf, onTf, decimals = 2 }: { symbol: string;
           ))}
         </div>
         <Tabs value={osc} options={[["RSI", "RSI"], ["MACD", "MACD"], ["AUCUN", "—"]]} onChange={setOsc} />
-        <button className="t-btn" data-on={drawing ? "1" : "0"} onClick={() => setDrawing((d) => !d)} title="Clique ensuite sur le graphique pour poser une ligne horizontale">{drawing ? "Clique sur le prix…" : "✎ Ligne"}</button>
+        {(["h", "t", "z"] as const).map((m) => (
+          <button key={m} className="t-btn" data-on={drawing === m ? "1" : "0"} onClick={() => { pending.current = null; setDrawing((d) => (d === m ? null : m)) }} title={DRAW_HELP[m][1]}>{drawing === m ? DRAW_HELP[m][0] : m === "h" ? "✎ Ligne" : m === "t" ? "╱ Oblique" : "▭ Zone"}</button>
+        ))}
         {lines.length > 0 && <button className="t-btn" onClick={() => saveLines(lines.slice(0, -1))} title="Retirer la dernière ligne">↶</button>}
         {lines.length > 0 && <button className="t-btn danger" onClick={() => saveLines([])}>Effacer {lines.length}</button>}
       </div>
@@ -158,7 +242,10 @@ export function PriceChart({ symbol, tf, onTf, decimals = 2 }: { symbol: string;
       {error && <ErrorBox error={error} />}
       {data?.error && !bars.length && <ErrorBox error={data.error} />}
       {loading && !bars.length && !error && <Loading />}
-      <div ref={mainRef} style={{ flex: 3, minHeight: 160 }} />
+      <div style={{ flex: 3, minHeight: 160, position: "relative" }}>
+        <div ref={mainRef} style={{ position: "absolute", inset: 0 }} />
+        <div ref={overlayRef} style={{ position: "absolute", inset: 0, pointerEvents: "none", overflow: "hidden", zIndex: 3 }} />
+      </div>
       {osc !== "AUCUN" && <div ref={subRef} style={{ flex: 1, minHeight: 70, borderTop: "1px solid var(--t-line)" }} />}
     </div>
   )

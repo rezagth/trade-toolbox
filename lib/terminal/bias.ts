@@ -10,9 +10,10 @@ import { resolveSymbol } from "./symbols"
 import { perf } from "./indicators"
 import { changeSince } from "./fxfund-calc"
 import { clamp, combine, cotVote, type Factor } from "./bias-calc"
-import { kvGet, kvPut } from "./kv"
+import { kvGet, kvList, kvPut } from "./kv"
 import { gprLevel } from "./gpr"
-import { evaluateThesis, thesisStats, type Thesis } from "./bias-calc"
+import { biasRows } from "./fxfund"
+import { evaluateThesis, forwardMove, thesisStats, trackStats, type BiasSnap, type Thesis, type TrackItem } from "./bias-calc"
 import type { Obs } from "./macro-calc"
 
 const H = 3_600_000
@@ -174,7 +175,51 @@ export async function getMultiBias(group: string) {
       return { symbol: b.symbol, name: b.name, price: b.price, changePct: b.changePct, score: b.score, label: b.label, macro: g("macro"), pos: g("positionnement"), tech: g("technique"), conflict: b.conflict, events: b.events.length, reasons: top.map((f) => ({ label: f.label, value: f.value, vote: f.vote })), decimals: b.decimals }
     })
     return rows.filter((x): x is NonNullable<typeof x> => !!x).sort((a, z) => z.score - a.score)
-  }).then((rows) => ({ group, groups: Object.keys(BIAS_GROUPS), rows, asOf: new Date().toISOString() }))
+  }).then(async (rows) => {
+    await recordBias(rows.map((r) => ({ symbol: r.symbol, cls: group, score: r.score }))).catch(() => null)
+    return { group, groups: Object.keys(BIAS_GROUPS), rows, asOf: new Date().toISOString() }
+  })
+}
+
+// ─── Relevé quotidien du biais et vérification 5 séances plus tard ──────────
+const parisDay = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date())
+const snapKey = (d: string) => `biassnap:v1:${d}`
+
+/** Ajoute au relevé du jour (heure de Paris, jours de semaine) le premier score vu de chaque actif. */
+export async function recordBias(rows: BiasSnap["rows"]) {
+  const wd = new Date().toLocaleDateString("en-US", { timeZone: "Europe/Paris", weekday: "short" })
+  if (wd === "Sat" || wd === "Sun" || !rows.length) return
+  const d = parisDay()
+  const prev = (await kvGet<BiasSnap>(snapKey(d)))?.rows ?? []
+  const seen = new Set(prev.map((r) => r.symbol))
+  const fresh = rows.filter((r) => !seen.has(r.symbol) && Number.isFinite(r.score))
+  if (fresh.length) await kvPut<BiasSnap>(snapKey(d), { date: d, rows: [...prev, ...fresh] })
+}
+
+/** Relevé complet (forex et tous les groupes), appelé par la tâche planifiée ; ne recalcule que s'il manque des actifs. */
+export async function snapshotAllBias() {
+  const have = (await kvGet<BiasSnap>(snapKey(parisDay())))?.rows.length ?? 0
+  if (have >= 40) return { recorded: have }
+  const fx = await biasRows().catch(() => [])
+  await recordBias(fx.map((r) => ({ symbol: r.pair, cls: "Forex", score: r.score })))
+  for (const g of Object.keys(BIAS_GROUPS)) await getMultiBias(g).catch(() => null)
+  return { recorded: (await kvGet<BiasSnap>(snapKey(parisDay())))?.rows.length ?? 0 }
+}
+
+export async function getBiasTrack(horizon = 5) {
+  return memo(`bias:track:${horizon}`, 30 * 60_000, async () => {
+    const snaps = (await kvList<BiasSnap>("biassnap:v1:")).map((x) => x.data).sort((a, b) => a.date.localeCompare(b.date))
+    const symbols = [...new Set(snaps.flatMap((s) => s.rows.map((r) => r.symbol)))]
+    const bars = Object.fromEntries(await mapLimit(symbols, 3, async (s) => [s, (await getBars(s, "1d").catch(() => null))?.bars ?? []] as const))
+    const items: TrackItem[] = []
+    let pending = 0
+    for (const sn of snaps) for (const r of sn.rows) {
+      const m = forwardMove(bars[r.symbol] ?? [], sn.date, horizon)
+      if (m == null) { pending++; continue }
+      items.push({ symbol: r.symbol, cls: r.cls, score: r.score, move: m, date: sn.date })
+    }
+    return { horizon, days: snaps.length, since: snaps[0]?.date ?? null, pending, ...trackStats(items) }
+  })
 }
 
 // ─── Thèses ─────────────────────────────────────────────────────────────────

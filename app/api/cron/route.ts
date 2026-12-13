@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server"
 import { timingSafeEqual } from "node:crypto"
 import { checkAlerts } from "@/lib/terminal/alerts-check"
-import { morningBrief } from "@/lib/terminal/brief"
+import { morningBriefAi } from "@/lib/terminal/brief"
 import { sendTelegram, telegramReady } from "@/lib/terminal/notify"
 import { archiveCalendar } from "@/lib/terminal/macro-adv"
+import { snapshotAllBias } from "@/lib/terminal/bias"
 
 export const dynamic = "force-dynamic"
-export const maxDuration = 120
+export const maxDuration = 300
 
 /** Vérifie « Authorization: Bearer <CRON_SECRET> » (en-tête envoyé par GitHub Actions ou par le cron de Vercel). */
 function authorized(req: Request) {
@@ -22,13 +23,13 @@ export async function GET(req: Request) {
   if (!authorized(req)) return NextResponse.json({ error: "Non autorisé" }, { status: 401 })
   const task = new URL(req.url).searchParams.get("task") ?? "alerts"
   if (task === "alerts") {
-    const [fired] = await Promise.all([checkAlerts(), archiveCalendar().catch(() => null)])
-    return NextResponse.json({ ok: true, fired: fired.length, telegram: telegramReady() })
+    const [fired, , snap] = await Promise.all([checkAlerts(), archiveCalendar().catch(() => null), snapshotAllBias().catch(() => null)])
+    return NextResponse.json({ ok: true, fired: fired.length, telegram: telegramReady(), biasRecorded: snap?.recorded ?? null })
   }
   if (task === "brief") {
-    const text = await morningBrief()
+    const { text, engine } = await morningBriefAi()
     const r = await sendTelegram(text)
-    return NextResponse.json({ ok: r.sent, reason: r.reason ?? null, text })
+    return NextResponse.json({ ok: r.sent, reason: r.reason ?? null, engine, text })
   }
   return NextResponse.json({ error: "Tâche inconnue" }, { status: 400 })
 }

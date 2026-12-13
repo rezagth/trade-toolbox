@@ -50,6 +50,10 @@ function oecdFetch(url: string): Promise<string> {
   oecdQueue = run.catch(() => {})
   return run
 }
+/** Requête OCDE libre (zone et fréquence au choix), gardée 24 h : sert aux séries absentes du panel principal. */
+export async function oecdPath(name: string, path: string): Promise<Record<string, Obs[]>> {
+  return cached("oecd", name, 24 * H, async () => sdmxByArea(await oecdFetch(`https://sdmx.oecd.org/public/rest/data/${path}&dimensionAtObservation=AllDimensions&format=csvfilewithlabels`)), { valid: (v) => Object.keys(v).length > 0 }).catch(() => ({}))
+}
 export async function oecd(kind: keyof typeof OECD): Promise<Record<string, Obs[]>> {
   return cached("oecd", kind, 24 * H, async () => sdmxByArea(await oecdFetch(`https://sdmx.oecd.org/public/rest/data/${OECD[kind](areas("oecd"))}&dimensionAtObservation=AllDimensions&format=csvfilewithlabels`)), { valid: (v) => Object.keys(v).length > 2 }).catch(() => ({}))
 }

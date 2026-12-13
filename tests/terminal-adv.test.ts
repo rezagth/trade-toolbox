@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { combine, cotVote, evaluateThesis, thesisStats, type Factor, type Thesis } from "@/lib/terminal/bias-calc"
+import { combine, cotVote, evaluateThesis, forwardMove, thesisStats, trackStats, type Factor, type Thesis } from "@/lib/terminal/bias-calc"
 import { findFvgs, ictLevels, structureBreaks } from "@/lib/terminal/ict"
 import { scanBars } from "@/lib/terminal/scan-calc"
 import { fedPath, ffNumber, macroRegime, surpriseIndex, zqTicker } from "@/lib/terminal/macro-adv-calc"
@@ -139,5 +139,25 @@ describe("indice de risque géopolitique", () => {
     const r = reactionAfter(bars, spikes)
     expect(r.n).toBe(1)
     expect(r.d5).toBeCloseTo(5, 6)
+  })
+})
+
+describe("taux de réussite du biais", () => {
+  it("variation à 5 séances depuis la clôture du jour du relevé", () => {
+    const t0 = Date.UTC(2026, 10, 2) / 1000
+    const bars = Array.from({ length: 8 }, (_, i) => ({ t: t0 + i * DAY, h: 0, l: 0, c: 100 + i }))
+    expect(forwardMove(bars, "2026-11-02")).toBeCloseTo(5, 6)
+    expect(forwardMove(bars, "2026-11-06")).toBeNull()
+  })
+  it("écarte les neutres et sépare biais forts et modérés", () => {
+    const s = trackStats([
+      { symbol: "A", cls: "Forex", score: 0.6, move: 1, date: "d" },
+      { symbol: "A", cls: "Forex", score: -0.3, move: 1, date: "d" },
+      { symbol: "B", cls: "Indices", score: 0.1, move: -2, date: "d" },
+    ])
+    expect(s.all.n).toBe(2)
+    expect(s.strong.hit).toBe(1)
+    expect(s.moderate.hit).toBe(0)
+    expect(s.neutral).toBe(1)
   })
 })
