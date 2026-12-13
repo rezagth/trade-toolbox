@@ -1,6 +1,7 @@
 # Tâches planifiées du terminal : alertes de cours (toutes les 15 minutes en semaine) et brief du matin.
-# GitHub peut retarder ou sauter des passages : vercel.json ajoute un passage de secours chaque soir de semaine
-# (23 h UTC, après la clôture de New York), qui fige le robot et prépare les écrans.
+# GitHub peut retarder ou sauter des passages : vercel.json ajoute un passage de secours chaque soir, du dimanche
+# au vendredi (23 h UTC, après la clôture de New York) : il fige le robot, prépare les écrans et exécute le robot
+# sur le compte démo (la réouverture du dimanche soir sert aux signaux du vendredi).
 # À configurer une fois dans GitHub > Settings > Secrets and variables > Actions :
 #   APP_URL      adresse du site (ex. https://trade-toolbox-wheat.vercel.app)
 #   CRON_SECRET  même valeur que la variable CRON_SECRET de Vercel (au moins 16 caractères)

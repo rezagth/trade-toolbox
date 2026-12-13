@@ -1,0 +1,59 @@
+import { describe, expect, it } from "vitest"
+import { cfdStopDistance, inWindow, planExecution, positionSize, slippageR, tradeKey, type Deal, type RobotPos } from "@/lib/terminal/exec-calc"
+import { sessionEnd } from "@/lib/terminal/bot-calc"
+
+const pos = (market: string, entryDate: string, kind = "rsi2", dir: 1 | -1 = 1): RobotPos => ({ key: tradeKey({ market, label: "R", entryDate }), market, label: "R", kind, dir, entryDate, entry: 100, stop: 98 })
+const deal = (r: RobotPos, dealId: string): Deal => ({ key: r.key, dealId, epic: "X", dir: r.dir, size: 1, fill: 100, stopDist: 2, entryModel: 100, openedAt: "", kind: r.kind })
+
+describe("plan d'exécution", () => {
+  it("ouvre seulement les entrées du soir traité, une seule fois", () => {
+    const today = pos("EURUSD", "2026-12-14"), old = pos("GBPUSD", "2026-12-10")
+    const p = planExecution("2026-12-14", [today, old], [], [], new Set())
+    expect(p.open.map((x) => x.market)).toEqual(["EURUSD"])
+    expect(p.missed.map((x) => x.market)).toEqual(["GBPUSD"]) // pas d'entrée en retard
+    const again = planExecution("2026-12-14", [today], [deal(today, "D1")], [{ dealId: "D1", epic: "X", dir: 1, size: 1, level: 100 }], new Set([today.key]))
+    expect(again.open).toHaveLength(0)
+  })
+  it("ferme ce que le robot quitte, constate les stops touchés chez le courtier, ne touche pas aux positions manuelles", () => {
+    const a = pos("EURUSD", "2026-12-10"), b = pos("XAUUSD", "2026-12-11")
+    const deals = [deal(a, "DA"), deal(b, "DB")]
+    const held = [{ dealId: "DA", epic: "X", dir: 1 as const, size: 1, level: 100 }, { dealId: "MANUEL", epic: "Y", dir: 1 as const, size: 1, level: 5 }]
+    const p = planExecution("2026-12-14", [b], deals, held, new Set([a.key, b.key]))
+    expect(p.close.map((c) => c.deal.dealId)).toEqual(["DA"])
+    expect(p.gone).toEqual([{ deal: deals[1], robotStillOpen: true }])
+    expect(JSON.stringify(p)).not.toContain("MANUEL")
+  })
+  it("ajuste le stop suiveur des positions de tendance tenues", () => {
+    const t = pos("NSXUSD", "2026-12-01", "trend")
+    const p = planExecution("2026-12-14", [t], [deal(t, "DT")], [{ dealId: "DT", epic: "US100", dir: 1, size: 1, level: 20000 }], new Set([t.key]))
+    expect(p.trail).toHaveLength(1)
+  })
+})
+
+describe("taille et prix", () => {
+  it("risque 0,25 % du solde au stop, arrondi au pas de la taille minimale", () => {
+    // 10 000 € × 0,25 % = 25 € ; stop à 0,0050 sur EURUSD, 1 $ = 0,92 € : 25 / (0,005 × 0,92) = 5 434,78 → 5 434 unités (pas 1)
+    const s = positionSize({ balance: 10000, riskPct: 0.25, stopDist: 0.005, fx: 0.92, minSize: 1 })!
+    expect(s.size).toBe(5434)
+    expect(s.riskAcct).toBeCloseTo(5434 * 0.005 * 0.92, 6)
+    expect(positionSize({ balance: 10000, riskPct: 0.25, stopDist: 40, fx: 1, minSize: 0.1 })!.size).toBe(0.6)
+    expect(positionSize({ balance: 1000, riskPct: 0.25, stopDist: 500, fx: 1, minSize: 1 })!.tooSmall).toBe(true)
+  })
+  it("transpose le stop au prix du CFD et mesure l'écart en R", () => {
+    expect(cfdStopDistance(21000, 20900, 21000, 21210)).toBeCloseTo(101, 6)
+    expect(slippageR(1, 1.1002, 1.1, 0.002)).toBeCloseTo(0.1, 6)
+    expect(slippageR(-1, 1.0998, 1.1, 0.002)).toBeCloseTo(0.1, 6)
+  })
+})
+
+describe("fenêtre d'exécution", () => {
+  it("après la clôture de New York, ou le dimanche soir pour un vendredi", () => {
+    const mon = sessionEnd("2026-12-14") // lundi 17 h à New York
+    expect(inWindow(mon, "2026-12-14", mon + 30 * 60_000).ok).toBe(false)
+    expect(inWindow(mon, "2026-12-14", mon + 60 * 60_000).ok).toBe(true)
+    expect(inWindow(mon, "2026-12-14", mon + 9 * 3_600_000).ok).toBe(false)
+    const fri = sessionEnd("2026-12-11")
+    expect(inWindow(fri, "2026-12-11", fri + 60 * 60_000).ok).toBe(false) // marchés fermés le week-end
+    expect(inWindow(fri, "2026-12-11", fri + 50 * 3_600_000).ok).toBe(true) // dimanche 19 h à New York
+  })
+})

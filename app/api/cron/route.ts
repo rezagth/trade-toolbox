@@ -8,6 +8,7 @@ import { snapshotAllBias } from "@/lib/terminal/bias"
 import { snapshotBot } from "@/lib/terminal/bot"
 import { warmBiasRows } from "@/lib/terminal/fxfund"
 import { warmViews } from "@/lib/terminal/views"
+import { runExecution } from "@/lib/terminal/exec"
 
 export const dynamic = "force-dynamic"
 export const maxDuration = 300
@@ -29,7 +30,9 @@ export async function GET(req: Request) {
     // Le tableau des biais forex est recalculé d'abord : l'archivage des biais et les fiches s'en servent.
     const fxBias = await warmBiasRows()
     const [fired, , snap, bot, views] = await Promise.all([checkAlerts(), archiveCalendar().catch(() => null), snapshotAllBias().catch(() => null), snapshotBot().catch(() => null), warmViews().catch(() => null)])
-    return NextResponse.json({ ok: true, fired: fired.length, telegram: telegramReady(), biasRecorded: snap?.recorded ?? null, bot, views: views && { ...views, fxBias } })
+    // Exécution du robot sur le compte démo (ne fait rien hors de la fenêtre du soir, ni deux fois le même soir).
+    const exec = await runExecution().catch((e: Error) => ({ ran: false, reason: e.message }))
+    return NextResponse.json({ ok: true, fired: fired.length, telegram: telegramReady(), biasRecorded: snap?.recorded ?? null, bot, views: views && { ...views, fxBias }, exec })
   }
   if (task === "brief") {
     const { text, engine } = await morningBriefAi()

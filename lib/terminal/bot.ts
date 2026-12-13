@@ -66,6 +66,11 @@ function backtestRef() {
   return { trades, exp: totalR / trades, perMonth: totalR / months, tradesPerMonth: trades / months }
 }
 
+/** Calcul complet sans cache (utilisé par l'exécution du soir, qui doit voir la dernière clôture). */
+export async function computeBot() {
+  return compute()
+}
+
 async function compute() {
   const data = await loadMarkets()
   const trades = allTrades(data)

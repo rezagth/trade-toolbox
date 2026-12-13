@@ -2,6 +2,7 @@
 
 import type { BotState } from "@/lib/terminal/bot"
 import { ErrorBox, fmt, fmtSigned, Kpi, Loading, tone, useApi } from "./ui"
+import { ExecSection } from "./panels-exec"
 
 type T = BotState["open"][number]
 const frDate = (d: string | null | undefined) => (d ? new Date(`${d}T12:00:00Z`).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" }) : "—")
@@ -47,6 +48,7 @@ export function BotPanel() {
   const down = d.markets.filter((m) => m.error)
   return (
     <div className="t-pad">
+      <ExecSection />
       <div className="t-box" style={{ marginBottom: 8 }}>
         <b>Test sans argent du robot de swing</b> : 35 règles de retour à la moyenne sur 14 marchés, calculées chaque soir après la clôture de 17 h (heure de New York) sur les vrais prix.
         Le code est le même que celui du backtest : il redonne 2 995 des 2 997 trades de 2019–2026 à l&apos;identique.
@@ -130,7 +132,7 @@ export function BotPanel() {
       </p>
       <p className="t-dim">
         Règles du backtest reprises telles quelles : risque de 1 % par trade (0,5 % conseillé au début en réel), stop 2 ou 3 ATR(10) touché en journée, spread et financement de nuit comptés,
-        plus aucune nouvelle entrée dans un mois où les trades clôturés font −3 %. Ce suivi ne passe aucun ordre et ne constitue pas un conseil en investissement.
+        plus aucune nouvelle entrée dans un mois où les trades clôturés font −3 %. Ce suivi ne passe aucun ordre réel ; l&apos;exécution démo, en haut, passe des ordres fictifs sur le compte démo. Rien ici ne constitue un conseil en investissement.
       </p>
     </div>
   )
