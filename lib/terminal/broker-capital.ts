@@ -21,12 +21,13 @@ export function brokerConfig() {
   return { configured: missing.length === 0 && env === "demo", env: env ?? null, missing, refusedEnv: !!env && env !== "demo" }
 }
 
-let session: { cst: string; token: string; at: number } | null = null
-let loggingIn: Promise<NonNullable<typeof session>> | null = null
+type Session = { cst: string; token: string; at: number }
+let session: Session | null = null
+let loggingIn: Promise<Session> | null = null
 
 /** Une seule ouverture de session à la fois (Capital.com : 1 par seconde) ; un refus 429 est réessayé. */
-function login(): Promise<NonNullable<typeof session>> {
-  loggingIn ??= (async () => {
+function login(): Promise<Session> {
+  loggingIn ??= (async (): Promise<Session> => {
     try {
       for (let i = 0; ; i++) {
         try { return await loginOnce() } catch (e) {
@@ -39,7 +40,7 @@ function login(): Promise<NonNullable<typeof session>> {
   return loggingIn
 }
 
-async function loginOnce(): Promise<NonNullable<typeof session>> {
+async function loginOnce(): Promise<Session> {
   const cfg = brokerConfig()
   if (cfg.refusedEnv) throw new BrokerConfigError("CAPITAL_ENV doit valoir « demo » : l'exécution réelle n'est pas activée.")
   if (!cfg.configured) throw new BrokerConfigError(`Variables manquantes sur Vercel : ${cfg.missing.join(", ")}`)
