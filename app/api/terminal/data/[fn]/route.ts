@@ -10,15 +10,17 @@ import { getStatus } from "@/lib/terminal/sources"
 import { getBreadth, getCentralBanks, getLiquidity, getRecession, getSentiment, getSurprise, getTopic, getVol, getWorld } from "@/lib/terminal/world"
 import { getCalendar, getCommodities, getElections, getFxFundamentals, getGeo, getNews, getStrength } from "@/lib/terminal/fxgeo"
 import { getDividends, getEarnings, getFundScreener, getHolders, getQuality, getShortVolume, getValuation } from "@/lib/terminal/fund"
-import { getEventStudy, getHeatmap, getMarketBrief, getSeasonality } from "@/lib/terminal/synth"
+import { getEventStudy, getHeatmap, getSeasonality } from "@/lib/terminal/synth"
 import { getBot } from "@/lib/terminal/bot"
-import { getAssetBias, getMultiBias, getBiasTrack, recordBias } from "@/lib/terminal/bias"
+import { getMultiBias, getBiasTrack, recordBias } from "@/lib/terminal/bias"
 import { getHourStats, getScan } from "@/lib/terminal/scan"
 import { getGpr } from "@/lib/terminal/gpr"
 import { getFedPath, getGlobalLiquidity, getMacroRegimes, getSurpriseIndex } from "@/lib/terminal/macro-adv"
 import { getBiasBoard, getCurrencyProfile, getEventReactions, getRateSpread, getRatePricing } from "@/lib/terminal/fxfund"
 
 export const dynamic = "force-dynamic"
+import { assetBiasView, marketBriefView } from "@/lib/terminal/views"
+
 export const maxDuration = 300
 
 const num = (q: URLSearchParams, k: string) => { const v = q.get(k); const n = v == null || v === "" ? NaN : Number(v); return Number.isFinite(n) ? n : undefined }
@@ -93,7 +95,7 @@ const HANDLERS: Record<string, (q: URLSearchParams, userId: string) => Promise<u
   dvd: async (q) => getDividends(sym(q)),
   fscr: async (q) => getFundScreener(q.get("preset") ?? "all"),
   // Synthèse
-  mkt: async () => getMarketBrief(),
+  mkt: async () => marketBriefView(),
   evts: async (q) => getEventStudy(sym(q), q.get("k") === "nfp" ? "nfp" : "fomc"),
   seas: async (q) => getSeasonality(sym(q)),
   imap: async () => getHeatmap(),
@@ -108,7 +110,7 @@ const HANDLERS: Record<string, (q: URLSearchParams, userId: string) => Promise<u
   },
   calreact: async () => getEventReactions(),
   // Biais multi-actifs
-  abias: async (q) => getAssetBias(sym(q), { deep: q.get("deep") === "1" }),
+  abias: async (q) => { const r = resolveSymbol(sym(q)); if (!r) throw new Error("Symbole inconnu"); return assetBiasView(r.symbol, q.get("deep") === "1") },
   mbias: async (q) => getMultiBias(q.get("g") ?? "Indices"),
   scan: async (q) => getScan(q.get("g") ?? "Tous"),
   hour: async (q) => getHourStats(sym(q)),

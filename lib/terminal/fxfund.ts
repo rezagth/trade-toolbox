@@ -2,8 +2,8 @@ import "server-only"
 import { prisma } from "@/lib/prisma"
 import { usDst } from "./atlas"
 import { getCot } from "./macro"
-import { getBars, hourlyHistory, mapLimit, memo } from "./market"
-import { cached, fetchJson } from "./sources"
+import { getBars, hourlyHistory, mapLimit } from "./market"
+import { cached, fetchJson, prepared, refreshPrepared } from "./sources"
 import { resolveSymbol } from "./symbols"
 import { fomcDates } from "./synth"
 import { cotByCcy, getFxFundamentals, getStrength } from "./fxgeo"
@@ -148,7 +148,9 @@ function computeBiasRows() {
   }).then((r) => r.filter((x): x is NonNullable<typeof x> => !!x).sort((a, b) => b.score - a.score))
 }
 type BiasRow = Awaited<ReturnType<typeof computeBiasRows>>[number]
-export const biasRows = () => memo<BiasRow[]>("fxbias:rows", (v) => (v.length >= 12 ? 1_800_000 : 120_000), computeBiasRows)
+/** Tableau des 16 paires, gardé tout calculé en base : la tâche planifiée le recalcule, l'ouverture le sert aussitôt. */
+export const biasRows = () => prepared("fxbias", 20 * 60_000, async () => ({ rows: await computeBiasRows() }), { valid: (v) => v.rows.length >= 12 }).then((x) => x.rows)
+export const warmBiasRows = () => refreshPrepared("fxbias", async () => ({ rows: await computeBiasRows() }), (v) => v.rows.length >= 12).then(() => true, () => false)
 
 export async function getBiasBoard(userId: string | null) {
   const rows = await biasRows()

@@ -24,4 +24,4 @@ jobs:
           TASK: ${{ github.event.inputs.task || (github.event.schedule == '15 6 * * 1-5' && 'brief' || 'alerts') }}
         run: |
           if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then echo "Secrets APP_URL et CRON_SECRET absents : rien à faire."; exit 0; fi
-          curl -fsS -m 150 -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron?task=$TASK"
+          curl -fsS -m 280 -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron?task=$TASK"

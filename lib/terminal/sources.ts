@@ -134,3 +134,49 @@ export async function getStatus() {
     return { id, ...s, at, items: count.get(id) ?? 0, error: err?.message ?? null, missingKey, state }
   })
 }
+
+// ─── Vues préparées ─────────────────────────────────────────────────────────
+/**
+ * Écran lent (tableau du matin, biais) gardé tout calculé en base : la tâche planifiée le recalcule toutes les
+ * 15 minutes, l'ouverture le sert aussitôt avec son heure de calcul, et le rafraîchit en arrière-plan s'il a vieilli.
+ * Au-delà de `maxStaleMs` (tâche planifiée en panne), l'ouverture attend le recalcul, ou sert l'ancien en cas d'échec.
+ */
+export async function prepared<T extends object>(key: string, freshMs: number, compute: () => Promise<T>, opts: { valid?: (v: T) => boolean; maxStaleMs?: number } = {}): Promise<T & { preparedAt: number }> {
+  const k = dbKey("view", key)
+  const m = mem.get(k) as Wrapped<T> | undefined
+  const d = m ?? (await dbGet<T>(k))
+  if (d && !m) mem.set(k, d)
+  const age = d ? Date.now() - d.at : Infinity
+  if (d && age <= (opts.maxStaleMs ?? 2 * 3_600_000)) {
+    if (age > freshMs) {
+      const job = () => refreshPrepared(key, compute, opts.valid).catch(() => {})
+      try { after(job) } catch { void job() }
+    }
+    return { ...d.v, preparedAt: d.at }
+  }
+  try {
+    const w = await refreshPrepared(key, compute, opts.valid)
+    return { ...w.v, preparedAt: w.at }
+  } catch (e) {
+    if (d) return { ...d.v, preparedAt: d.at }
+    throw e
+  }
+}
+
+/** Recalcule une vue préparée et l'enregistre (un seul calcul à la fois par vue). */
+export function refreshPrepared<T extends object>(key: string, compute: () => Promise<T>, valid?: (v: T) => boolean): Promise<Wrapped<T>> {
+  const k = dbKey("view", key)
+  let p = inflight.get(k) as Promise<Wrapped<T>> | undefined
+  if (!p) {
+    p = (async () => {
+      const v = await compute()
+      if (valid && !valid(v)) throw new Error("vue incomplète")
+      const w = { at: Date.now(), v }
+      mem.set(k, w)
+      await dbSet(k, w).catch(() => {})
+      return w
+    })().finally(() => inflight.delete(k))
+    inflight.set(k, p)
+  }
+  return p
+}

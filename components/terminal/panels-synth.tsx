@@ -94,6 +94,7 @@ export function MarketBriefPanel({ go }: { go: Go }) {
         <div className="t-row">{d.strength.map((c) => <span key={c.ccy} className="t-tag"><b className={tone(c.score)}>{c.ccy}</b> {fmtSigned(c.score, 2)} %</span>)}</div>
       </>}
       {d.regime && <p className="t-muted" style={{ marginTop: 8 }}>Régime macro US : <b className="t-amber">{d.regime.name}</b>. {d.regime.text}</p>}
+      {"preparedAt" in d && <p className="t-dim">Synthèse calculée à {new Date((d as { preparedAt: number }).preparedAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" })}, recalculée toutes les 15 minutes.</p>}
       <p className="t-dim">Pour aller plus loin : ECOW (monde), CB (banques centrales), SENT (sentiment), USFIN (liquidité, récession), GEO, NEWS, CAL.</p>
     </div>
   )
