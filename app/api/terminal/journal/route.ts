@@ -183,7 +183,8 @@ export async function POST(req: Request) {
           return NextResponse.json({ ...(await addTrades(userId, accountId, rep.trades)), expected: null, skipped: 0 })
         }
         if (format === "tradelocker") {
-          const tl = parseTradeLocker(text.split("\n<<<FICHIER>>>\n"), tz)
+          let tl: ReturnType<typeof parseTradeLocker>
+          try { tl = parseTradeLocker(text.split("\n<<<FICHIER>>>\n"), tz) } catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 400 }) }
           if (!tl.trades.length) return NextResponse.json({ error: "Aucune position fermée trouvée dans l'historique des trades TradeLocker." }, { status: 400 })
           const res = await addTrades(userId, accountId, tl.trades.map((t) => ({ ...t, closePrice: t.closePrice ?? null, stopLoss: t.stopLoss ?? null, takeProfit: t.takeProfit ?? null, comment: null })))
           return NextResponse.json({ ...res, expected: null, skipped: 0, withStop: tl.withStop, ordersFile: tl.ordersFile })

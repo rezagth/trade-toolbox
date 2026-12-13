@@ -114,3 +114,12 @@ EURUSD,Buy,Stop Loss,0.1,,1.0827,1.0827,"12/11/2026, 12:39:11",Cancelled,900006,
     expect(r.ordersFile).toBe(false)
   })
 })
+
+describe("import TradeLocker : fichier manquant", () => {
+  it("explique qu'il manque l'historique des trades", async () => {
+    const { parseTradeLocker } = await import("@/lib/terminal/journal-calc")
+    const orders = `Symbol,Side,Type,Qty,Limit Price,Stop Price,Fill Price,Date/Time,Status,Order ID,Parent Order,Parent Position
+EURUSD,Buy,Stop Loss,0.1,,1.08508,1.08508,"12/11/2026, 12:39:11",Cancelled,900003,900001,`
+    expect(() => parseTradeLocker([orders])).toThrow(/historique des trades/)
+  })
+})

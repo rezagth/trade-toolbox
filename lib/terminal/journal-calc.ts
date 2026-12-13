@@ -223,7 +223,7 @@ export function parseTradeLocker(files: string[], tz = "Europe/Paris"): { trades
     if (head.includes("position id") && head.includes("fill price")) fills = fills.concat(recs)
     else if (head.includes("parent order") || head.includes("parent position")) orders = orders.concat(recs)
   }
-  if (!fills.length) throw new Error("Fichier « Trades History » de TradeLocker introuvable (colonnes Position ID, Fill Price).")
+  if (!fills.length) throw new Error(orders.length ? "Il manque l'historique des trades (« Trades History ») : tu n'as donné que l'historique des ordres. Ajoute les deux fichiers." : "Fichier non reconnu : il faut l'export CSV « Trades History » de TradeLocker (colonnes Position ID, Fill Price).")
   const childSl = new Map<string, number>(), childTp = new Map<string, number>(), posSl = new Map<string, number>(), posTp = new Map<string, number>()
   for (const o of orders) {
     const type = o["type"].toLowerCase()
