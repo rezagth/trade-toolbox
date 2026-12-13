@@ -4,7 +4,7 @@ import type { Obs } from "./macro-calc"
 import { closesOf, getBars, mapLimit } from "./market"
 import { cached, fetchJson, fetchText } from "./sources"
 import { resolveSymbol } from "./symbols"
-import { bisRates, centralBankFeeds, ffCalendar, oecd, worldBank } from "./world"
+import { bisRates, centralBankFeeds, euroAreaPpp, ffCalendar, oecd, worldBank } from "./world"
 import { marketRates, pairSpread, pricingOf } from "./fxrates"
 import { changeSince, pairCotIndex } from "./fxfund-calc"
 import {
@@ -28,9 +28,13 @@ export async function getFxFundamentals(pair: string) {
   const [base, quote] = [m[1], m[2]]
   const cb = byCcy(base), cq = byCcy(quote)
   if (!cb || !cq) throw new Error(`Devises couvertes : ${["USD", "EUR", "GBP", "JPY", "CHF", "CAD", "AUD", "NZD", "CNY"].join(", ")}`)
-  const [rates, cpi, cli, ppp, fxRate, cot, bars, wk, mkt] = await Promise.all([
-    bisRates(), oecd("cpi"), oecd("cli"), worldBank("PA.NUS.PPP"), worldBank("PA.NUS.FCRF"), getCot().catch(() => []), getBars(info.symbol, "1d").catch(() => null), getBars(info.symbol, "1wk").catch(() => null), marketRates().catch(() => ({} as Awaited<ReturnType<typeof marketRates>>)),
+  const [rates, cpiAll, cliAll, wbPpp, fxRate, cot, bars, wk, mkt, eurPpp] = await Promise.all([
+    bisRates(), oecd("cpi"), oecd("cli"), worldBank("PA.NUS.PPP"), worldBank("PA.NUS.FCRF"), getCot().catch(() => []), getBars(info.symbol, "1d").catch(() => null), getBars(info.symbol, "1wk").catch(() => null), marketRates().catch(() => ({} as Awaited<ReturnType<typeof marketRates>>)), base === "EUR" || quote === "EUR" ? euroAreaPpp() : Promise.resolve([] as Obs[]),
   ])
+  // Une série arrêtée depuis plus de 13 mois (Japon dans l'OCDE) est écartée plutôt que d'afficher une valeur périmée.
+  const fresh = (m: Record<string, Obs[]>) => Object.fromEntries(Object.entries(m).filter(([, o]) => o.length && Date.now() - Date.parse(o.at(-1)!.date) < 400 * 86_400_000))
+  const cpi = fresh(cpiAll), cli = fresh(cliAll)
+  const ppp = eurPpp.length && !wbPpp.EMU?.length ? { ...wbPpp, EMU: eurPpp } : wbPpp
   const r = (c: typeof cb) => rates[c.bis] ?? []
   const lv = (o: Obs[]) => last(o)?.value ?? null
   const ago = (o: Obs[], d: number) => { const l = last(o); return l ? at(o, new Date(Date.parse(l.date) - d * 86_400_000).toISOString().slice(0, 10))?.value ?? null : null }

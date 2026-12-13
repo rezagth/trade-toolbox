@@ -7,7 +7,7 @@ import { closesOf, getBars, mapLimit } from "./market"
 import { cached, fetchJson, fetchText } from "./sources"
 import {
   at, changeCorrelation, changeOver, compositeScore, COUNTRIES, daysAgo, hawkDove, impliedPath, last, netLiquidity, parseCsv, parseFf, parseRss,
-  percentile, recessionProbability, sample, sdmxByArea, sentimentLabel, surpriseVsTrend, wordDiff, type CalItem, type FeedItem, type FfEvent, type Signal,
+  percentile, periodEnd, recessionProbability, sample, sdmxByArea, sentimentLabel, surpriseVsTrend, wordDiff, type CalItem, type FeedItem, type FfEvent, type Signal,
 } from "./world-calc"
 
 const H = 3_600_000
@@ -54,8 +54,59 @@ function oecdFetch(url: string): Promise<string> {
 export async function oecdPath(name: string, path: string): Promise<Record<string, Obs[]>> {
   return cached("oecd", name, 24 * H, async () => sdmxByArea(await oecdFetch(`https://sdmx.oecd.org/public/rest/data/${path}&dimensionAtObservation=AllDimensions&format=csvfilewithlabels`)), { valid: (v) => Object.keys(v).length > 0 }).catch(() => ({}))
 }
+/**
+ * Copie des séries OCDE chez DBnomics (service public de la Banque de France et du Cepremap), utilisée quand le site
+ * de l'OCDE ne répond pas : il refuse souvent les serveurs d'hébergement. Les données y arrivent avec quelques mois de
+ * retard, et leur date est affichée.
+ */
+const DBNOMICS: Partial<Record<keyof typeof OECD, (a: string) => string>> = {
+  cpi: (a) => `OECD/DSD_PRICES@DF_PRICES_ALL/${a}.M.N.CPI.PA._T.N.GY`,
+  cli: (a) => `OECD/DSD_STES@DF_CLI/${a}.M.LI.IX._Z.AA.IX._Z.H`,
+}
+async function dbnomics(kind: keyof typeof OECD, list: string[]): Promise<Record<string, Obs[]>> {
+  const id = DBNOMICS[kind]
+  if (!id) throw new Error("pas de copie DBnomics")
+  const j = await fetchJson<{ series?: { docs?: { series_code: string; period: string[]; value: (number | string)[] }[] } }>(`https://api.db.nomics.world/v22/series?series_ids=${list.map(id).join(",")}&observations=1&limit=50`, 40000)
+  const out: Record<string, Obs[]> = {}
+  for (const d of j.series?.docs ?? []) {
+    const area = d.series_code.split(".")[0]
+    out[area] = d.period.map((p, i) => ({ date: periodEnd(p), value: Number(d.value[i]) })).filter((o) => Number.isFinite(o.value)).slice(-36)
+  }
+  return out
+}
+/** L'OCDE ne calcule pas d'indicateur avancé pour la zone euro : celui des quatre grands pays (G4E) en tient lieu. */
+const oecdAreas = (kind: keyof typeof OECD) => COUNTRIES.map((c) => c.oecd).concat(kind === "cli" ? ["G4E"] : [])
 export async function oecd(kind: keyof typeof OECD): Promise<Record<string, Obs[]>> {
-  return cached("oecd", kind, 24 * H, async () => sdmxByArea(await oecdFetch(`https://sdmx.oecd.org/public/rest/data/${OECD[kind](areas("oecd"))}&dimensionAtObservation=AllDimensions&format=csvfilewithlabels`)), { valid: (v) => Object.keys(v).length > 2 }).catch(() => ({}))
+  const list = oecdAreas(kind)
+  return cached("oecd", kind, 24 * H, async () => {
+    let out: Record<string, Obs[]>
+    try {
+      out = sdmxByArea(await oecdFetch(`https://sdmx.oecd.org/public/rest/data/${OECD[kind](list.join("+"))}&dimensionAtObservation=AllDimensions&format=csvfilewithlabels`))
+      if (Object.keys(out).length <= 2) throw new Error("réponse OCDE incomplète")
+    } catch (e) {
+      if (!DBNOMICS[kind]) throw e
+      out = await dbnomics(kind, list)
+    }
+    if (out.G4E && !out.EA20?.length) out.EA20 = out.G4E
+    return out
+  }, { valid: (v) => Object.keys(v).length > 2 }).catch(() => ({}))
+}
+
+/** PPA de la zone euro : la Banque mondiale ne la publie pas ; moyenne des cinq plus grandes économies, pondérée par leur PIB. */
+const EURO_PPP_WEIGHTS: Record<string, number> = { DEU: 0.3, FRA: 0.21, ITA: 0.15, ESP: 0.11, NLD: 0.08 }
+export async function euroAreaPpp(): Promise<Obs[]> {
+  return cached("worldbank", "ppp-euro5", 7 * 24 * H, async () => {
+    const j = await fetchJson<[unknown, { countryiso3code: string; date: string; value: number | null }[] | null]>(`https://api.worldbank.org/v2/country/DEU;FRA;ITA;ESP;NLD/indicator/PA.NUS.PPP?format=json&mrv=6&per_page=100`, 60000)
+    const byYear = new Map<string, { sum: number; w: number }>()
+    for (const r of j[1] ?? []) {
+      const w = EURO_PPP_WEIGHTS[r.countryiso3code]
+      if (r.value == null || !w) continue
+      const b = byYear.get(r.date) ?? { sum: 0, w: 0 }
+      b.sum += r.value * w; b.w += w
+      byYear.set(r.date, b)
+    }
+    return [...byYear.entries()].filter(([, b]) => b.w > 0.8).map(([y, b]) => ({ date: `${y}-12-31`, value: b.sum / b.w })).sort((a, b) => a.date.localeCompare(b.date))
+  }, { valid: (v) => v.length > 0 }).catch(() => [])
 }
 
 /** Attend une source lente au plus `ms` : au-delà, la réponse part sans elle et la source finit de se charger en cache. */
