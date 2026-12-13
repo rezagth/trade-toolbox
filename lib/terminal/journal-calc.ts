@@ -185,6 +185,78 @@ export function parseCsv(text: string, tz = "Europe/Paris"): { trades: ParsedTra
   return { trades, skipped, columns: Object.keys(col) }
 }
 
+// ─── TradeLocker : historique des trades + historique des ordres ─────────────
+const csvRows = (text: string) => {
+  const out: string[][] = []
+  for (const line of String(text || "").split(/\r?\n/)) {
+    if (!line.trim()) continue
+    const cells: string[] = []
+    let cur = "", q = false
+    for (const ch of line) {
+      if (ch === '"') q = !q
+      else if (ch === "," && !q) { cells.push(cur.trim()); cur = "" }
+      else cur += ch
+    }
+    cells.push(cur.trim())
+    out.push(cells)
+  }
+  return out
+}
+const tlDate = (s: string, tz: string) => {
+  const m = clean(s).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4}),?\s+(\d{1,2}):(\d{2})(?::(\d{2}))?$/)
+  return m ? localToUtc(+m[3], +m[1], +m[2], +m[4], +m[5], +(m[6] ?? 0), tz) : null
+}
+
+/**
+ * Exports CSV de TradeLocker (plateforme web de The5ers) : « Trades History » (une ligne par exécution, reliées par
+ * Position ID) et, en option, « Orders History » qui porte les stops. Le stop retenu est celui posé avec l'ordre
+ * d'entrée (stop d'origine, celui qui définit le risque) ; s'il manque, le dernier stop de la position.
+ * Les fichiers peuvent être donnés dans n'importe quel ordre : chacun est reconnu par ses colonnes.
+ */
+export function parseTradeLocker(files: string[], tz = "Europe/Paris"): { trades: ParsedTrade[]; withStop: number; ordersFile: boolean } {
+  let fills: Record<string, string>[] = [], orders: Record<string, string>[] = []
+  for (const f of files) {
+    const rows = csvRows(f)
+    if (rows.length < 2) continue
+    const head = rows[0].map((h) => h.toLowerCase())
+    const recs = rows.slice(1).map((r) => Object.fromEntries(head.map((h, i) => [h, r[i] ?? ""])))
+    if (head.includes("position id") && head.includes("fill price")) fills = fills.concat(recs)
+    else if (head.includes("parent order") || head.includes("parent position")) orders = orders.concat(recs)
+  }
+  if (!fills.length) throw new Error("Fichier « Trades History » de TradeLocker introuvable (colonnes Position ID, Fill Price).")
+  const childSl = new Map<string, number>(), childTp = new Map<string, number>(), posSl = new Map<string, number>(), posTp = new Map<string, number>()
+  for (const o of orders) {
+    const type = o["type"].toLowerCase()
+    const price = type === "stop loss" ? money(o["stop price"]) : type === "take profit" ? money(o["limit price"]) : NaN
+    if (!(price > 0)) continue
+    if (type === "stop loss") { if (o["parent order"]) childSl.set(o["parent order"], price); if (o["parent position"]) posSl.set(o["parent position"], price) }
+    else { if (o["parent order"]) childTp.set(o["parent order"], price); if (o["parent position"]) posTp.set(o["parent position"], price) }
+  }
+  const byPos = new Map<string, { f: Record<string, string>; t: Date }[]>()
+  for (const f of fills) {
+    const t = tlDate(f["date/time"], tz)
+    if (!t || !f["position id"]) continue
+    byPos.set(f["position id"], [...(byPos.get(f["position id"]) ?? []), { f, t }])
+  }
+  const trades: ParsedTrade[] = []
+  for (const [pid, list] of byPos) {
+    list.sort((a, b) => a.t.getTime() - b.t.getTime())
+    if (list.length < 2) continue // position encore ouverte
+    const e = list[0], x = list[list.length - 1]
+    const side = SIDE[e.f["side"].toLowerCase()]
+    if (!side) continue
+    const sum = (k: string) => round2(list.reduce((a, r) => a + (Number.isNaN(money(r.f[k])) ? 0 : money(r.f[k])), 0))
+    const sl = childSl.get(e.f["order id"]) ?? posSl.get(pid) ?? null
+    const tp = childTp.get(e.f["order id"]) ?? posTp.get(pid) ?? null
+    trades.push({
+      ticket: pid, symbol: e.f["symbol"].toUpperCase(), side, volume: money(e.f["qty"]), openPrice: money(e.f["fill price"]), closePrice: money(x.f["fill price"]),
+      openTime: e.t, closeTime: x.t, stopLoss: sl, takeProfit: tp, commission: sum("commission"), swap: sum("swap"), profit: sum("profit"),
+    })
+  }
+  trades.sort((a, b) => a.openTime.getTime() - b.openTime.getTime())
+  return { trades, withStop: trades.filter((t) => t.stopLoss).length, ordersFile: orders.length > 0 }
+}
+
 // ─── Risque et multiples de R ────────────────────────────────────────────────
 /**
  * Montant risqué d'après le stop loss, sans connaître la taille de contrat : le P&L brut est proportionnel

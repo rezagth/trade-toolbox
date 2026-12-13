@@ -88,3 +88,29 @@ describe("réimport : compléter sans écraser", () => {
     expect(missingFields(cur, { stopLoss: 1.095, takeProfit: 1.11, closePrice: 1.2, comment: "autre" })).toEqual({})
   })
 })
+
+describe("import TradeLocker", () => {
+  const fills = `Symbol,Side,Qty,Fill Price,Profit,Swap,Date/Time,Order ID,Commission,Trade ID,Position ID
+EURUSD,Buy,0.1,1.07922,34.7,0,"12/11/2026, 16:34:12",900002,0,2,700001
+EURUSD,Sell,0.1,1.08269,0,0,"12/11/2026, 12:39:11",900001,-0.4,1,700001
+GBPUSD,Buy,0.2,1.3,0,0,"12/11/2026, 13:00:00",900005,-0.5,3,700009`
+  const orders = `Symbol,Side,Type,Qty,Limit Price,Stop Price,Fill Price,Date/Time,Status,Order ID,Parent Order,Parent Position
+EURUSD,Buy,Stop Loss,0.1,,1.08508,1.08508,"12/11/2026, 12:39:11",Cancelled,900003,900001,
+EURUSD,Buy,Take Profit,0.1,1.07728,,,"12/11/2026, 12:39:11",Cancelled,900004,900001,
+EURUSD,Buy,Stop Loss,0.1,,1.0827,1.0827,"12/11/2026, 12:39:11",Cancelled,900006,,700001`
+  it("regroupe les exécutions par position et garde le stop d'origine", async () => {
+    const { parseTradeLocker } = await import("@/lib/terminal/journal-calc")
+    const r = parseTradeLocker([orders, fills])
+    expect(r.trades).toHaveLength(1) // la position GBPUSD encore ouverte est écartée
+    const t = r.trades[0]
+    expect(t).toMatchObject({ ticket: "700001", side: "short", openPrice: 1.08269, closePrice: 1.07922, stopLoss: 1.08508, takeProfit: 1.07728, profit: 34.7, commission: -0.4 })
+    expect(t.openTime.toISOString()).toBe("2026-12-11T11:39:11.000Z") // heure de Paris
+    expect(r.ordersFile).toBe(true)
+  })
+  it("fonctionne sans le fichier des ordres (sans stop)", async () => {
+    const { parseTradeLocker } = await import("@/lib/terminal/journal-calc")
+    const r = parseTradeLocker([fills])
+    expect(r.trades[0].stopLoss).toBeNull()
+    expect(r.ordersFile).toBe(false)
+  })
+})

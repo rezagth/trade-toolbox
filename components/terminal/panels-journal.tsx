@@ -105,7 +105,7 @@ function AccountModal({ initial, onClose }: { initial: Account | null; onClose: 
   )
 }
 
-type ImportRes = { found: number; added: number; duplicates: number; completed?: number; expected: number | null; skipped: number }
+type ImportRes = { found: number; added: number; duplicates: number; completed?: number; expected: number | null; skipped: number; withStop?: number; ordersFile?: boolean }
 type AtlasRes = { accounts: { login: string; label: string; created: boolean; found: number; added: number; duplicates: number; updated: number }[]; setupsAdded: number; reviews: number; classified: number }
 
 /** Les rapports MT5 sont souvent en UTF-16 : on détecte l'encodage avant de lire. */
@@ -120,7 +120,7 @@ function decodeReport(buf: ArrayBuffer) {
 }
 
 function ImportModal({ accountId, onClose }: { accountId: string | null; onClose: () => void }) {
-  const [format, setFormat] = useState<"paste" | "csv" | "mt5" | "atlas">(accountId ? "paste" : "atlas")
+  const [format, setFormat] = useState<"tradelocker" | "paste" | "csv" | "mt5" | "atlas">(accountId ? "tradelocker" : "atlas")
   const [text, setText] = useState("")
   const [fileName, setFileName] = useState("")
   const [serverTz, setServerTz] = useState<"ny" | "paris">("ny")
@@ -140,8 +140,14 @@ function ImportModal({ accountId, onClose }: { accountId: string | null; onClose
     setFileName(f.name); setRes(null)
     setText(format === "mt5" ? decodeReport(await f.arrayBuffer()) : await f.text())
   }
-  const tabs: [typeof format, string][] = accountId ? [["paste", "Coller depuis The5ers"], ["mt5", "Rapport MT5"], ["csv", "Fichier CSV"], ["atlas", "Depuis Atlas"]] : [["atlas", "Depuis Atlas"]]
-  const isFile = format === "csv" || format === "mt5"
+  const files = async (list: FileList | null) => {
+    if (!list?.length) return
+    const all = Array.from(list)
+    setFileName(all.map((f) => f.name).join(" + ")); setRes(null)
+    setText((await Promise.all(all.map((f) => f.text()))).join("\n<<<FICHIER>>>\n"))
+  }
+  const tabs: [typeof format, string][] = accountId ? [["tradelocker", "TradeLocker (The5ers)"], ["paste", "Coller depuis The5ers"], ["mt5", "Rapport MT5"], ["csv", "Fichier CSV"], ["atlas", "Depuis Atlas"]] : [["atlas", "Depuis Atlas"]]
+  const isFile = format === "csv" || format === "mt5" || format === "tradelocker"
   return (
     <div className="t-modal" onClick={onClose}>
       <div onClick={(e) => e.stopPropagation()}>
@@ -150,6 +156,7 @@ function ImportModal({ accountId, onClose }: { accountId: string | null; onClose
           <Tabs value={format} options={tabs} onChange={(f) => { setFormat(f); setText(""); setFileName(""); setRes(null); setAtlas(null); setErr(null) }} />
         </div>
         <p className="t-muted">{{
+          tradelocker: "Dans TradeLocker, exporte en CSV l'historique des trades (« Trades History ») ET l'historique des ordres (« Orders History »), puis sélectionne les deux fichiers ensemble. Le second fichier porte les stops : le stop retenu est celui posé à l'entrée, qui donne le vrai risque et le résultat en R. Tu peux réimporter à tout moment : rien n'est créé en double et les stops manquants sont complétés.",
           paste: "Dans l'historique de ton compte The5ers, sélectionne tout le tableau des trades (avec la ligne « Trades: »), copie, puis colle ici. Les heures sont lues à l'heure de Paris. Ce tableau ne contient pas les stops : importe ensuite le rapport MT5 pour les ajouter.",
           mt5: "Dans MetaTrader 5 : onglet Historique, vue « Positions », clic droit › Rapport › HTML. Le stop loss, le take profit et le commentaire de chaque trade sont repris ; un trade dont le commentaire contient le code d'un setup est classé tout seul.",
           csv: "Export MT4/MT5, cTrader ou maison : colonnes reconnues par leur intitulé (Symbol, Type, Volume, Open Time, Open Price, S/L, T/P, Close Time, Close Price, Commission, Swap, Profit).",
@@ -157,7 +164,7 @@ function ImportModal({ accountId, onClose }: { accountId: string | null; onClose
         }[format]}</p>
         {isFile ? (
           <div className="t-row">
-            <input type="file" accept={format === "mt5" ? ".html,.htm" : ".csv,.txt"} onChange={(e) => file(e.target.files?.[0])} />
+            {format === "tradelocker" ? <input type="file" multiple accept=".csv" onChange={(e) => files(e.target.files)} /> : <input type="file" accept={format === "mt5" ? ".html,.htm" : ".csv,.txt"} onChange={(e) => file(e.target.files?.[0])} />}
             {format === "mt5" && <label className="t-row">Heure du rapport<select value={serverTz} onChange={(e) => setServerTz(e.target.value as "ny" | "paris")}><option value="ny">Heure serveur MT5 (UTC+2, +3 en été)</option><option value="paris">Heure de Paris</option></select></label>}
             {fileName && <span className="t-muted">{fileName}</span>}
           </div>
@@ -167,6 +174,7 @@ function ImportModal({ accountId, onClose }: { accountId: string | null; onClose
         {res && (
           <div className="t-box" style={{ marginTop: 6 }}>
             {res.found} trades lus, <b className="t-up">{res.added} ajoutés</b>, {res.duplicates} déjà présents{res.completed ? ` (dont ${res.completed} complétés : stop, objectif ou commentaire)` : ""}{res.skipped ? `, ${res.skipped} lignes ignorées` : ""}.
+            {res.withStop != null && <div className={res.ordersFile ? "t-dim" : "t-amber"}>{res.ordersFile ? `${res.withStop} trade(s) sur ${res.found} avec leur stop d'origine.` : "Historique des ordres absent : ajoute le fichier « Orders History » pour récupérer les stops."}</div>}
             {res.expected != null && res.expected > res.found && <div className="t-amber">Le relevé annonce {res.expected} trades : il en manque {res.expected - res.found}. Vérifie que tout le tableau a été copié (pages suivantes comprises).</div>}
           </div>
         )}

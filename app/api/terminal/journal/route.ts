@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { z } from "zod"
 import { prisma } from "@/lib/prisma"
 import { getSessionUserId } from "@/lib/auth"
-import { MISTAKES, parseCsv, parsePaste, PROGRAMS } from "@/lib/terminal/journal-calc"
+import { MISTAKES, parseCsv, parsePaste, parseTradeLocker, PROGRAMS } from "@/lib/terminal/journal-calc"
 import { htmlRows, matchSetup, missingFields, parseAtlasExport, parseMt5Report, type ImportedTrade, type ServerTz } from "@/lib/terminal/atlas"
 
 export const dynamic = "force-dynamic"
@@ -173,7 +173,7 @@ export async function POST(req: Request) {
         return NextResponse.json(await prisma.tradingAccount.update({ where: { id }, data: { stageIndex: next, size: stages[next]?.size || acc.size, stageFrom: new Date().toISOString() } }))
       }
       case "trades.import": {
-        const { accountId, text, format, tz, serverTz } = z.object({ accountId: z.string(), text: z.string().max(8_000_000), format: z.enum(["paste", "csv", "mt5"]), tz: z.string().max(40).default("Europe/Paris"), serverTz: TzInput }).parse(body)
+        const { accountId, text, format, tz, serverTz } = z.object({ accountId: z.string(), text: z.string().max(8_000_000), format: z.enum(["paste", "csv", "mt5", "tradelocker"]), tz: z.string().max(40).default("Europe/Paris"), serverTz: TzInput }).parse(body)
         const acc = await prisma.tradingAccount.findFirst({ where: { id: accountId, userId } })
         if (!acc) return NextResponse.json({ error: "Compte introuvable" }, { status: 404 })
         if (format === "mt5") {
@@ -181,6 +181,12 @@ export async function POST(req: Request) {
           if (!rep.trades.length) return NextResponse.json({ error: "Aucune position trouvée : enregistre l'historique depuis MT5 (clic droit dans Historique › Rapport › HTML) en vue « Positions »." }, { status: 400 })
           if (rep.login && rep.login !== acc.login) return NextResponse.json({ error: `Ce rapport est celui du compte ${rep.login}, pas du compte ${acc.login}.` }, { status: 400 })
           return NextResponse.json({ ...(await addTrades(userId, accountId, rep.trades)), expected: null, skipped: 0 })
+        }
+        if (format === "tradelocker") {
+          const tl = parseTradeLocker(text.split("\n<<<FICHIER>>>\n"), tz)
+          if (!tl.trades.length) return NextResponse.json({ error: "Aucune position fermée trouvée dans l'historique des trades TradeLocker." }, { status: 400 })
+          const res = await addTrades(userId, accountId, tl.trades.map((t) => ({ ...t, closePrice: t.closePrice ?? null, stopLoss: t.stopLoss ?? null, takeProfit: t.takeProfit ?? null, comment: null })))
+          return NextResponse.json({ ...res, expected: null, skipped: 0, withStop: tl.withStop, ordersFile: tl.ordersFile })
         }
         const parsed = format === "paste" ? { ...parsePaste(text, tz), skipped: 0 } : { ...parseCsv(text, tz), expected: null }
         const res = await addTrades(userId, accountId, parsed.trades.map((t) => ({ ...t, closePrice: t.closePrice ?? null, stopLoss: t.stopLoss ?? null, takeProfit: t.takeProfit ?? null, comment: null })))
