@@ -276,24 +276,45 @@ export function rMultiple(t: TradeLike): number | null {
 }
 
 // ─── Statistiques ────────────────────────────────────────────────────────────
-type Bucket = { key: string; n: number; wins: number; net: number; winRate: number; avg: number }
+/** `r` : somme des résultats en R des trades qui ont un stop (`nR` trades) ; `avgR` : moyenne en R. */
+type Bucket = { key: string; n: number; wins: number; net: number; winRate: number; avg: number; r: number; nR: number; avgR: number | null }
 
 function buckets(trades: TradeLike[], keyOf: (t: TradeLike) => string | string[] | null): Bucket[] {
-  const m = new Map<string, { n: number; wins: number; net: number }>()
+  const m = new Map<string, { n: number; wins: number; net: number; r: number; nR: number }>()
   for (const t of trades) {
     const k = keyOf(t)
+    const rr = rMultiple(t)
     for (const key of Array.isArray(k) ? k : k ? [k] : []) {
-      const b = m.get(key) ?? { n: 0, wins: 0, net: 0 }
+      const b = m.get(key) ?? { n: 0, wins: 0, net: 0, r: 0, nR: 0 }
       b.n++; b.net += netOf(t); if (netOf(t) > 0) b.wins++
+      if (rr != null && Number.isFinite(rr)) { b.r += rr; b.nR++ }
       m.set(key, b)
     }
   }
-  return [...m.entries()].map(([key, b]) => ({ key, ...b, net: round2(b.net), winRate: b.n ? (b.wins / b.n) * 100 : 0, avg: b.n ? round2(b.net / b.n) : 0 })).sort((a, b) => b.net - a.net)
+  return [...m.entries()].map(([key, b]) => ({ key, ...b, net: round2(b.net), r: round2(b.r), winRate: b.n ? (b.wins / b.n) * 100 : 0, avg: b.n ? round2(b.net / b.n) : 0, avgR: b.nR ? b.r / b.nR : null })).sort((a, b) => b.net - a.net)
+}
+
+/** Rang de chaque trade dans sa journée (heure de Paris) et trade qui suit une perte : clé = identité de l'objet. */
+function sequenceKeys(trades: TradeLike[], tz: string) {
+  const rank = new Map<TradeLike, string>(), after = new Map<TradeLike, string>()
+  const byOpen = [...trades].sort((a, b) => ms(a.openTime) - ms(b.openTime))
+  const perDay = new Map<string, number>()
+  let prev: TradeLike | null = null
+  for (const t of byOpen) {
+    const d = localParts(t.openTime, tz).date
+    const n = (perDay.get(d) ?? 0) + 1
+    perDay.set(d, n)
+    rank.set(t, n >= 3 ? "3e trade et plus" : n === 2 ? "2e trade du jour" : "1er trade du jour")
+    if (prev) after.set(t, netOf(prev) < 0 ? "Après une perte" : "Après un gain")
+    prev = t
+  }
+  return { rank, after }
 }
 
 export function computeStats(input: TradeLike[], startBalance = 0, tz = "Europe/Paris") {
   const trades = [...input].filter((t) => t.closeTime).sort((a, b) => ms(a.closeTime) - ms(b.closeTime))
   const nets = trades.map(netOf)
+  const seq = sequenceKeys(trades, tz)
   const wins = nets.filter((x) => x > 0), losses = nets.filter((x) => x < 0)
   const grossWin = wins.reduce((a, b) => a + b, 0), grossLoss = -losses.reduce((a, b) => a + b, 0)
   const total = nets.reduce((a, b) => a + b, 0)
@@ -351,6 +372,9 @@ export function computeStats(input: TradeLike[], startBalance = 0, tz = "Europe/
     byHour: buckets(trades, (t) => String(localParts(t.openTime, tz).hour).padStart(2, "0") + " h").sort((a, b) => a.key.localeCompare(b.key)),
     byWeekday: buckets(trades, (t) => WD[localParts(t.openTime, tz).weekday]).sort((a, b) => WD.indexOf(a.key) - WD.indexOf(b.key)),
     byStyle: buckets(trades, (t) => (t.style === "swing" ? "Swing" : t.style === "day" ? "Day trading" : null)),
+    byRank: buckets(trades, (t) => seq.rank.get(t) ?? null).sort((a, b) => a.key.localeCompare(b.key)),
+    byAfter: buckets(trades, (t) => seq.after.get(t) ?? null),
+    nR: rs.length,
   }
 }
 

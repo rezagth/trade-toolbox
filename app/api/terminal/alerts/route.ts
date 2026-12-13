@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server"
+import { telegramReady } from "@/lib/terminal/notify"
 import { z } from "zod"
 import { prisma } from "@/lib/prisma"
 import { getSessionUserId } from "@/lib/auth"
@@ -20,7 +21,7 @@ export async function GET(req: Request) {
     fired = await checkAlerts(userId)
     alerts = await prisma.priceAlert.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, take: 200 })
   }
-  return NextResponse.json({ alerts, fired, kinds: ALERT_KINDS })
+  return NextResponse.json({ alerts, fired, kinds: ALERT_KINDS, telegram: telegramReady() })
 }
 
 const Input = z.object({

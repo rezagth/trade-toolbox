@@ -2,6 +2,9 @@
 
 import { useState } from "react"
 import type { getEventStudy, getHeatmap, getMarketBrief, getSeasonality } from "@/lib/terminal/synth"
+import type { getAssetBias } from "@/lib/terminal/bias"
+import { resolveSymbol } from "@/lib/terminal/symbols"
+import { useTerminal } from "@/lib/terminal/store"
 import type { Go } from "./panels-market"
 import { Dial, ErrorBox, fmt, fmtSigned, Gauge, heat, Kpi, Loading, parisTime, Pct, SourceNote, Tabs, tone, useApi } from "./ui"
 
@@ -9,13 +12,56 @@ type R<F extends (...a: never[]) => unknown> = Awaited<ReturnType<F>>
 const D = "/api/terminal/data/"
 
 // ─── MKT ───────────────────────────────────────────────────────────────────
+/** Une carte par marché suivi : cours, biais combiné, désaccord macro/technique, prochaine annonce forte. */
+function MyMarketCard({ symbol, go }: { symbol: string; go: Go }) {
+  const { data: b, error } = useApi<R<typeof getAssetBias>>(`${D}abias?s=${encodeURIComponent(symbol)}`, 900_000)
+  const cls = !b ? "" : b.score >= 0.2 ? "t-up" : b.score <= -0.2 ? "t-down" : "t-amber"
+  const ev = b?.events?.[0]
+  return (
+    <div className="t-box" data-click onClick={() => go(symbol, "THES")} style={{ cursor: "pointer" }} title="Ouvrir la fiche de biais">
+      <div className="t-row" style={{ justifyContent: "space-between" }}><b className="t-amber">{symbol}</b>{b && <span>{fmt(b.price, b.decimals)} <Pct v={b.changePct} /></span>}</div>
+      {error ? <div className="t-dim">indisponible</div> : !b ? <div className="t-dim">calcul du biais…</div> : <>
+        <div className={cls} style={{ fontWeight: 700 }}>{b.label} <span className="t-dim" style={{ fontWeight: 400 }}>({fmtSigned(b.score * 100, 0)})</span></div>
+        {b.conflict && <div className="t-amber" style={{ fontSize: 11 }}>Macro et technique en désaccord</div>}
+        <div className="t-dim" style={{ fontSize: 11 }}>{ev ? <>Annonce : <b>{parisTime(ev.at)}</b> {ev.currency} {ev.event}</> : "Pas d'annonce forte sous 72 h"}</div>
+      </>}
+    </div>
+  )
+}
+
+function MyMarkets({ go }: { go: Go }) {
+  const markets = useTerminal((s) => s.myMarkets)
+  const setMarkets = useTerminal((s) => s.setMyMarkets)
+  const [edit, setEdit] = useState(false)
+  const [text, setText] = useState("")
+  const save = () => {
+    const list = [...new Set(text.toUpperCase().split(/[\s,;]+/).map((x) => resolveSymbol(x)?.symbol).filter((x): x is string => !!x))].slice(0, 8)
+    if (list.length) setMarkets(list)
+    setEdit(false)
+  }
+  return (
+    <div style={{ marginBottom: 8 }}>
+      <div className="t-row" style={{ justifyContent: "space-between" }}>
+        <div className="t-h" style={{ margin: 0 }}>Mes marchés</div>
+        {edit
+          ? <span className="t-row"><input autoFocus value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && save()} style={{ width: 260 }} aria-label="Marchés suivis, séparés par des virgules" /><button className="t-btn" onClick={save}>OK</button></span>
+          : <button className="t-btn" onClick={() => { setText(markets.join(", ")); setEdit(true) }} title="Changer les marchés suivis">Modifier</button>}
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 6, marginTop: 4 }}>
+        {markets.map((m) => <MyMarketCard key={m} symbol={m} go={go} />)}
+      </div>
+    </div>
+  )
+}
+
 export function MarketBriefPanel({ go }: { go: Go }) {
   const { data: d, error } = useApi<R<typeof getMarketBrief>>(`${D}mkt`, 300_000)
   if (error) return <ErrorBox error={error} />
-  if (!d) return <Loading text="Synthèse de toutes les sources (jusqu'à une minute la première fois)…" />
+  if (!d) return <div className="t-pad"><MyMarkets go={go} /><Loading text="Synthèse de toutes les sources (jusqu'à une minute la première fois)…" /></div>
   const g = d.gauges
   return (
     <div className="t-pad">
+      <MyMarkets go={go} />
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 6 }}>
         <Dial value={g.risk ? 50 + g.risk.score * 50 : null} label={`Risque : ${g.risk?.label ?? "—"}`} />
         <Dial value={g.sentiment?.score ?? null} label={g.sentiment?.label ?? "Peur / avidité"} />
@@ -48,7 +94,7 @@ export function MarketBriefPanel({ go }: { go: Go }) {
         <div className="t-row">{d.strength.map((c) => <span key={c.ccy} className="t-tag"><b className={tone(c.score)}>{c.ccy}</b> {fmtSigned(c.score, 2)} %</span>)}</div>
       </>}
       {d.regime && <p className="t-muted" style={{ marginTop: 8 }}>Régime macro US : <b className="t-amber">{d.regime.name}</b>. {d.regime.text}</p>}
-      <p className="t-dim">Pour aller plus loin : ECOW (monde), CB (banques centrales), LIQ, REC, SENT, VOL, GEO, NEWS, CAL.</p>
+      <p className="t-dim">Pour aller plus loin : ECOW (monde), CB (banques centrales), SENT (sentiment), USFIN (liquidité, récession), GEO, NEWS, CAL.</p>
     </div>
   )
 }

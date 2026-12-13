@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react"
 import { EMOTIONS } from "@/lib/terminal/journal-calc"
-import { FUNCTIONS } from "@/lib/terminal/functions"
+import { FOLDED_GROUPS, groupsInOrder, FUNCTIONS } from "@/lib/terminal/functions"
 import { resolveSymbol } from "@/lib/terminal/symbols"
 import { ErrorBox, fmt, Loading, Markdown, postJson, Tabs, useApi } from "./ui"
 
@@ -128,7 +128,7 @@ export function AiPanel({ symbol }: { symbol: string }) {
 type Alert = { id: string; symbol: string; kind: string; value: number; note: string | null; active: boolean; triggeredAt: string | null; lastValue: number | null; createdAt: string }
 
 export function AlertsPanel({ symbol }: { symbol: string }) {
-  const { data, error, reload } = useApi<{ alerts: Alert[]; kinds: Record<string, string> }>("/api/terminal/alerts")
+  const { data, error, reload } = useApi<{ alerts: Alert[]; kinds: Record<string, string>; telegram?: boolean }>("/api/terminal/alerts")
   const [f, setF] = useState({ symbol: symbol || "EURUSD", kind: "above", value: "", note: "" })
   const [msg, setMsg] = useState<string | null>(null)
   if (error) return <ErrorBox error={error} />
@@ -141,6 +141,10 @@ export function AlertsPanel({ symbol }: { symbol: string }) {
   const askNotif = () => { if ("Notification" in window) Notification.requestPermission().then(() => reload()) }
   return (
     <div>
+      <div className="t-pad t-muted" style={{ borderBottom: "1px solid var(--t-line, #222)" }}>
+        Alertes vérifiées toutes les minutes tant que le terminal est ouvert (notification du navigateur), et toutes les 15 minutes par la tâche planifiée.{" "}
+        {data.telegram ? <span className="t-up">Telegram actif : tu les reçois aussi sur ton téléphone.</span> : <span className="t-amber">Telegram non configuré : ajoute TELEGRAM_BOT_TOKEN et TELEGRAM_CHAT_ID sur Vercel pour les recevoir terminal fermé.</span>}
+      </div>
       <div className="t-bar">
         <input value={f.symbol} onChange={(e) => setF({ ...f, symbol: e.target.value.toUpperCase() })} style={{ width: 90 }} />
         <select value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}>{Object.entries(data.kinds).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
@@ -170,7 +174,7 @@ export function AlertsPanel({ symbol }: { symbol: string }) {
 }
 
 export function HelpPanel({ run }: { run: (cmd: string) => void }) {
-  const groups = [...new Set(FUNCTIONS.map((f) => f.group))]
+  const groups = groupsInOrder()
   return (
     <div className="t-pad">
       <div className="t-h">Ligne de commande</div>
@@ -183,16 +187,19 @@ export function HelpPanel({ run }: { run: (cmd: string) => void }) {
         <tr><td className="l">↑ ↓ dans la ligne de commande</td><td className="l">Historique et suggestions</td></tr>
         <tr><td className="l">Carré de couleur du panneau</td><td className="l">Lier les panneaux : ceux de la même couleur suivent le même symbole</td></tr>
       </tbody></table>
-      {groups.map((g) => (
-        <div key={g}>
-          <div className="t-h">{g}</div>
+      {groups.map((g) => {
+        const table = (
           <table className="t-table"><tbody>
             {FUNCTIONS.filter((f) => f.group === g && !f.hidden).map((f) => (
               <tr key={f.code} data-click onClick={() => run(f.code)}><td className="t-amber" style={{ width: 50 }}>{f.code}</td><td className="l">{f.title}</td><td className="l t-muted">{f.help}{f.equityOnly ? " (actions US)" : ""}</td></tr>
             ))}
           </tbody></table>
-        </div>
-      ))}
+        )
+        return FOLDED_GROUPS.has(g) ? (
+          <details key={g}><summary className="t-h" style={{ cursor: "pointer" }}>{g} ▸</summary>{table}</details>
+        ) : <div key={g}><div className="t-h">{g}</div>{table}</div>
+      })}
+      <p className="t-dim">Les anciens codes fusionnés restent utilisables : ECO, INFL, LAB, GROW, HOUS (USEC), CRED, LIQ, GLIQ, REC (USFIN), RISK, VOL, BRDT (SENT), SURP (ESI), SETP.</p>
     </div>
   )
 }

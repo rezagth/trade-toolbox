@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { FN, FUNCTIONS, parseCommand, suggest, type FnCode } from "@/lib/terminal/functions"
+import { FN, FUNCTIONS, groupsInOrder, parseCommand, suggest, type FnCode } from "@/lib/terminal/functions"
 import { useTerminal, type LinkColor, type Panel } from "@/lib/terminal/store"
 import { BOARD, ETF_EXTRA, isEquity, resolveSymbol, TICKER_STRIP, UNIVERSE } from "@/lib/terminal/symbols"
 import type { Quote } from "@/lib/terminal/market"
@@ -10,17 +10,17 @@ import { AiPanel, AlertsPanel, HelpPanel } from "./panels-ai"
 import { CnPanel, DesPanel, FaPanel, InsPanel, RvPanel, ScreenerPanel, SectorPanel } from "./panels-equity"
 import { ToolFrame } from "./panels-tools"
 import { JournalPanel, PropPanel, PsyPanel, ReviewPanel, SetupsPanel } from "./panels-journal"
-import { CotPanel, CurvePanel, EcoPanel, RiskPanel } from "./panels-macro"
-import { CentralBanksPanel, SentimentPanel, StatusPanel, SurprisePanel, VolPanel, WorldEcoPanel } from "./panels-world"
+import { CotPanel, CurvePanel } from "./panels-macro"
+import { CentralBanksPanel, StatusPanel, WorldEcoPanel } from "./panels-world"
 import { CalendarPanel, CommoditiesPanel, ElectionsPanel, FxFundPanel, GeoPanel, NewsPanel, StrengthPanel } from "./panels-fxgeo"
 import { DividendPanel, EarningsPanel, FundScreenerPanel, HoldersPanel, QualityPanel, ShortPanel, ValuationPanel } from "./panels-fund"
 import { EventStudyPanel, HeatmapPanel, MarketBriefPanel, SeasonalityPanel } from "./panels-synth"
 import { CurrencyPanel, RatePricingPanel, RateSpreadPanel } from "./panels-fxfund"
 import { BiasHub, ThesisJournal, ThesisPanel } from "./panels-bias"
 import { HourPanel, ScanPanel } from "./panels-tech"
-import { UsEconomyPanel, UsFinancePanel } from "./panels-us"
+import { MarketSentimentPanel, SurprisesPanel, UsEconomyPanel, UsFinancePanel } from "./panels-us"
 import { BotPanel } from "./panels-bot"
-import { GlobalLiquidityPanel, GprPanel, RegimePanel, SurpriseIndexPanel } from "./panels-macroadv"
+import { GprPanel, RegimePanel } from "./panels-macroadv"
 import { CorrPanel, IntradayPanel, SizePanel, TechPanel, WatchPanel, WorldPanel } from "./panels-market"
 import { fmt, Pct, useApi } from "./ui"
 
@@ -45,10 +45,10 @@ function PanelBody({ p, i, go, run }: { p: Panel; i: number; go: (s: string, fn?
     case "WEI": return <WorldPanel go={go} />
     case "W": return <WatchPanel go={go} current={s} />
     case "CORR": return <CorrPanel go={go} />
-    case "ECO": return <EcoPanel />
+    case "ECO": return <UsEconomyPanel initial="overview" />
     case "GC": return <CurvePanel />
     case "COT": return <CotPanel go={go} />
-    case "RISK": return <RiskPanel />
+    case "RISK": return <MarketSentimentPanel initial="risk" />
     case "CAL": return <CalendarPanel />
     case "MKT": return <MarketBriefPanel go={go} />
     case "IMAP": return <HeatmapPanel go={go} />
@@ -65,10 +65,10 @@ function PanelBody({ p, i, go, run }: { p: Panel; i: number; go: (s: string, fn?
     case "CRED": return <UsFinancePanel initial="credit" />
     case "LIQ": return <UsFinancePanel initial="liq" />
     case "REC": return <UsFinancePanel initial="rec" />
-    case "SURP": return <SurprisePanel />
-    case "VOL": return <VolPanel />
-    case "SENT": return <SentimentPanel />
-    case "BRDT": return <UsFinancePanel initial="breadth" />
+    case "SURP": return <SurprisesPanel go={go} initial="us" />
+    case "VOL": return <MarketSentimentPanel initial="vol" />
+    case "SENT": return <MarketSentimentPanel />
+    case "BRDT": return <MarketSentimentPanel initial="breadth" />
     case "FXF": return <FxFundPanel symbol={s} />
     case "CCY": return <CurrencyPanel symbol={s} go={go} />
     case "WIRP": return <RatePricingPanel go={go} />
@@ -78,8 +78,8 @@ function PanelBody({ p, i, go, run }: { p: Panel; i: number; go: (s: string, fn?
     case "THJ": return <ThesisJournal go={go} />
     case "SCAN": return <ScanPanel go={go} />
     case "HOUR": return <HourPanel symbol={s} />
-    case "ESI": return <SurpriseIndexPanel go={go} />
-    case "GLIQ": return <GlobalLiquidityPanel />
+    case "ESI": return <SurprisesPanel go={go} />
+    case "GLIQ": return <UsFinancePanel initial="gliq" />
     case "REGM": return <RegimePanel go={go} />
     case "GPR": return <GprPanel go={go} />
     case "BOT": return <BotPanel />
@@ -132,7 +132,12 @@ function PanelView({ i, run }: { i: number; run: (cmd: string) => void }) {
     <section className="t-panel" data-active={active ? "1" : "0"} onMouseDown={() => setActive(i)}>
       <header className="t-ph">
         <select className="t-fn" value={p.fn} onChange={(e) => update(i, { fn: e.target.value as FnCode })} title={def.title} style={{ appearance: "none", cursor: "pointer" }}>
-          {FUNCTIONS.filter((f) => !f.hidden || f.code === p.fn).map((f) => <option key={f.code} value={f.code}>{f.code} · {f.title}</option>)}
+          {def.hidden && <option value={p.fn}>{p.fn} · {def.title}</option>}
+          {groupsInOrder().map((g) => (
+            <optgroup key={g} label={g}>
+              {FUNCTIONS.filter((f) => f.group === g && !f.hidden).map((f) => <option key={f.code} value={f.code}>{f.code} · {f.title}</option>)}
+            </optgroup>
+          ))}
         </select>
         <button className="t-link" data-c={p.link} title={`Lien : ${p.link === "none" ? "aucun" : p.link} (clic pour changer)`} onClick={() => update(i, { link: nextLink })} />
         {def.symbol && <input className="t-sym" value={sym} onChange={(e) => setSym(e.target.value.toUpperCase())} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} aria-label="Symbole du panneau" />}
@@ -160,6 +165,23 @@ function TickerStrip({ onPick }: { onPick: (s: string) => void }) {
   )
 }
 
+/** Barre de favoris : clic = ouvrir dans le panneau actif, clic droit = retirer, ＋ = ajouter l'écran du panneau actif. */
+function FavoritesBar({ run }: { run: (cmd: string) => void }) {
+  const favorites = useTerminal((s) => s.favorites)
+  const current = useTerminal((s) => s.panels[s.active]?.fn)
+  const setFavorites = useTerminal((s) => s.setFavorites)
+  return (
+    <div className="t-favs" aria-label="Favoris">
+      {favorites.filter((f) => FN[f]).map((f) => (
+        <button key={f} className="t-btn" data-on={f === current ? "1" : "0"} title={`${FN[f].title} · clic droit : retirer des favoris`} onClick={() => run(f)} onContextMenu={(e) => { e.preventDefault(); setFavorites(favorites.filter((x) => x !== f)) }}>
+          <b>{f}</b><span className="t-hide-sm">{FN[f].title}</span>
+        </button>
+      ))}
+      {current && !favorites.includes(current) && <button className="t-btn t-fav-add" title="Ajouter l'écran du panneau actif aux favoris" onClick={() => setFavorites([...favorites, current])}>＋ {current}</button>}
+    </div>
+  )
+}
+
 const SESSIONS: { name: string; tz: string; open: number; close: number }[] = [
   { name: "Tokyo", tz: "Asia/Tokyo", open: 9 * 60, close: 15 * 60 },
   { name: "Londres", tz: "Europe/London", open: 8 * 60, close: 16 * 60 + 30 },
@@ -181,7 +203,7 @@ function StatusBar() {
     <footer className="t-status">
       <span>Paris <b>{t("Europe/Paris")}</b></span>
       {SESSIONS.map((s) => <span key={s.name} className="t-hide-sm"><span className="t-dot" data-on={isOpen(s) ? "1" : "0"} />{s.name} <b>{t(s.tz)}</b></span>)}
-      <span style={{ marginLeft: "auto" }} className="t-hide-sm">HELP : aide · / : commande · Alt+1-4 : panneau · Alt+M : agrandir</span>
+      <span style={{ marginLeft: "auto" }} className="t-hide-sm">HELP : aide · / : commande · Alt+1-4 : panneau · Alt+M : agrandir · clic droit sur un favori : retirer</span>
     </footer>
   )
 }
@@ -300,6 +322,7 @@ export function TerminalApp() {
         </div>
       </div>
       <TickerStrip onPick={(s) => update(useTerminal.getState().active, { symbol: s, fn: FN[panels[active].fn].symbol ? panels[active].fn : "GP" })} />
+      <FavoritesBar run={run} />
       <main className="t-grid" data-l={count}>
         {shown.map((i) => <PanelView key={i} i={i} run={run} />)}
       </main>

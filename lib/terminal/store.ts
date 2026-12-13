@@ -14,6 +14,12 @@ type State = {
   layout: Layout
   maximized: number | null
   history: string[]
+  /** Barre de favoris : les écrans de la routine, en un clic. */
+  favorites: FnCode[]
+  /** Marchés suivis dans le tableau du matin. */
+  myMarkets: string[]
+  setFavorites: (f: FnCode[]) => void
+  setMyMarkets: (m: string[]) => void
   setActive: (i: number) => void
   setLayout: (l: Layout) => void
   toggleMax: (i: number) => void
@@ -23,12 +29,15 @@ type State = {
   reset: () => void
 }
 
+/** Disposition de départ = la routine : tableau du matin, graphique, calendrier, biais. */
 const DEFAULT_PANELS: Panel[] = [
+  { fn: "MKT", symbol: "", tf: "1d", link: "none" },
   { fn: "GP", symbol: "EURUSD", tf: "15m", link: "amber" },
-  { fn: "TA", symbol: "EURUSD", tf: "1d", link: "amber" },
-  { fn: "WEI", symbol: "", tf: "1d", link: "none" },
-  { fn: "PSY", symbol: "", tf: "1d", link: "none" },
+  { fn: "CAL", symbol: "", tf: "1d", link: "none" },
+  { fn: "THES", symbol: "EURUSD", tf: "1d", link: "amber" },
 ]
+export const DEFAULT_FAVORITES: FnCode[] = ["MKT", "CAL", "BIAS", "FXF", "GP", "JRNL", "PROP", "BOT"]
+export const DEFAULT_MARKETS = ["EURUSD", "GBPUSD", "XAUUSD", "NAS100"]
 
 export const useTerminal = create<State>()(
   persist(
@@ -38,6 +47,10 @@ export const useTerminal = create<State>()(
       layout: 4,
       maximized: null,
       history: [],
+      favorites: DEFAULT_FAVORITES,
+      myMarkets: DEFAULT_MARKETS,
+      setFavorites: (favorites) => set({ favorites }),
+      setMyMarkets: (myMarkets) => set({ myMarkets }),
       setActive: (active) => set({ active }),
       setLayout: (layout) => set({ layout, maximized: null }),
       toggleMax: (i) => set((s) => ({ maximized: s.maximized === i ? null : i })),
@@ -52,6 +65,14 @@ export const useTerminal = create<State>()(
       pushHistory: (cmd) => set((s) => ({ history: [cmd, ...s.history.filter((h) => h !== cmd)].slice(0, 30) })),
       reset: () => set({ panels: DEFAULT_PANELS, active: 0, layout: 4, maximized: null }),
     }),
-    { name: "ttb-terminal-v1" },
+    {
+      name: "ttb-terminal-v1",
+      version: 2,
+      // Passage à la v2 : une seule fois, la disposition de départ devient la routine ; l'historique est gardé.
+      migrate: (old, v) => {
+        const o = (old ?? {}) as Partial<State>
+        return v < 2 ? { ...o, panels: DEFAULT_PANELS, active: 0, layout: 4, maximized: null, favorites: DEFAULT_FAVORITES, myMarkets: DEFAULT_MARKETS } as State : (o as State)
+      },
+    },
   ),
 )

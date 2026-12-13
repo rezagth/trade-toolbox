@@ -53,6 +53,11 @@
 .t-btn:disabled { opacity: .45; cursor: not-allowed; }
 
 /* Bandeau défilant */
+.t-favs { display: flex; gap: 4px; align-items: center; padding: 3px 6px; border-bottom: 1px solid var(--t-line); background: #070707; flex: none; overflow-x: auto; }
+.t-favs .t-btn { padding: 2px 8px; font-size: 11px; }
+.t-favs .t-btn b { color: var(--t-amber); margin-right: 4px; }
+.t-favs .t-btn[data-on="1"] b { color: #000; }
+.t-favs .t-fav-add { color: var(--t-muted, #888); }
 .t-strip { height: 22px; border-bottom: 1px solid var(--t-line); overflow: hidden; white-space: nowrap; background: #030303; flex: none; position: relative; }
 .t-strip-in { display: inline-flex; gap: 22px; padding-left: 100%; animation: t-scroll 90s linear infinite; line-height: 22px; }
 .t-strip:hover .t-strip-in { animation-play-state: paused; }
@@ -140,7 +145,7 @@
 @media (max-width: 900px) {
   .t-grid[data-l] { grid-template: none / 1fr; grid-auto-rows: minmax(420px, auto); overflow: auto; }
   .t-grid[data-l="3"] > .t-panel:first-child { grid-row: auto; }
-  .t-strip, .t-status .t-hide-sm { display: none; }
+  .t-strip, .t-status .t-hide-sm, .t-favs .t-hide-sm { display: none; }
 }
 
 /* Liens vers des sources externes (communiqués des banques centrales) */

@@ -123,3 +123,16 @@ EURUSD,Buy,Stop Loss,0.1,,1.08508,1.08508,"12/11/2026, 12:39:11",Cancelled,90000
     expect(() => parseTradeLocker([orders])).toThrow(/historique des trades/)
   })
 })
+
+describe("statistiques par rang du jour et après une perte", () => {
+  it("classe les trades dans l'ordre d'ouverture de chaque journée", async () => {
+    const { computeStats } = await import("@/lib/terminal/journal-calc")
+    const mk = (open: string, profit: number) => ({ symbol: "EURUSD", side: "long" as const, volume: 1, openPrice: 1.1, closePrice: 1.1 + profit / 100000, stopLoss: 1.099, takeProfit: null, openTime: open, closeTime: open, commission: 0, swap: 0, profit })
+    const s = computeStats([mk("2026-12-01T08:00:00Z", -100), mk("2026-12-01T09:00:00Z", 200), mk("2026-12-01T10:00:00Z", -100), mk("2026-12-02T08:00:00Z", 100)] as never)
+    const rank = Object.fromEntries(s.byRank.map((b) => [b.key, b.n]))
+    expect(rank).toEqual({ "1er trade du jour": 2, "2e trade du jour": 1, "3e trade et plus": 1 })
+    const after = Object.fromEntries(s.byAfter.map((b) => [b.key, b.n]))
+    expect(after).toEqual({ "Après une perte": 2, "Après un gain": 1 })
+    expect(s.byRank.find((b) => b.key === "2e trade du jour")!.avgR).toBeCloseTo(2, 6)
+  })
+})

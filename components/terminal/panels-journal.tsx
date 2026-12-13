@@ -5,7 +5,7 @@ import { computeStats, detectFlags, EMOTIONS, localParts, MISTAKES, netOf, PROGR
 import { ErrorBox, fmt, fmtSigned, Gauge, Kpi, Loading, money, postJson, Spark, Tabs, tone, useApi } from "./ui"
 
 type Account = AccountLike & { id: string; login: string; label: string; firm: string | null; program: string | null; currency: string; size: number }
-type Trade = TradeLike & { id: string; ticket: string; openTime: string; closeTime: string | null; emotionAfter: string | null; confidence: number | null; tags: string | null; notes: string | null; checklist: string[]; mistakes: string[] }
+type Trade = TradeLike & { id: string; ticket: string; openTime: string; closeTime: string | null; emotionAfter: string | null; confidence: number | null; tags: string | null; notes: string | null; checklist: string[]; mistakes: string[]; createdAt?: string }
 type Review = { kind: "day" | "week"; date: string; plan: string | null; recap: string | null; good: string | null; fix: string | null; mood: number | null }
 type WarRoom = { date: string; session: string; sleepScore: number | null; focusScore: number | null; stressScore: number | null; decision: string | null }
 type Setup = { id: string; name: string; code: string | null; color: string | null; description: string | null; checklist: string[] }
@@ -267,6 +267,22 @@ function TradeDrawer({ t, account, setups, onClose }: { t: Trade & { comment?: s
   )
 }
 
+/** Rappel d'import : le journal se remplit après coup, par import des fichiers du courtier. */
+function ImportReminder({ trades, onImport }: { trades: Trade[]; onImport: () => void }) {
+  const last = Math.max(0, ...trades.map((t) => Date.parse(t.createdAt ?? "") || 0))
+  const lastTrade = Math.max(0, ...trades.map((t) => Date.parse(t.closeTime ?? t.openTime) || 0))
+  if (!last) return null
+  const days = Math.floor((Date.now() - last) / 86_400_000)
+  const old = days >= 7
+  return (
+    <div className={old ? "t-msg t-amber" : "t-dim"} style={{ padding: "3px 8px" }}>
+      Dernier import {days === 0 ? "aujourd'hui" : days === 1 ? "hier" : `il y a ${days} jours`}
+      {lastTrade ? ` · dernier trade le ${new Date(lastTrade).toLocaleDateString("fr-FR", { day: "numeric", month: "short", timeZone: "Europe/Paris" })}` : ""}
+      {old && <> · pense à réimporter tes deux fichiers (trades et ordres) <button className="t-btn" onClick={onImport} style={{ marginLeft: 6 }}>Importer</button></>}
+    </div>
+  )
+}
+
 export function JournalPanel() {
   const j = useJournal()
   const [imp, setImp] = useState(false)
@@ -300,6 +316,7 @@ export function JournalPanel() {
         <select value={setupF} onChange={(e) => setSetupF(e.target.value)}><option value="">Tous les setups</option>{setups.map((x) => <option key={x}>{x}</option>)}<option value={"__none__"}>À classer ({todo})</option></select>
         <input placeholder="Rechercher" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 120 }} /></>}</>} />
       <datalist id="ttb-setups">{setups.map((s) => <option key={s} value={s} />)}</datalist>
+      {acc && <ImportReminder trades={j.data.trades} onImport={() => setImp(true)} />}
       {!acc ? <div className="t-msg">Clique sur « Importer › Depuis Atlas » pour reprendre ton journal Atlas, ou crée ton compte (« + Compte ») puis importe tes trades depuis The5ers, MT5 ou un CSV.</div> : (
         <table className="t-table">
           <thead><tr><th className="l">Ouverture (Paris)</th><th className="l">Symbole</th><th className="l">Sens</th><th>Lots</th><th>Entrée</th><th>Sortie</th><th>Stop loss</th><th>Take profit</th><th>Risque %</th><th>R</th><th>Net</th><th className="l">Setup</th><th className="l">Émotion</th></tr></thead>
@@ -350,7 +367,7 @@ function Curve({ points, base, floor, target }: { points: { t: number; equity: n
   )
 }
 
-function Buckets({ title, rows }: { title: string; rows: { key: string; n: number; net: number; winRate: number }[] }) {
+function Buckets({ title, rows }: { title: string; rows: { key: string; n: number; net: number; winRate: number; avgR?: number | null; nR?: number }[] }) {
   if (!rows.length) return null
   const max = Math.max(...rows.map((r) => Math.abs(r.net)), 1)
   return (
@@ -361,6 +378,7 @@ function Buckets({ title, rows }: { title: string; rows: { key: string; n: numbe
           {rows.map((r) => (
             <tr key={r.key}>
               <td className="l">{r.key}</td><td className="t-muted">{r.n}</td><td className="t-muted">{fmt(r.winRate, 0)} %</td>
+              <td className={r.avgR == null ? "t-dim" : tone(r.avgR)} title={r.nR ? `R moyen sur ${r.nR} trade(s) avec stop${r.nR < 20 ? " : trop peu pour conclure" : ""}` : "aucun stop"}>{r.avgR == null ? "—" : `${fmtSigned(r.avgR, 2)} R`}{r.nR != null && r.nR > 0 && r.nR < 20 ? <span className="t-dim">*</span> : null}</td>
               <td style={{ width: "35%" }}><div style={{ height: 8, width: `${(Math.abs(r.net) / max) * 100}%`, background: r.net >= 0 ? "var(--t-up)" : "var(--t-down)", marginLeft: r.net >= 0 ? 0 : "auto" }} /></td>
               <td className={tone(r.net)}>{fmtSigned(r.net)}</td>
             </tr>
@@ -415,15 +433,19 @@ export function PropPanel() {
           <Kpi label="Drawdown max" value={money(s.maxDD)} sub={`${fmt(s.maxDDPct)} %`} cls="t-down" />
           <Kpi label="Séries" value={`${s.bestStreak} G · ${s.worstStreak} P`} sub={`en cours : ${s.currentStreak > 0 ? `${s.currentStreak} G` : s.currentStreak < 0 ? `${-s.currentStreak} P` : "—"}`} />
           <Kpi label="Durée moyenne" value={`${fmt(s.avgDurationMin, 0)} min`} />
+          <Kpi label="R total" value={s.totalR != null ? `${fmtSigned(s.totalR, 1)} R` : "—"} sub={s.nR ? `sur ${s.nR} trade(s) avec stop` : "aucun stop"} cls={tone(s.totalR)} />
           <Kpi label="Frais" value={money(s.fees)} />
           <Kpi label="Discipline" value={`${fmt(s.discipline, 0)} %`} sub="stop + plan + sans erreur" />
           <Kpi label="Meilleur / pire jour" value={`${fmtSigned(s.bestDay?.net)} / ${fmtSigned(s.worstDay?.net)}`} sub={`${s.bestDay?.key ?? ""} · ${s.worstDay?.key ?? ""}`} />
         </div>
         <div className="t-h">Courbe des résultats</div>
         <Curve points={s.curve} base={size} floor={range === "stage" ? p.floor : undefined} target={range === "stage" ? p.target : null} />
-        <div className="t-grid2" style={{ marginTop: 6 }}>
+        <p className="t-dim" style={{ marginTop: 6 }}>Colonnes : trades, réussite, R moyen (trades avec stop), barre et résultat net. * = moins de 20 trades : simple indice, pas une conclusion.</p>
+        <div className="t-grid2">
           <Buckets title="Par symbole" rows={s.bySymbol} />
-          <Buckets title="Par setup" rows={s.bySetup} />
+          <Buckets title="Rang du trade dans la journée" rows={s.byRank} />
+          <Buckets title="Trade suivant" rows={s.byAfter} />
+          {s.bySetup.length > 1 && <Buckets title="Par setup" rows={s.bySetup} />}
           <Buckets title="Par heure d'ouverture (Paris)" rows={s.byHour} />
           <Buckets title="Par jour de la semaine" rows={s.byWeekday} />
           <Buckets title="Achats / ventes" rows={s.bySide} />
