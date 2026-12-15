@@ -32,7 +32,7 @@ const EVENT_CCY: Record<string, string[]> = {
   XAUUSD: ["USD"], XAGUSD: ["USD"], USOIL: ["USD"], UKOIL: ["USD"], NATGAS: ["USD"], COPPER: ["USD"], BTCUSD: ["USD"], ETHUSD: ["USD"],
 }
 /** Marchés suivis par la CFTC (index COT). */
-const COT_SYMBOL: Record<string, string> = { SPX: "SPX", NAS100: "NAS100", US30: "US30", RUT: "RUT", XAUUSD: "XAUUSD", XAGUSD: "XAGUSD", USOIL: "USOIL", UKOIL: "USOIL", NATGAS: "NATGAS", COPPER: "COPPER", BTCUSD: "BTCUSD" }
+const COT_SYMBOL: Record<string, string> = { SPX: "SPX", US500: "SPX", NAS100: "NAS100", US30: "US30", RUT: "RUT", XAUUSD: "XAUUSD", XAGUSD: "XAGUSD", USOIL: "USOIL", UKOIL: "USOIL", NATGAS: "NATGAS", COPPER: "COPPER", BTCUSD: "BTCUSD" }
 
 /** Contexte macro commun à tous les actifs, recalculé toutes les 30 minutes. */
 function context() {
@@ -64,7 +64,7 @@ function macroFactors(sym: string, cls: string, c: Ctx): Factor[] {
   const real1m = changeSince(c.real, 30), real3m = changeSince(c.real, 91), hy1m = changeSince(c.hy, 30)
   const fedFar = c.usd.far, liq13 = c.liq?.ch13w ?? null
   const risk = c.risk?.score ?? null
-  const usIdx = ["SPX", "NAS100", "US30", "RUT"].includes(sym)
+  const usIdx = ["SPX", "US500", "NAS100", "US30", "RUT"].includes(sym)
   if (cls === "indice") {
     add("Régime risk-on / risk-off", risk, (v) => v, (v) => c.risk?.regime ?? f1(v, 2), "Votes du S&P, du VIX, du dollar, du carry, du cuivre/or, du crédit et du bitcoin (RISK)")
     add("Crédit à haut rendement (1 mois)", hy1m, (v) => -v / 0.5, (v) => `${f1(v, 2)} pt`, "Un écart de crédit qui se resserre accompagne la hausse des actions")

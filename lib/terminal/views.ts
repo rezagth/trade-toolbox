@@ -13,7 +13,7 @@ const FRESH = 10 * 60_000
 const DEFAULT = ["EURUSD", "GBPUSD", "XAUUSD", "NAS100"].map((s) => `${s}:0`).concat(["EURUSD:1"])
 const RECENT_KEY = "views:abias:recent"
 
-const abiasKey = (sym: string, deep: boolean) => `abias:${sym}:${deep ? 1 : 0}`
+const abiasKey = (sym: string, deep: boolean) => `abias2:${sym}:${deep ? 1 : 0}`
 // GitHub n'exécute la tâche planifiée qu'environ toutes les 12 h : une synthèse ancienne (moins de 24 h) est servie
 // tout de suite, datée, et recalculée en arrière-plan ; l'écran la recharge dès qu'elle est prête.
 const briefView = () => prepared("mkt", 5 * 60_000, getMarketBrief, { maxStaleMs: 24 * 3_600_000 })
