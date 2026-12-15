@@ -189,13 +189,13 @@ export async function retryFailed() {
 export async function getExecStatus() {
   const cfg = brokerConfig()
   const [paused, deals, log] = await Promise.all([kvGet<{ paused: boolean; at: string }>(K.paused), kvGet<Deal[]>(K.deals), kvGet<ExecEvent[]>(K.log)])
-  let broker: { balance: number; available: number; currency: string; positions: { dealId: string; epic: string; dir: 1 | -1; size: number; level: number; upl: number | null; robot: boolean }[] } | null = null
+  let broker: { balance: number; available: number; currency: string; positions: { dealId: string; epic: string; dir: 1 | -1; size: number; level: number; stopLevel: number | null; guaranteed: boolean | null; upl: number | null; robot: boolean }[] } | null = null
   let brokerError: string | null = null
   if (cfg.configured) {
     try {
       const [a, p] = await Promise.all([account(), positions()])
       const ids = new Set((deals ?? []).map((d) => d.dealId))
-      broker = { balance: a.balance.balance, available: a.balance.available, currency: a.currency, positions: p.map((x) => ({ dealId: x.position.dealId, epic: x.market.epic, dir: x.position.direction === "BUY" ? 1 : -1, size: x.position.size, level: x.position.level, upl: x.position.upl ?? null, robot: ids.has(x.position.dealId) })) }
+      broker = { balance: a.balance.balance, available: a.balance.available, currency: a.currency, positions: p.map((x) => ({ dealId: x.position.dealId, epic: x.market.epic, dir: x.position.direction === "BUY" ? 1 : -1, size: x.position.size, level: x.position.level, stopLevel: x.position.stopLevel ?? null, guaranteed: x.position.guaranteedStop ?? null, upl: x.position.upl ?? null, robot: ids.has(x.position.dealId) })) }
     } catch (e) { brokerError = (e as Error).message }
   }
   // Frais réels depuis la première ouverture du robot (lecture seule ; une erreur ici n'empêche pas l'affichage)

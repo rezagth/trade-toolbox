@@ -77,8 +77,8 @@ export function ExecSection() {
       )}
       {s.feesError && <p className="t-dim">Frais réels indisponibles : {s.feesError}</p>}
       {s.broker && s.broker.positions.length > 0 && (
-        <table className="t-table"><thead><tr><th className="l">Marché</th><th className="l">Sens</th><th>Taille</th><th>Entrée</th><th>Résultat latent</th><th className="l">Origine</th></tr></thead><tbody>
-          {s.broker.positions.map((p) => <tr key={p.dealId}><td className="l t-amber">{p.epic}</td><td className={`l ${p.dir === 1 ? "t-up" : "t-down"}`}>{p.dir === 1 ? "Achat" : "Vente"}</td><td>{p.size}</td><td>{p.level}</td><td className={tone(p.upl)}>{p.upl == null ? "—" : fmtSigned(p.upl, 2)}</td><td className="l t-dim">{p.robot ? "robot" : "manuelle"}</td></tr>)}
+        <table className="t-table"><thead><tr><th className="l">Marché</th><th className="l">Sens</th><th>Taille</th><th>Entrée</th><th>Stop chez Capital.com</th><th>Résultat latent</th><th className="l">Origine</th></tr></thead><tbody>
+          {s.broker.positions.map((p) => <tr key={p.dealId}><td className="l t-amber">{p.epic}</td><td className={`l ${p.dir === 1 ? "t-up" : "t-down"}`}>{p.dir === 1 ? "Achat" : "Vente"}</td><td>{p.size}</td><td>{p.level}</td><td className={p.stopLevel == null ? "t-down" : undefined}>{p.stopLevel == null ? "AUCUN" : `${p.stopLevel}${p.guaranteed ? " (garanti)" : ""}`}</td><td className={tone(p.upl)}>{p.upl == null ? "—" : fmtSigned(p.upl, 2)}</td><td className="l t-dim">{p.robot ? "robot" : "manuelle"}</td></tr>)}
         </tbody></table>
       )}
       {check && (

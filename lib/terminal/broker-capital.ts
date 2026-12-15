@@ -94,7 +94,7 @@ export async function capital<T>(method: "GET" | "POST" | "PUT" | "DELETE", path
 }
 
 export type CapAccount = { accountId: string; accountName?: string; currency: string; preferred?: boolean; balance: { balance: number; available: number; profitLoss?: number } }
-export type CapPosition = { position: { dealId: string; direction: "BUY" | "SELL"; size: number; level: number; stopLevel?: number; currency?: string; createdDateUTC?: string; upl?: number }; market: { epic: string; instrumentName?: string; bid?: number; offer?: number } }
+export type CapPosition = { position: { dealId: string; direction: "BUY" | "SELL"; size: number; level: number; stopLevel?: number; guaranteedStop?: boolean; currency?: string; createdDateUTC?: string; upl?: number }; market: { epic: string; instrumentName?: string; bid?: number; offer?: number } }
 export type CapMarket = {
   instrument: { epic: string; name?: string; currency?: string; lotSize?: number }
   dealingRules?: { minDealSize?: { value: number; unit?: string }; maxDealSize?: { value: number }; minStopOrProfitDistance?: { value: number; unit?: string }; minGuaranteedStopDistance?: { value: number; unit?: string }; minSizeIncrement?: { value: number; unit?: string } }
