@@ -286,7 +286,7 @@ export function TerminalApp() {
           <input
             ref={inputRef}
             value={cmd}
-            placeholder={`Commande pour le panneau ${active + 1} : AAPL DES, EURUSD GP 15M, ECO, JRNL, HELP…`}
+            placeholder={`Commande pour le panneau ${active + 1} : EURUSD GP 15M, XAUUSD THES, JRNL, BOT, HELP…`}
             onChange={(e) => { setCmd(e.target.value.replace(/^\/+/, "")); setSel(-1) }}
             onFocus={() => setFocus(true)}
             onBlur={() => setTimeout(() => setFocus(false), 150)}

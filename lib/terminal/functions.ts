@@ -51,7 +51,7 @@ export const FUNCTIONS: FnDef[] = [
   { code: "CRED", title: "Crédit et conditions financières", group: "Macro avancée", symbol: false, hidden: true, help: "Écarts de crédit, stress financier, conditions de prêt, M2" },
   { code: "LIQ", title: "Liquidité de la Fed", group: "Macro avancée", symbol: false, hidden: true, help: "Bilan de la Fed moins compte du Trésor et prises en pension : le carburant des actifs risqués" },
   { code: "REC", title: "Risque de récession", group: "Macro avancée", symbol: false, hidden: true, help: "Probabilité à 12 mois (modèle de la Fed de New York) et 11 signaux avancés" },
-  { code: "ESI", title: "Surprises économiques", group: "Macro", symbol: false, help: "Réel contre prévision pour les 8 devises, et le détail américain chiffre par chiffre (ancien SURP)" },
+  { code: "ESI", title: "Surprises économiques", group: "Macro", symbol: false, help: "Statistiques américaines comparées à leur tendance, chiffre par chiffre (ancien SURP) ; l'indice par devise attend une source de chiffres réels" },
   { code: "GLIQ", title: "Liquidité mondiale", group: "Macro", symbol: false, hidden: true, help: "Bilans de la Fed, de la BCE et de la BoJ en dollars, et leur lien avec les actions et le bitcoin" },
   { code: "REGM", title: "Régimes macro", group: "Macro", symbol: false, help: "Croissance et inflation par pays : goldilocks, surchauffe, stagflation, ralentissement, et ce qui en profite" },
   { code: "SURP", title: "Surprises économiques", group: "Macro", symbol: false, hidden: true, help: "Les chiffres sortent-ils au-dessus ou en dessous de leur tendance ?" },

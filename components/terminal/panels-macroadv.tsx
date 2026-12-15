@@ -46,7 +46,8 @@ export function SurpriseIndexPanel({ go }: { go: Go }) {
   const sorted = [...d.rows].sort((a, b) => (b.index ?? -9) - (a.index ?? -9))
   return (
     <div className="t-pad">
-      {d.total < 30 && <div className="t-box" style={{ borderColor: "var(--t-amber)", marginBottom: 8 }}>Historique en construction : {d.total} annonce{d.total > 1 ? "s" : ""} archivée{d.total > 1 ? "s" : ""}{d.since ? ` depuis le ${d.since}` : ""}. Aucune source gratuite ne fournit l&apos;historique « réel contre prévision » : le terminal l&apos;enregistre lui-même chaque jour. L&apos;indice devient fiable après quelques semaines.</div>}
+      {d.total === 0 ? <div className="t-box" style={{ borderColor: "var(--t-amber)", marginBottom: 8 }}>Indice indisponible : la source gratuite du calendrier (ForexFactory) ne publie que les prévisions, pas les chiffres réels, donc aucune surprise ne peut être mesurée par devise. L&apos;onglet « États-Unis, chiffre par chiffre » reste valable : il compare les statistiques officielles américaines à leur tendance.</div>
+       : d.total < 30 && <div className="t-box" style={{ borderColor: "var(--t-amber)", marginBottom: 8 }}>Historique en construction : {d.total} annonce{d.total > 1 ? "s" : ""} archivée{d.total > 1 ? "s" : ""}{d.since ? ` depuis le ${d.since}` : ""}. Aucune source gratuite ne fournit l&apos;historique « réel contre prévision » : le terminal l&apos;enregistre lui-même chaque jour. L&apos;indice devient fiable après quelques semaines.</div>}
       <table className="t-table">
         <thead><tr><th className="l">Devise</th><th style={{ width: 140 }}>Indice de surprises</th><th>Valeur</th><th>Annonces (120 j)</th><th className="l">Dernières surprises</th></tr></thead>
         <tbody>

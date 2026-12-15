@@ -110,7 +110,7 @@ export function AiPanel({ symbol }: { symbol: string }) {
                 {m.role === "user" ? <b className="t-amber">{m.content}</b> : m.content ? <Markdown text={m.content} /> : <span className="t-muted">…</span>}
               </div>
             ))}
-            {!chat.length && <div className="t-muted">Exemples : « Quel est mon pire créneau horaire et pourquoi ? », « NVDA est-elle en zone d&apos;achat pour un swing ? », « Le contexte macro favorise-t-il l&apos;or cette semaine ? »</div>}
+            {!chat.length && <div className="t-muted">Exemples : « Quel est mon pire créneau horaire et pourquoi ? », « Mon biais EURUSD tient-il avant le CPI américain ? », « Le contexte macro favorise-t-il l&apos;or cette semaine ? »</div>}
           </>
         )}
       </div>
@@ -178,7 +178,7 @@ export function HelpPanel({ run }: { run: (cmd: string) => void }) {
   return (
     <div className="t-pad">
       <div className="t-h">Ligne de commande</div>
-      <p>Tape un symbole, une fonction, ou les deux, puis Entrée : <code className="t-amber">AAPL DES</code>, <code className="t-amber">EURUSD GP 15M</code>, <code className="t-amber">NVDA US Equity FA</code>, <code className="t-amber">ECO</code>, <code className="t-amber">JRNL</code>. La commande s&apos;applique au panneau actif (bordure orange).</p>
+      <p>Tape un symbole, une fonction, ou les deux, puis Entrée : <code className="t-amber">EURUSD GP 15M</code>, <code className="t-amber">XAUUSD THES</code>, <code className="t-amber">GBPUSD FXF</code>, <code className="t-amber">NAS100 GP 1H</code>, <code className="t-amber">JRNL</code>, <code className="t-amber">BOT</code>. La commande s&apos;applique au panneau actif (bordure orange).</p>
       <div className="t-h">Raccourcis</div>
       <table className="t-table"><tbody>
         <tr><td className="l">/ ou Ctrl+K</td><td className="l">Aller à la ligne de commande</td></tr>

@@ -46,11 +46,11 @@ export function MarketSentimentPanel({ initial = "risk" }: { initial?: SentTab }
 }
 
 /** ESI : surprises par devise et détail américain (ancien SURP) réunis en onglets. */
-export function SurprisesPanel({ go, initial = "ccy" }: { go: Go; initial?: SurpTab }) {
+export function SurprisesPanel({ go, initial = "us" }: { go: Go; initial?: SurpTab }) {
   const [tab, setTab] = useState<SurpTab>(initial)
   return (
     <div>
-      <div className="t-bar"><Tabs<SurpTab> value={tab} onChange={setTab} options={[["ccy", "Par devise"], ["us", "États-Unis, chiffre par chiffre"]]} /></div>
+      <div className="t-bar"><Tabs<SurpTab> value={tab} onChange={setTab} options={[["us", "États-Unis, chiffre par chiffre"], ["ccy", "Par devise"]]} /></div>
       {tab === "ccy" ? <SurpriseIndexPanel go={go} /> : <SurprisePanel />}
     </div>
   )

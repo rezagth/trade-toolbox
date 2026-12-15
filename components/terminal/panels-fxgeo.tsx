@@ -282,17 +282,20 @@ export function CalendarPanel() {
   if (!d) return <Loading text="Calendrier de la semaine et de la suivante…" />
   let day = ""
   const now = Date.now()
+  // La source gratuite (ForexFactory) ne publie que prévisions et chiffres précédents : la colonne « Réel » n'apparaît que si une donnée existe.
+  const hasActual = rows.some((e) => e.actual)
+  const cols = hasActual ? 7 : 6
   return (
     <div>
       <div className="t-bar">
         <Tabs value={impact} onChange={setImpact} options={[["high", "Fort impact"], ["medium", "Moyen et fort"], ["all", "Tout"]]} />
         <select value={ccy} onChange={(e) => setCcy(e.target.value)}><option value="all">Toutes devises</option>{CCYS.map((c) => <option key={c}>{c}</option>)}</select>
         <button className="t-btn" data-on={showReact ? "1" : "0"} onClick={() => setShowReact((v) => !v)}>Réaction moyenne</button>
-        <span className="t-dim">heure de Paris · source ForexFactory</span>
+        <span className="t-dim">heure de Paris · source ForexFactory{hasActual ? "" : " (prévisions seulement : le chiffre réel n'est pas fourni, voir ForexFactory ou ton courtier à la publication)"}</span>
       </div>
       {showReact && <ReactionTable r={react.data} error={react.error} />}
       <table className="t-table">
-        <thead><tr><th className="l">Heure</th><th className="l">Devise</th><th className="l">Annonce</th><th>Réel</th><th>Prévision</th><th>Précédent</th><th title="Mouvement médian de l'EURUSD dans l'heure et demie suivant les publications passées">Réaction EURUSD</th></tr></thead>
+        <thead><tr><th className="l">Heure</th><th className="l">Devise</th><th className="l">Annonce</th>{hasActual && <th>Réel</th>}<th>Prévision</th><th>Précédent</th><th title="Mouvement médian de l'EURUSD dans l'heure et demie suivant les publications passées">Réaction EURUSD</th></tr></thead>
         <tbody>
           {rows.map((e) => {
             const dlabel = new Date(e.at).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long" })
@@ -301,12 +304,12 @@ export function CalendarPanel() {
             const past = e.at < now
             return (
               <Fragment key={e.id}>
-                {head && <tr><td colSpan={7} className="l t-amber" style={{ background: "#111", textTransform: "capitalize" }}>{dlabel}</td></tr>}
+                {head && <tr><td colSpan={cols} className="l t-amber" style={{ background: "#111", textTransform: "capitalize" }}>{dlabel}</td></tr>}
                 <tr style={{ opacity: past ? 0.55 : 1 }}>
                   <td className="l">{new Date(e.at).toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" })}</td>
                   <td className="l"><span style={{ display: "inline-block", width: 6, height: 6, marginRight: 4, background: e.impact === "high" ? "var(--t-down)" : e.impact === "medium" ? "var(--t-amber)" : "#555" }} />{e.currency}</td>
                   <td className="l" style={{ whiteSpace: "normal" }}>{e.event}</td>
-                  <td><b>{e.actual ?? ""}</b></td>
+                  {hasActual && <td><b>{e.actual ?? ""}</b></td>}
                   <td>{e.forecast ?? ""}</td>
                   <td className="t-muted">{e.previous ?? ""}</td>
                   <ReactionCell r={react.data} k={releaseKey(e.event, e.currency)} />

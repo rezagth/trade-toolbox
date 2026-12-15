@@ -199,8 +199,8 @@ export function LineChart({ series, h = 170, unitLeft = "", unitRight = "", zero
   )
 }
 
-/** Jauge 0-100 en demi-cercle avec libellé. */
-export function Dial({ value, label, invert = false }: { value: number | null; label: string; invert?: boolean }) {
+/** Jauge de 0 à 100 en demi-cercle. `scale` nomme les deux extrémités ; `hint` dit en une phrase ce que la valeur change pour le trading. */
+export function Dial({ value, label, invert = false, scale, hint }: { value: number | null; label: string; invert?: boolean; scale?: [string, string]; hint?: string }) {
   const v = value == null ? null : Math.max(0, Math.min(100, value))
   const a = v == null ? 0 : (v / 100) * Math.PI
   const cx = 60, cy = 58, r = 48
@@ -213,7 +213,9 @@ export function Dial({ value, label, invert = false }: { value: number | null; l
         {v != null && <path d={`M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${px.toFixed(1)} ${py.toFixed(1)}`} fill="none" stroke={good} strokeWidth={9} />}
         <text x={cx} y={cy - 6} textAnchor="middle" fill="#fff" fontSize="20" fontWeight="700">{v == null ? "—" : Math.round(v)}</text>
       </svg>
+      {scale && <div className="t-dim" style={{ display: "flex", justifyContent: "space-between", width: 160, margin: "-2px auto 2px", fontSize: 10, whiteSpace: "nowrap" }}><span>0 {scale[0]}</span><span>{scale[1]} 100</span></div>}
       <div style={{ color: good, fontWeight: 700 }}>{label}</div>
+      {hint && <div className="t-muted" style={{ fontSize: 11, maxWidth: 220, margin: "2px auto 0" }}>{hint}</div>}
     </div>
   )
 }

@@ -308,18 +308,22 @@ export function JournalPanel() {
     await action({ action: "trade.update", trade: { id: t.id, [k]: n } })
   }
   const size = acc ? acc.stages[acc.stageIndex]?.size || acc.size : 0
+  // Avec un seul setup, classer n'apprend rien : la colonne et le filtre n'apparaissent que si les trades en utilisent au moins deux.
+  const showSetup = new Set(j.data.trades.map((t) => t.setup).filter(Boolean)).size > 1
+  const showEmotion = j.data.trades.some((t) => t.emotionBefore || t.mistakes.length)
+  const nCols = 11 + (showSetup ? 1 : 0) + (showEmotion ? 1 : 0)
   return (
     <div>
       <AccountBar j={j} extra={<><button className="t-btn primary" onClick={() => setImp(true)}>Importer</button>{acc && <>
         <Tabs value={filter} options={[["all", "Tous"], ["win", "Gagnants"], ["loss", "Perdants"], ["long", "Achats"], ["short", "Ventes"], ["nosl", "Stop à saisir"]]} onChange={setFilter} />
         <select value={sym} onChange={(e) => setSym(e.target.value)}><option value="">Tous les actifs</option>{symbols.map((x) => <option key={x}>{x}</option>)}</select>
-        <select value={setupF} onChange={(e) => setSetupF(e.target.value)}><option value="">Tous les setups</option>{setups.map((x) => <option key={x}>{x}</option>)}<option value={"__none__"}>À classer ({todo})</option></select>
+        {showSetup && <select value={setupF} onChange={(e) => setSetupF(e.target.value)}><option value="">Tous les setups</option>{setups.map((x) => <option key={x}>{x}</option>)}<option value={"__none__"}>À classer ({todo})</option></select>}
         <input placeholder="Rechercher" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 120 }} /></>}</>} />
       <datalist id="ttb-setups">{setups.map((s) => <option key={s} value={s} />)}</datalist>
       {acc && <ImportReminder trades={j.data.trades} onImport={() => setImp(true)} />}
       {!acc ? <div className="t-msg">Clique sur « Importer › Depuis Atlas » pour reprendre ton journal Atlas, ou crée ton compte (« + Compte ») puis importe tes trades depuis The5ers, MT5 ou un CSV.</div> : (
         <table className="t-table">
-          <thead><tr><th className="l">Ouverture (Paris)</th><th className="l">Symbole</th><th className="l">Sens</th><th>Lots</th><th>Entrée</th><th>Sortie</th><th>Stop loss</th><th>Take profit</th><th>Risque %</th><th>R</th><th>Net</th><th className="l">Setup</th><th className="l">Émotion</th></tr></thead>
+          <thead><tr><th className="l">Ouverture (Paris)</th><th className="l">Symbole</th><th className="l">Sens</th><th>Lots</th><th>Entrée</th><th>Sortie</th><th>Stop loss</th><th>Take profit</th><th>Risque %</th><th>R</th><th>Net</th>{showSetup && <th className="l">Setup</th>}{showEmotion && <th className="l">Émotion</th>}</tr></thead>
           <tbody>
             {trades.map((t) => {
               const r = rMultiple(t), risk = riskAmount(t), lp = localParts(t.openTime)
@@ -335,12 +339,12 @@ export function JournalPanel() {
                   <td className={over ? "t-down" : "t-muted"}>{risk ? fmt((risk / size) * 100) : "—"}</td>
                   <td className={tone(r)}>{r != null ? fmtSigned(r) : "—"}</td>
                   <td className={tone(netOf(t))}>{fmtSigned(netOf(t))}</td>
-                  <td className="l">{t.setup ? <span><i style={{ display: "inline-block", width: 7, height: 7, borderRadius: 4, marginRight: 4, background: color(t.setup) ?? "var(--t-dim)" }} />{t.setup}</span> : <span className="t-dim">à classer</span>}</td>
-                  <td className="l t-muted">{t.emotionBefore ?? ""}{t.mistakes.length ? <span className="t-down"> · {t.mistakes.length} erreur{t.mistakes.length > 1 ? "s" : ""}</span> : ""}</td>
+                  {showSetup && <td className="l">{t.setup ? <span><i style={{ display: "inline-block", width: 7, height: 7, borderRadius: 4, marginRight: 4, background: color(t.setup) ?? "var(--t-dim)" }} />{t.setup}</span> : <span className="t-dim">à classer</span>}</td>}
+                  {showEmotion && <td className="l t-muted">{t.emotionBefore ?? ""}{t.mistakes.length ? <span className="t-down"> · {t.mistakes.length} erreur{t.mistakes.length > 1 ? "s" : ""}</span> : ""}</td>}
                 </tr>
               )
             })}
-            {!trades.length && <tr><td colSpan={13} className="l t-muted">Aucun trade{j.data.trades.length ? " pour ce filtre" : " : clique sur « Importer »"}.</td></tr>}
+            {!trades.length && <tr><td colSpan={nCols} className="l t-muted">Aucun trade{j.data.trades.length ? " pour ce filtre" : " : clique sur « Importer »"}.</td></tr>}
           </tbody>
         </table>
       )}

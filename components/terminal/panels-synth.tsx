@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import type { getEventStudy, getHeatmap, getMarketBrief, getSeasonality } from "@/lib/terminal/synth"
 import type { getAssetBias } from "@/lib/terminal/bias"
 import { resolveSymbol } from "@/lib/terminal/symbols"
@@ -55,18 +55,34 @@ function MyMarkets({ go }: { go: Go }) {
 }
 
 export function MarketBriefPanel({ go }: { go: Go }) {
-  const { data: d, error } = useApi<R<typeof getMarketBrief>>(`${D}mkt`, 300_000)
+  const { data: d, error, reload } = useApi<R<typeof getMarketBrief>>(`${D}mkt`, 300_000)
+  const preparedAt = d && "preparedAt" in d ? (d as { preparedAt: number }).preparedAt : null
+  const stale = preparedAt != null && Date.now() - preparedAt > 15 * 60_000
+  // Synthèse ancienne servie tout de suite : le serveur la recalcule, l'écran la recharge 40 s plus tard.
+  useEffect(() => {
+    if (!stale) return
+    const t = setTimeout(reload, 40_000)
+    return () => clearTimeout(t)
+  }, [stale, d, reload])
   if (error) return <ErrorBox error={error} />
   if (!d) return <div className="t-pad"><MyMarkets go={go} /><Loading text="Synthèse de toutes les sources (jusqu'à une minute la première fois)…" /></div>
   const g = d.gauges
+  // Le résumé est préparé à l'avance (jusqu'à 15 min) : les annonces déjà publiées sont retirées ici.
+  const upcoming = d.events.filter((e) => e.at > Date.now() - 5 * 60_000)
+  const rs = g.risk?.score ?? null, se = g.sentiment?.score ?? null, rec = g.recession?.score ?? null, geo = g.geo ? Math.min(100, g.geo.score) : null
+  const riskHint = rs == null ? undefined : rs > 0.25 ? "Appétit pour le risque : indices, AUD et NZD soutenus ; JPY, CHF et or délaissés." : rs < -0.25 ? "Fuite du risque : JPY, CHF et or recherchés ; indices, AUD et NZD sous pression." : "Pas de vent dominant : le biais vient de chaque actif."
+  const sentHint = se == null ? undefined : se <= 20 ? "Peur extrême : sur les indices, souvent proche d'un point bas (signal contrariant)." : se >= 80 ? "Avidité extrême : prudence sur les achats d'indices." : "Zone normale : pas de signal."
+  const recHint = rec == null ? undefined : rec >= 55 ? "Récession probable : défavorable aux indices et au dollar à terme." : rec >= 30 ? "Risque à surveiller, sans alerte." : "Risque faible : pas d'effet sur le biais."
+  const geoHint = geo == null ? undefined : geo >= 60 ? "Tensions fortes : or, CHF et JPY recherchés, pétrole nerveux." : "Pas de tension notable."
   return (
     <div className="t-pad">
       <MyMarkets go={go} />
+      {stale && <div className="t-box t-amber" style={{ marginBottom: 6 }}>Synthèse de {new Date(preparedAt!).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" })} : mise à jour en cours, elle s&apos;affichera d&apos;elle-même dans moins d&apos;une minute.</div>}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 6 }}>
-        <Dial value={g.risk ? 50 + g.risk.score * 50 : null} label={`Risque : ${g.risk?.label ?? "—"}`} />
-        <Dial value={g.sentiment?.score ?? null} label={g.sentiment?.label ?? "Peur / avidité"} />
-        <Dial value={g.recession?.score ?? null} label={`Récession : ${g.recession?.label.toLowerCase() ?? "—"}`} invert />
-        <Dial value={g.geo ? Math.min(100, g.geo.score) : null} label={`Géopolitique : ${g.geo?.label.toLowerCase() ?? "—"}`} invert />
+        <Dial value={rs == null ? null : 50 + rs * 50} label={`Sentiment : ${g.risk?.label ?? "—"}`} scale={["fuite", "appétit"]} hint={riskHint} />
+        <Dial value={se} label={g.sentiment?.label ?? "Peur / avidité"} scale={["peur", "avidité"]} hint={sentHint} />
+        <Dial value={rec} label={`Récession : ${g.recession?.label.toLowerCase() ?? "—"}`} invert scale={["faible", "probable"]} hint={recHint} />
+        <Dial value={geo} label={`Géopolitique : ${g.geo?.label.toLowerCase() ?? "—"}`} invert scale={["calme", "tendu"]} hint={geoHint} />
       </div>
       <div className="t-grid2" style={{ marginTop: 8 }}>
         <div className="t-box">
@@ -74,8 +90,8 @@ export function MarketBriefPanel({ go }: { go: Go }) {
           {d.points.map((p, i) => <div key={i} style={{ marginBottom: 3 }}><span className={p.tone === "pos" ? "t-up" : p.tone === "neg" ? "t-down" : "t-amber"}>■</span> {p.text}</div>)}
         </div>
         <div className="t-box">
-          <div className="t-h">Annonces à fort impact (36 h)</div>
-          {d.events.length ? d.events.slice(0, 10).map((e) => <div key={e.id}><b>{parisTime(e.at)}</b> <span className="t-amber">{e.currency}</span> {e.event} {e.forecast && <span className="t-dim">prévu {e.forecast}</span>}</div>) : <div className="t-dim">Aucune.</div>}
+          <div className="t-h">Annonces à fort impact à venir (36 h)</div>
+          {upcoming.length ? upcoming.slice(0, 10).map((e) => <div key={e.id}><b>{parisTime(e.at)}</b> <span className="t-amber">{e.currency}</span> {e.event} {e.forecast && <span className="t-dim">prévu {e.forecast}</span>}</div>) : <div className="t-dim">Aucune.</div>}
           <div className="t-h" style={{ marginTop: 8 }}>Prochaines décisions de taux</div>
           {d.meetings.length ? d.meetings.map((m) => <div key={m.cb}>{m.flag} <b>{m.cb}</b> {parisTime(m.at)} <span className="t-dim">taux actuel {fmt(m.rate, 2)} %</span></div>) : <div className="t-dim">Aucune dans les deux semaines.</div>}
         </div>

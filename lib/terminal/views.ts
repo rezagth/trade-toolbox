@@ -14,7 +14,9 @@ const DEFAULT = ["EURUSD", "GBPUSD", "XAUUSD", "NAS100"].map((s) => `${s}:0`).co
 const RECENT_KEY = "views:abias:recent"
 
 const abiasKey = (sym: string, deep: boolean) => `abias:${sym}:${deep ? 1 : 0}`
-const briefView = () => prepared("mkt", 5 * 60_000, getMarketBrief)
+// GitHub n'exécute la tâche planifiée qu'environ toutes les 12 h : une synthèse ancienne (moins de 24 h) est servie
+// tout de suite, datée, et recalculée en arrière-plan ; l'écran la recharge dès qu'elle est prête.
+const briefView = () => prepared("mkt", 5 * 60_000, getMarketBrief, { maxStaleMs: 24 * 3_600_000 })
 
 export function marketBriefView() {
   return briefView()

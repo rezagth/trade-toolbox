@@ -17,7 +17,7 @@ export async function getMarketBrief() {
     settle(getSentiment()), settle(getVol()), settle(getStrength()), settle(getGeo()), settle(getCentralBanks()),
   ])
   const now = Date.now()
-  const today = (cal ?? []).filter((e) => e.impact === "high" && e.at > now - 2 * 3_600_000 && e.at < now + 36 * 3_600_000)
+  const today = (cal ?? []).filter((e) => e.impact === "high" && e.at > now - 5 * 60_000 && e.at < now + 36 * 3_600_000)
   const nextMeetings = (cb?.banks ?? []).filter((b) => b.next).map((b) => ({ cb: b.cb, ccy: b.ccy, flag: b.flag, at: b.next!.at, event: b.next!.event, rate: b.rate })).sort((a, b) => a.at - b.at)
   const hot = (geo?.themes ?? []).filter((t) => !t.loading && (t.heat.ratio ?? 0) >= 1.2).slice(0, 3)
   // Points clés : phrases générées à partir des données disponibles
@@ -31,7 +31,7 @@ export async function getMarketBrief() {
   const m1 = strength?.periods["1 semaine"]
   if (m1?.length) points.push({ tone: "neu", text: `Devises sur 1 semaine : la plus forte ${m1[0].ccy}, la plus faible ${m1.at(-1)!.ccy}.` })
   for (const t of hot) if (!t.loading) points.push({ tone: "neg", text: `Géopolitique : « ${t.label} » ${t.heat.level.toLowerCase()} (×${(t.heat.ratio ?? 1).toFixed(1)} sur 7 jours). À surveiller : ${t.assets.map((a) => a.symbol).join(", ")}.` })
-  if (today.length) points.push({ tone: "neu", text: `${today.length} annonce${today.length > 1 ? "s" : ""} à fort impact dans les 36 heures : ${today.slice(0, 4).map((e) => `${e.currency} ${e.event}`).join(", ")}.` })
+  if (today.length) points.push({ tone: "neu", text: `${today.length} annonce${today.length > 1 ? "s" : ""} à fort impact à venir dans les 36 heures : ${today.slice(0, 4).map((e) => `${e.currency} ${e.event}`).join(", ")}.` })
   return {
     quotes: quotes ?? [], points, events: today, meetings: nextMeetings.slice(0, 6),
     gauges: {

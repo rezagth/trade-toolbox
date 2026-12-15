@@ -275,7 +275,7 @@ export function WatchPanel({ go, current }: { go: Go; current: string }) {
     <div>
       <div className="t-bar">
         <Tabs value={list.name} options={data.map((w) => [w.name, w.name] as [string, string])} onChange={setSel} />
-        <input placeholder="Ajouter (AAPL, EURUSD…)" value={add} onChange={(e) => setAdd(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && add.trim()) { const s = resolveSymbol(add); if (!s) { setMsg("Symbole non reconnu"); return } save(list.name, [...list.symbols, s.symbol]); setAdd("") } }} style={{ width: 170 }} />
+        <input placeholder="Ajouter (EURUSD, XAUUSD…)" value={add} onChange={(e) => setAdd(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && add.trim()) { const s = resolveSymbol(add); if (!s) { setMsg("Symbole non reconnu"); return } save(list.name, [...list.symbols, s.symbol]); setAdd("") } }} style={{ width: 170 }} />
         {current && !list.symbols.includes(current) && <button className="t-btn" onClick={() => save(list.name, [...list.symbols, current])}>+ {current}</button>}
         <button className="t-btn" onClick={() => { const n = prompt("Nom de la nouvelle liste ?"); if (n?.trim()) save(n.trim(), []) }}>Nouvelle liste</button>
         {msg && <span className="t-down">{msg}</span>}
