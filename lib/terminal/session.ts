@@ -28,7 +28,7 @@ export async function getMarketStates(now = Date.now()): Promise<SessionMarket[]
   return memo("session:markets", 60_000, () =>
     mapLimit([...SESSION_MARKETS], 3, async (m) => {
       const [h1, m15] = await Promise.all([getBars(m.symbol, "1h"), getBars(m.symbol, "15m")])
-      const decimals = m.symbol.length === 6 && m.symbol !== "XAUUSD" ? 5 : 2
+      const decimals = m.symbol === "EURUSD" || m.symbol === "GBPUSD" ? 5 : 2
       const base = { symbol: m.symbol, label: m.label, decimals, source: m15.source ?? h1.source ?? null }
       if (!h1.bars.length || !m15.bars.length) {
         return { ...base, bias: 0, fvg: null, setup: null, recent: [], nextH4Close: 0, price: null, changePct: null, error: h1.error || m15.error || "données indisponibles" }

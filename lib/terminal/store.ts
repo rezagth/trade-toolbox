@@ -31,12 +31,12 @@ type State = {
 
 /** Disposition de départ = la routine : tableau du matin, graphique, calendrier, biais. */
 const DEFAULT_PANELS: Panel[] = [
+  { fn: "POST", symbol: "", tf: "1d", link: "none" },
+  { fn: "CAL", symbol: "", tf: "1d", link: "none" },
   { fn: "MKT", symbol: "", tf: "1d", link: "none" },
   { fn: "GP", symbol: "EURUSD", tf: "15m", link: "amber" },
-  { fn: "CAL", symbol: "", tf: "1d", link: "none" },
-  { fn: "THES", symbol: "EURUSD", tf: "1d", link: "amber" },
 ]
-export const DEFAULT_FAVORITES: FnCode[] = ["MKT", "CAL", "BIAS", "FXF", "GP", "JRNL", "PROP", "BOT"]
+export const DEFAULT_FAVORITES: FnCode[] = ["POST", "MKT", "CAL", "BIAS", "FXF", "GP", "JRNL", "PROP", "BOT"]
 export const DEFAULT_MARKETS = ["EURUSD", "GBPUSD", "XAUUSD", "NAS100"]
 
 export const useTerminal = create<State>()(
@@ -44,7 +44,7 @@ export const useTerminal = create<State>()(
     (set) => ({
       panels: DEFAULT_PANELS,
       active: 0,
-      layout: 4,
+      layout: 3,
       maximized: null,
       history: [],
       favorites: DEFAULT_FAVORITES,
@@ -63,15 +63,23 @@ export const useTerminal = create<State>()(
           return { panels }
         }),
       pushHistory: (cmd) => set((s) => ({ history: [cmd, ...s.history.filter((h) => h !== cmd)].slice(0, 30) })),
-      reset: () => set({ panels: DEFAULT_PANELS, active: 0, layout: 4, maximized: null }),
+      reset: () => set({ panels: DEFAULT_PANELS, active: 0, layout: 3, maximized: null }),
     }),
     {
       name: "ttb-terminal-v1",
-      version: 2,
+      version: 3,
       // Passage à la v2 : une seule fois, la disposition de départ devient la routine ; l'historique est gardé.
       migrate: (old, v) => {
         const o = (old ?? {}) as Partial<State>
-        return v < 2 ? { ...o, panels: DEFAULT_PANELS, active: 0, layout: 4, maximized: null, favorites: DEFAULT_FAVORITES, myMarkets: DEFAULT_MARKETS } as State : (o as State)
+        if (v < 2) return { ...o, panels: DEFAULT_PANELS, active: 0, layout: 4, maximized: null, favorites: DEFAULT_FAVORITES, myMarkets: DEFAULT_MARKETS } as State
+        // v3 : le poste de séance devient le premier panneau et le premier favori
+        if (v < 3) {
+          const panels = [...(o.panels ?? DEFAULT_PANELS)]
+          if (!panels.some((x) => x.fn === "POST")) panels.unshift({ fn: "POST", symbol: "", tf: "1d", link: "none" })
+          const favs = o.favorites ?? DEFAULT_FAVORITES
+          return { ...o, panels, active: 0, layout: 3, maximized: null, favorites: favs.includes("POST") ? favs : ["POST", ...favs] } as State
+        }
+        return o as State
       },
     },
   ),

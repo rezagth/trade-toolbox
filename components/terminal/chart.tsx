@@ -38,7 +38,10 @@ const theme = {
 const local = (t: number) => (t + zoneOffsetMin(t * 1000) * 60) as UTCTimestamp
 const line = (bars: Bar[], s: Series) => bars.flatMap((b, i) => (s[i] == null ? [] : [{ time: local(b.t) as Time, value: s[i] as number }]))
 
-export function PriceChart({ symbol, tf, onTf, decimals = 2 }: { symbol: string; tf: string; onTf: (tf: string) => void; decimals?: number }) {
+/** Niveaux posés par un autre panneau (setup du poste de séance) : lignes de prix et zone surlignée. */
+export type ChartMarks = { lines: { price: number; label: string; color: string; dashed?: boolean }[]; zone?: { top: number; bottom: number; color: string } | null }
+
+export function PriceChart({ symbol, tf, onTf, decimals = 2, marks }: { symbol: string; tf: string; onTf: (tf: string) => void; decimals?: number; marks?: ChartMarks | null }) {
   const { data, error, loading } = useApi<BarsResp>(symbol ? `/api/terminal/data/bars?s=${encodeURIComponent(symbol)}&tf=${tf}` : null, ["1m", "5m", "15m"].includes(tf) ? 30_000 : 120_000)
   const [on, setOn] = useState<Record<Overlay, boolean>>({ MM20: true, MM50: true, MM200: true, EMA21: false, BOLL: false, VWAP: true, PIVOTS: false, ICT: false, FVG: false, STRUCT: false, SESS: false, VOL: true, PROFIL: false })
   const [drawing, setDrawing] = useState<DrawMode>(null)
@@ -96,6 +99,7 @@ export function PriceChart({ symbol, tf, onTf, decimals = 2 }: { symbol: string;
     if (on.STRUCT) for (const b of structureBreaks(bars, intraday ? 3 : 2).breaks.slice(-12)) markers.push({ time: local(b.t) as Time, position: b.dir === "haussier" ? "belowBar" : "aboveBar", color: b.kind === "CHoCH" ? "#ffd84d" : b.dir === "haussier" ? "#31d17c" : "#ff5252", shape: b.dir === "haussier" ? "arrowUp" : "arrowDown", text: b.kind })
     if (on.SESS && intraday && !["4h"].includes(tf)) for (const s of sessionStarts(bars).slice(-15)) markers.push({ time: local(s.t) as Time, position: "aboveBar", color: "#9be15d", shape: "square", text: s.label })
     if (markers.length) candles.setMarkers(markers.sort((a, b) => (a.time as number) - (b.time as number)))
+    for (const m of marks?.lines ?? []) candles.createPriceLine({ price: m.price, color: m.color, lineWidth: 1, lineStyle: m.dashed ? LineStyle.Dashed : LineStyle.Solid, axisLabelVisible: true, title: m.label })
     const byTime = new Map(bars.map((b) => [local(b.t) as number, b]))
     // Tracés : lignes horizontales et bords de zones en lignes de prix, obliques en séries de deux points posés sur les bougies.
     for (const d of lines) {
@@ -136,6 +140,15 @@ export function PriceChart({ symbol, tf, onTf, decimals = 2 }: { symbol: string;
       if (!ov) return
       ov.replaceChildren()
       const w = el.clientWidth - chart.priceScale("right").width()
+      const mz = marks?.zone
+      if (mz) {
+        const y1 = candles.priceToCoordinate(mz.top), y2 = candles.priceToCoordinate(mz.bottom)
+        if (y1 != null && y2 != null) {
+          const div = document.createElement("div")
+          div.style.cssText = `position:absolute;left:0;width:${w}px;top:${Math.min(y1, y2)}px;height:${Math.max(1, Math.abs(y2 - y1))}px;background:${mz.color}`
+          ov.appendChild(div)
+        }
+      }
       for (const d of lines) {
         if (d.kind !== "z") continue
         const y1 = candles.priceToCoordinate(d.top), y2 = candles.priceToCoordinate(d.bottom)
@@ -205,7 +218,7 @@ export function PriceChart({ symbol, tf, onTf, decimals = 2 }: { symbol: string;
     if (subRef.current) ro.observe(subRef.current)
     return () => { cancelAnimationFrame(raf); ro.disconnect(); chart.remove(); sub?.remove() }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bars, on, osc, intraday, decimals, lines, drawing, tf])
+  }, [bars, on, osc, intraday, decimals, lines, drawing, tf, marks])
 
   const last = bars[bars.length - 1], prev = bars[bars.length - 2]
   const shown = hover ?? last

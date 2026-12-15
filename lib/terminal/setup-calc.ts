@@ -137,8 +137,10 @@ export function findSetups(htf: Bar[], ltf: Bar[], now = Date.now() / 1000, htfS
       state: "attente", cisdLevel: null, entry: null, stop: extreme, targets: { mid, opposite, rr2: null }, riskPts: null,
     }
     // Bougie M15 qui contient l'extrême de la bougie 2
+    // Sans bougies M15 couvrant la bougie 2, le CISD ne peut pas être évalué : on ignore ce CRT
+    if (!L.length || L[0].t > c2.t) continue
     const a = ltfIndexAt(c2.t), b = ltfIndexAt(c2.tEnd)
-    if (b <= a) { out.push(sig); continue }
+    if (b <= a) continue
     let jExt = a
     for (let j = a; j < b; j++) if (bull ? L[j].l < L[jExt].l : L[j].h > L[jExt].h) jExt = j
     // Niveau CISD initial : série « contre » qui contient ou précède l'extrême, sans remonter avant la bougie 1
