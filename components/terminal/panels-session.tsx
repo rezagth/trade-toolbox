@@ -33,6 +33,15 @@ function useNow(stepMs = 1000) {
   return now
 }
 
+/** Autorise les notifications du navigateur (alertes du setup quand le terminal est ouvert mais pas au premier plan). */
+function NotifButton() {
+  const [perm, setPerm] = useState<string>("granted")
+  useEffect(() => { setPerm("Notification" in window ? Notification.permission : "unsupported") }, [])
+  if (perm === "granted" || perm === "unsupported") return null
+  if (perm === "denied") return <span className="t-dim" title="Autorise-les dans les réglages du site de ton navigateur">Notifications bloquées</span>
+  return <button className="t-btn primary" onClick={async () => setPerm(await Notification.requestPermission())}>Activer les alertes</button>
+}
+
 type Stage = "on" | "watch" | "off" | "bad"
 function Cell({ s, children, title }: { s: Stage; children: React.ReactNode; title?: string }) {
   const style: React.CSSProperties = s === "on"
@@ -132,6 +141,7 @@ export function SessionPanel({ go, onPrepare }: { go: (s: string, fn?: string) =
         <span className="t-muted">Paris</span>
         <span>Clôture M15 <b className="t-amber">{countdown(closes.m15 - now)}</b></span>
         <span>Clôture H4 <b className="t-amber">{countdown(closes.h4 - now)}</b> <span className="t-dim">({hm(closes.h4)})</span></span>
+        <NotifButton />
         {next ? <span>Prochaine annonce forte : <b>{next.currency} {next.event}</b> à {hm(next.at)} <span className="t-amber">(dans {countdown(next.at - now)})</span></span> : <span className="t-muted">Aucune annonce forte USD, EUR ou GBP dans les 48 h</span>}
       </div>
       {blocking && (
@@ -159,7 +169,7 @@ export function SessionPanel({ go, onPrepare }: { go: (s: string, fn?: string) =
                   <td className="l" style={{ whiteSpace: "nowrap" }}>
                     {rp ? <>
                       <span className="t-down">Stop {dist(m, rp.risk)}</span>
-                      <span className="t-muted"> · milieu {fmt(rp.rMid, 1)} R · opposé {fmt(rp.rOpp, 1)} R</span>
+                      <span className="t-muted">{rp.rMid > 0 ? ` · milieu ${fmt(rp.rMid, 1)} R` : " · milieu dépassé"} · opposé {fmt(rp.rOpp, 1)} R</span>
                       {rp.live && <span className="t-dim" title="Pas encore d'entrée : distances calculées depuis le prix actuel"> *</span>}
                     </> : <span className="t-dim">—</span>}
                   </td>

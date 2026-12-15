@@ -233,6 +233,61 @@ function useAlertWatcher(push: (m: string) => void) {
   }, [push])
 }
 
+/** Bip court (deux notes) pour les alertes du setup ; le navigateur n'autorise le son qu'après un premier clic. */
+let audio: AudioContext | null = null
+function beep(kind: string) {
+  try {
+    audio ??= new AudioContext()
+    if (audio.state === "suspended") void audio.resume()
+    const notes = kind === "cisd" ? [880, 1320] : kind === "event" ? [660, 440] : [660, 880]
+    notes.forEach((hz, k) => {
+      const o = audio!.createOscillator(), g = audio!.createGain()
+      o.frequency.value = hz
+      g.gain.setValueAtTime(0.0001, audio!.currentTime + k * 0.18)
+      g.gain.exponentialRampToValueAtTime(0.25, audio!.currentTime + k * 0.18 + 0.02)
+      g.gain.exponentialRampToValueAtTime(0.0001, audio!.currentTime + k * 0.18 + 0.16)
+      o.connect(g).connect(audio!.destination)
+      o.start(audio!.currentTime + k * 0.18)
+      o.stop(audio!.currentTime + k * 0.18 + 0.17)
+    })
+  } catch { /* pas de son disponible */ }
+}
+
+/**
+ * Alertes du setup (CRT dans un FVG, CISD clôturé, annonce forte) : vérifiées chaque minute tant que le terminal est ouvert,
+ * notification du navigateur et son. Une alerte n'est montrée qu'une fois ; celles de plus de 30 minutes sont ignorées.
+ */
+const SEEN_KEY = "ttb-setup-alerts-seen"
+function useSetupWatcher(push: (m: string) => void) {
+  useEffect(() => {
+    const unlock = () => { try { audio ??= new AudioContext(); void audio.resume() } catch { /* rien */ } }
+    window.addEventListener("pointerdown", unlock, { once: true })
+    let stop = false
+    const tick = async () => {
+      try {
+        const r = await fetch("/api/terminal/data/sigalerts", { cache: "no-store" })
+        if (!r.ok) return
+        const j = (await r.json()) as { now: number; alerts: { key: string; kind: string; title: string; body: string; at: number }[] }
+        let seen: Record<string, number> = {}
+        try { seen = JSON.parse(localStorage.getItem(SEEN_KEY) ?? "{}") } catch { seen = {} }
+        for (const a of j.alerts) {
+          if (seen[a.key] || stop) continue
+          seen[a.key] = j.now
+          if (a.kind !== "event" && j.now - a.at > 30 * 60_000) continue
+          push(`${a.title} · ${a.body}`)
+          beep(a.kind)
+          if ("Notification" in window && Notification.permission === "granted") new Notification(a.title, { body: a.body, tag: a.key })
+        }
+        for (const [k, t] of Object.entries(seen)) if (j.now - t > 10 * 86_400_000) delete seen[k]
+        localStorage.setItem(SEEN_KEY, JSON.stringify(seen))
+      } catch { /* hors ligne : nouvel essai à la minute suivante */ }
+    }
+    tick()
+    const t = setInterval(tick, 60_000)
+    return () => { stop = true; clearInterval(t); window.removeEventListener("pointerdown", unlock) }
+  }, [push])
+}
+
 export function TerminalApp() {
   const { panels, active, layout, maximized, history } = useTerminal()
   const { update, setActive, setLayout, toggleMax, pushHistory, reset } = useTerminal.getState()
@@ -250,6 +305,7 @@ export function TerminalApp() {
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 8000)
   }, [])
   useAlertWatcher(push)
+  useSetupWatcher(push)
 
   const run = useCallback((raw: string) => {
     const c = parseCommand(raw)
