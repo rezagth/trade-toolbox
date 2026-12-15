@@ -147,3 +147,29 @@ export function feeBreakdown(tx: { transactionType?: string; note?: string; size
   }
   return out
 }
+
+// ─── Arrêt automatique ───────────────────────────────────────────────────────
+/** Baisse au-delà de laquelle le robot n'ouvre plus de position : pire baisse du backtest 2019-2026 (25 R). En simulation,
+ *  une baisse de 22 R en trois mois n'arrive qu'une fois sur cent si le robot fonctionne comme en backtest. */
+export const HALT_R = 25
+
+/** Baisse du compte depuis son plus haut, en R (1 R = RISK_PCT % du plus haut). */
+export function drawdownR(peak: number, equity: number, riskPct = RISK_PCT): number {
+  if (!(peak > 0) || !(riskPct > 0)) return 0
+  return Math.max(0, (peak - equity) / ((peak * riskPct) / 100))
+}
+
+/** Seuils de décision du test démo, fixés le 15/12/2026 avant tout résultat (simulation de 20 000 tirages des trades
+ *  du backtest corrigé 2019-2026). `stop` : sous ce gain moyen par trade, il y a moins de 5 % de chances que le robot
+ *  fonctionne comme en backtest. `go` : au-dessus, moins de 5 % de chances qu'un robot sans avantage fasse aussi bien. */
+export const DECISION = [
+  { n: 100, stop: -0.064, go: 0.143 },
+  { n: 200, stop: -0.02, go: 0.102 },
+  { n: 300, stop: 0.0, go: 0.083 },
+] as const
+
+export function decisionFor(trades: number, exp: number | null): { n: number; stop: number; go: number; verdict: "attendre" | "arrêter" | "réel possible" | "continuer" } {
+  const step = [...DECISION].reverse().find((d) => trades >= d.n)
+  if (!step || exp == null) return { ...DECISION[0], verdict: "attendre" }
+  return { ...step, verdict: exp < step.stop ? "arrêter" : exp > step.go ? "réel possible" : "continuer" }
+}

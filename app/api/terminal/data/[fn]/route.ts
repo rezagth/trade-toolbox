@@ -12,6 +12,7 @@ import { getCalendar, getCommodities, getElections, getFxFundamentals, getGeo, g
 import { getDividends, getEarnings, getFundScreener, getHolders, getQuality, getShortVolume, getValuation } from "@/lib/terminal/fund"
 import { getEventStudy, getHeatmap, getSeasonality } from "@/lib/terminal/synth"
 import { getBot } from "@/lib/terminal/bot"
+import { getCryptoPaper } from "@/lib/terminal/crypto-paper"
 import { getMultiBias, getBiasTrack, recordBias } from "@/lib/terminal/bias"
 import { getHourStats, getScan } from "@/lib/terminal/scan"
 import { getGpr } from "@/lib/terminal/gpr"
@@ -121,6 +122,7 @@ const HANDLERS: Record<string, (q: URLSearchParams, userId: string) => Promise<u
   gpr: async () => getGpr(),
   btrack: async () => getBiasTrack(),
   bot: async () => getBot(),
+  cpaper: async () => getCryptoPaper(),
 }
 
 /** Pourcentage saisi par l'utilisateur (8 = 8 %) converti en fraction, borné. */

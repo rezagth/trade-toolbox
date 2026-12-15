@@ -399,6 +399,22 @@ export async function yahooLast(ticker: string): Promise<{ price: number; name: 
   })
 }
 
+/** Clôtures journalières d'un ticker Yahoo brut sur un an (gardées 1 h), via la même file d'attente polie. */
+export async function yahooDailyRaw(ticker: string): Promise<{ t: number; c: number }[]> {
+  return memo(`yd1y:${ticker}`, (v: { t: number; c: number }[]) => (v.length > 100 ? 3_600_000 : 60_000), async () => {
+    if (Date.now() < yahooCooldownUntil) throw new Error("Yahoo : limite de requêtes")
+    const res = await yahooSlot(() => fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?interval=1d&range=1y`, { headers: { "User-Agent": UA, Accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(15000) }))
+    if (res.status === 429) { yahooCooldownUntil = Date.now() + 30_000; throw new Error("Yahoo : limite de requêtes (429)") }
+    if (!res.ok) throw new Error(`Yahoo ${ticker} : HTTP ${res.status}`)
+    const r = ((await res.json()) as YahooChart).chart?.result?.[0]
+    const q = r?.indicators?.quote?.[0] ?? {}
+    const out: { t: number; c: number }[] = []
+    r?.timestamp?.forEach((t, i) => { const c = q.close?.[i]; if (c != null) out.push({ t, c }) })
+    if (out.length < 60) throw new Error(`Yahoo ${ticker} : historique trop court`)
+    return out
+  })
+}
+
 /** Bougies horaires d'un ticker Yahoo brut : 730 jours (gardés 6 h) complétés par les 5 derniers jours (gardés 10 min). */
 export async function yahooHourlyRaw(ticker: string): Promise<Bar[]> {
   const get = (range: string) => async () => {

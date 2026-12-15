@@ -95,3 +95,23 @@ describe("frais réels du compte", () => {
     expect(f.other).toBe(1000)
   })
 })
+
+import { decisionFor, drawdownR, HALT_R } from "@/lib/terminal/exec-calc"
+
+describe("arrêt automatique et seuils de décision", () => {
+  it("mesure la baisse en R à partir du plus haut", () => {
+    expect(drawdownR(10000, 10000, 0.25)).toBe(0)
+    expect(drawdownR(10000, 9375, 0.25)).toBeCloseTo(25)
+    expect(drawdownR(10000, 10500, 0.25)).toBe(0)
+    expect(drawdownR(0, 100, 0.25)).toBe(0)
+    expect(drawdownR(10000, 9375, 0.25) >= HALT_R).toBe(true)
+  })
+  it("donne le verdict selon le nombre de trades", () => {
+    expect(decisionFor(40, 0.2).verdict).toBe("attendre")
+    expect(decisionFor(100, -0.1).verdict).toBe("arrêter")
+    expect(decisionFor(120, 0.05).verdict).toBe("continuer")
+    expect(decisionFor(150, 0.2).verdict).toBe("réel possible")
+    expect(decisionFor(310, 0.09)).toMatchObject({ n: 300, verdict: "réel possible" })
+    expect(decisionFor(250, 0.09)).toMatchObject({ n: 200, verdict: "continuer" })
+  })
+})

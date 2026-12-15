@@ -18,7 +18,8 @@ export function ExecSection() {
   const [check, setCheck] = useState<Check | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const act = async (action: "pause" | "resume" | "check" | "closeAll" | "retry") => {
+  const act = async (action: "pause" | "resume" | "check" | "closeAll" | "retry" | "rearm") => {
+    if (action === "rearm" && !confirm("Réarmer l'arrêt automatique ? Le robot recommencera à ouvrir des positions, et la baisse sera mesurée à partir du solde actuel.")) return
     if (action === "closeAll" && !confirm("Fermer toutes les positions ouvertes par le robot sur le compte démo et activer l'arrêt d'urgence ?")) return
     if (action === "retry" && !confirm("Ouvrir maintenant, sur le compte démo, les positions que le robot tient encore mais que Capital.com a refusées ? Entrée en retard (prix différent du modèle), même stop que le modèle, 0,25 % de risque.")) return
     setBusy(true); setMsg(null)
@@ -56,6 +57,9 @@ export function ExecSection() {
           Chaque soir de séance, juste après la clôture de New York (dimanche soir pour les signaux du vendredi), le robot ouvre ses nouvelles positions avec un stop garanti posé chez le courtier (obligatoire en France), ferme celles qu&apos;il quitte et remonte le stop suiveur. Risque : {fmt(s.riskPct, 2)} % du solde démo par trade. Jamais d&apos;entrée en retard, un seul passage par soir.
         </p>
       )}
+      {c.configured && (s.halt
+        ? <p className="t-down" style={{ margin: "4px 0" }}><b>Arrêt automatique actif depuis le {when(s.halt.at)}</b> : le compte a baissé de {fmt(s.halt.ddR, 1)} R depuis son plus haut (seuil {s.haltR} R). Plus aucune nouvelle position ; celles déjà ouvertes restent gérées avec leur stop. <button className="t-btn" disabled={busy} onClick={() => act("rearm")}>Réarmer</button></p>
+        : s.ddR != null && <p className="t-dim" style={{ margin: "4px 0" }}>Arrêt automatique : baisse actuelle <b className={s.ddR >= s.haltR * 0.6 ? "t-down" : undefined}>{fmt(s.ddR, 1)} R</b> depuis le plus haut du compte, arrêt à {s.haltR} R (pire baisse du backtest). Il bloque les nouvelles positions, sans fermer celles en cours.</p>)}
       {msg && <p className="t-amber">{msg}</p>}
       {s.brokerError && <p className="t-down">Capital.com : {s.brokerError}</p>}
       {s.broker && (

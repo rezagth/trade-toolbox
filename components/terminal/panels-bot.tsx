@@ -2,6 +2,8 @@
 
 import type { BotState } from "@/lib/terminal/bot"
 import { GROUP_REF } from "@/lib/terminal/bot-calc"
+import type { getCryptoPaper } from "@/lib/terminal/crypto-paper"
+import { DECISION, decisionFor } from "@/lib/terminal/exec-calc"
 import { ErrorBox, fmt, fmtSigned, Kpi, Loading, tone, useApi } from "./ui"
 import { ExecSection } from "./panels-exec"
 
@@ -39,6 +41,48 @@ function TradeRows({ rows, kind }: { rows: T[]; kind: "signal" | "open" | "close
   )
 }
 
+const VERDICT: Record<string, [string, string]> = {
+  attendre: ["Trop tôt pour juger", "t-dim"], continuer: ["Continuer le test (zone d'incertitude)", "t-amber"],
+  arrêter: ["Arrêter : le robot ne se comporte pas comme en backtest", "t-down"], "réel possible": ["Passage en réel envisageable (petit risque)", "t-up"],
+}
+
+/** Seuils de décision fixés le 15/12/2026, avant tout résultat (simulation des trades du backtest corrigé). */
+function DecisionBox({ trades, exp }: { trades: number; exp: number | null }) {
+  const d = decisionFor(trades, exp)
+  const [label, cls] = VERDICT[d.verdict]
+  return (
+    <div className="t-box" style={{ borderColor: "var(--t-amber)", margin: "8px 0" }}>
+      <b>Règle de décision, écrite avant les résultats</b> : <b className={cls}>{label}</b> ({trades} trades clôturés, espérance {r2(exp)}).
+      <table className="t-table" style={{ marginTop: 4 }}>
+        <thead><tr><th>Après</th><th>Arrêter si l&apos;espérance est sous</th><th>Réel envisageable si elle dépasse</th><th className="l">Entre les deux</th></tr></thead>
+        <tbody>{DECISION.map((x) => <tr key={x.n} className={x.n === d.n && d.verdict !== "attendre" ? "t-amber" : undefined}><td>{x.n} trades</td><td>{r2(x.stop)}</td><td>{r2(x.go)}</td><td className="l t-dim">continuer le test</td></tr>)}</tbody>
+      </table>
+      <p className="t-dim" style={{ margin: "4px 0 0" }}>Le hasard pèse lourd : même si le robot vaut vraiment ≈ +0,085 R par trade, il a 17 % de chances d&apos;être négatif après 100 trades, et un robot sans aucun avantage dépasse +0,05 R une fois sur trois. Après 100 trades, le verdict le plus probable est donc « continuer » ; une décision nette demande en général 200 à 300 trades (6 à 9 mois).</p>
+    </div>
+  )
+}
+
+type CP = Awaited<ReturnType<typeof getCryptoPaper>>
+
+/** Suivi sur papier de la tendance crypto (aucun ordre). */
+function CryptoPaperBox() {
+  const { data: c, error } = useApi<CP>("/api/terminal/data/cpaper", 1_800_000)
+  return (
+    <div className="t-box" style={{ margin: "8px 0" }}>
+      <b>Piste à l&apos;essai, sur papier : tendance crypto</b> (recherche v14, la seule nouvelle piste qui tenait après 2021, mais ≈ trois fois moins forte que le robot). On détient BTC ou ETH quand sa moyenne 10 jours est au-dessus de la moyenne 50 jours, sinon on est dehors ; 0,10 % de frais par mouvement. <b>Aucun ordre n&apos;est passé.</b>
+      {error ? <p className="t-down">Données crypto indisponibles : {error}</p> : !c ? <p className="t-dim">Chargement…</p> : (
+        <>
+          <table className="t-table" style={{ marginTop: 4 }}>
+            <thead><tr><th className="l">Pièce</th><th>Dernière clôture</th><th className="l">Position de la règle</th><th>Depuis</th></tr></thead>
+            <tbody>{c.coins.map((x) => <tr key={x.key}><td className="l t-amber">{x.key}</td><td>{x.close == null ? "—" : fmt(x.close, 2)}</td><td className={`l ${x.held ? "t-up" : "t-dim"}`}>{x.held ? "détenu" : "dehors"}</td><td>{frDate(x.since)}</td></tr>)}</tbody>
+          </table>
+          <p className="t-dim" style={{ margin: "4px 0 0" }}>Suivi commencé le {frDate(c.start)} ; {c.basket.days} jour(s) comptés. Panier : <b className={tone(c.basket.total)}>{fmtSigned(c.basket.total * 100, 1)} %</b>, pire baisse {fmt(c.basket.maxDD * 100, 1)} %. À revoir avec le robot à la fin du test.</p>
+        </>
+      )}
+    </div>
+  )
+}
+
 export function BotPanel() {
   const { data: d, error } = useApi<BotState>("/api/terminal/data/bot", 600_000)
   if (error) return <ErrorBox error={error} />
@@ -66,12 +110,7 @@ export function BotPanel() {
         <Kpi label="Positions ouvertes" value={d.open.length} sub={d.skipped ? `${d.skipped} signal(aux) ignoré(s) par la pause` : undefined} />
       </div>
 
-      {fw.trades < 30 && (
-        <div className="t-box" style={{ borderColor: "var(--t-amber)", margin: "8px 0" }}>
-          Le test vient de commencer. Comptez 2 à 3 mois (environ 60 à 100 trades) avant de juger : avec une espérance de {fmtSigned(bt.exp, 2)} R par trade, quelques dizaines de trades ne suffisent pas à distinguer un avantage réel de la chance.
-          Signal d&apos;alarme à surveiller : une espérance négative après 100 trades, ou des gagnants nettement sous 60 %.
-        </div>
-      )}
+      <DecisionBox trades={fw.trades} exp={fw.exp} />
 
       <div className="t-h">Forex contre indices et métaux (la question à trancher à la fin du test)</div>
       <table className="t-table">
@@ -156,6 +195,7 @@ export function BotPanel() {
         Règles du backtest reprises telles quelles : risque de 1 % par trade (0,5 % conseillé au début en réel), stop 2 ou 3 ATR(10) touché en journée, spread et financement de nuit comptés,
         plus aucune nouvelle entrée dans un mois où les trades clôturés font −3 %. Ce suivi ne passe aucun ordre réel ; l&apos;exécution démo, en haut, passe des ordres fictifs sur le compte démo. Rien ici ne constitue un conseil en investissement.
       </p>
+      <CryptoPaperBox />
     </div>
   )
 }
