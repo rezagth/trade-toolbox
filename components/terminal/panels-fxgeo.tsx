@@ -4,7 +4,7 @@ import { Fragment, useMemo, useState } from "react"
 import type { getCalendar, getCommodities, getElections, getFxFundamentals, getGeo, getNews, getStrength } from "@/lib/terminal/fxgeo"
 import type { Go } from "./panels-market"
 import { releaseKey } from "@/lib/terminal/fxfund-calc"
-import { ReactionCell, ReactionTable, useReactions } from "./panels-fxfund"
+import { ReactionCell, ReactionSheet, ReactionTable, useReactions } from "./panels-fxfund"
 import { ago, Dial, ErrorBox, fmt, fmtSigned, Gauge, Kpi, LineChart, Loading, parisTime, SourceNote, Spark, Tabs, tone, useApi } from "./ui"
 
 type R<F extends (...a: never[]) => unknown> = Awaited<ReturnType<F>>
@@ -276,6 +276,7 @@ export function CalendarPanel() {
   const [impact, setImpact] = useState<"high" | "medium" | "all">("medium")
   const [ccy, setCcy] = useState<string>("all")
   const [showReact, setShowReact] = useState(false)
+  const [open, setOpen] = useState<string | null>(null)
   const react = useReactions()
   const rows = useMemo(() => (d?.items ?? []).filter((e) => (impact === "all" || (impact === "high" ? e.impact === "high" : e.impact !== "low")) && (ccy === "all" || e.currency === ccy)), [d, impact, ccy])
   if (error) return <ErrorBox error={error} />
@@ -295,7 +296,7 @@ export function CalendarPanel() {
       </div>
       {showReact && <ReactionTable r={react.data} error={react.error} />}
       <table className="t-table">
-        <thead><tr><th className="l">Heure</th><th className="l">Devise</th><th className="l">Annonce</th>{hasActual && <th>Réel</th>}<th>Prévision</th><th>Précédent</th><th title="Mouvement médian de l'EURUSD dans l'heure et demie suivant les publications passées">Réaction EURUSD</th></tr></thead>
+        <thead><tr><th className="l">Heure</th><th className="l">Devise</th><th className="l">Annonce</th>{hasActual && <th>Réel</th>}<th>Prévision</th><th>Précédent</th><th title="Mouvement médian de ton marché principal (US100 pour le dollar, EURUSD pour l'euro, GBPUSD pour la livre) dans l'heure et demie suivant les publications passées. Clique une ligne pour la fiche complète.">Réaction habituelle</th></tr></thead>
         <tbody>
           {rows.map((e) => {
             const dlabel = new Date(e.at).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long" })
@@ -305,15 +306,16 @@ export function CalendarPanel() {
             return (
               <Fragment key={e.id}>
                 {head && <tr><td colSpan={cols} className="l t-amber" style={{ background: "#111", textTransform: "capitalize" }}>{dlabel}</td></tr>}
-                <tr style={{ opacity: past ? 0.55 : 1 }}>
+                <tr style={{ opacity: past ? 0.55 : 1, cursor: releaseKey(e.event, e.currency) ? "pointer" : undefined }} onClick={() => { const k = releaseKey(e.event, e.currency); if (k) setOpen(open === e.id ? null : e.id) }}>
                   <td className="l">{new Date(e.at).toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" })}</td>
                   <td className="l"><span style={{ display: "inline-block", width: 6, height: 6, marginRight: 4, background: e.impact === "high" ? "var(--t-down)" : e.impact === "medium" ? "var(--t-amber)" : "#555" }} />{e.currency}</td>
                   <td className="l" style={{ whiteSpace: "normal" }}>{e.event}</td>
                   {hasActual && <td><b>{e.actual ?? ""}</b></td>}
                   <td>{e.forecast ?? ""}</td>
                   <td className="t-muted">{e.previous ?? ""}</td>
-                  <ReactionCell r={react.data} k={releaseKey(e.event, e.currency)} />
+                  <ReactionCell r={react.data} k={releaseKey(e.event, e.currency)} currency={e.currency} />
                 </tr>
+                {open === e.id && releaseKey(e.event, e.currency) && <tr><td colSpan={cols} className="l" style={{ padding: 0 }}><ReactionSheet r={react.data} k={releaseKey(e.event, e.currency)!} /></td></tr>}
               </Fragment>
             )
           })}

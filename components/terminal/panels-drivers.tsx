@@ -2,7 +2,8 @@
 
 import { useState } from "react"
 import type { driversView, heavyEarningsView } from "@/lib/terminal/drivers"
-import { Card, ErrorBox, fmt, fmtSigned, Loading, Pill, Spark, Tabs, useApi } from "./ui"
+import type { getIndexValuation } from "@/lib/terminal/index-val"
+import { Card, ErrorBox, fmt, fmtSigned, Kpi, LineChart, Loading, Pill, Spark, Tabs, useApi } from "./ui"
 
 type Drv = Awaited<ReturnType<typeof driversView>>
 type Ern = Awaited<ReturnType<typeof heavyEarningsView>>
@@ -94,11 +95,36 @@ function Earnings() {
 
 /** Moteurs de tes marchés (corrélations glissantes) et résultats des poids lourds des indices US. */
 export function DriversPanel() {
-  const [tab, setTab] = useState<"drv" | "ern">("drv")
+  const [tab, setTab] = useState<"drv" | "ern" | "val">("drv")
   return (
     <div>
-      <div className="t-bar"><Tabs value={tab} options={[["drv", "Moteurs (corrélations)"], ["ern", "Résultats des poids lourds"]]} onChange={setTab} /></div>
-      {tab === "drv" ? <Drivers /> : <Earnings />}
+      <div className="t-bar"><Tabs value={tab} options={[["drv", "Moteurs (corrélations)"], ["ern", "Résultats des poids lourds"], ["val", "Valorisation du S&P 500"]]} onChange={setTab} /></div>
+      {tab === "drv" ? <Drivers /> : tab === "ern" ? <Earnings /> : <Valuation />}
+    </div>
+  )
+}
+
+type Val = Awaited<ReturnType<typeof getIndexValuation>>
+
+/** Prime de risque implicite du S&P 500 : ce que les actions rapportent en plus des obligations d'État. */
+function Valuation() {
+  const { data: d, error } = useApi<Val>("/api/terminal/data/idxval", 3_600_000)
+  if (error) return <ErrorBox error={error} />
+  if (!d) return <Loading text="Prime de risque mensuelle de NYU Stern…" />
+  const month = new Date(d.date + "T12:00:00Z").toLocaleDateString("fr-FR", { month: "long", year: "numeric" })
+  return (
+    <div className="t-pad">
+      <div className="t-kpis">
+        <Kpi label={`Prime de risque (${month})`} value={`${fmt(d.erp, 2)} %`} sub={`plus basse que ${fmt(100 - d.rank10, 0)} % des mois sur 10 ans`} cls={d.rank10 <= 20 ? "t-down" : d.rank10 >= 80 ? "t-up" : ""} />
+        <Kpi label="Estimée au cours du jour" value={d.erpNow != null ? `${fmt(d.erpNow, 2)} %` : "—"} sub={d.spxNow != null ? `S&P 500 à ${fmt(d.spxNow, 0)}, flux et taux du mois` : undefined} />
+        <Kpi label="Taux à 10 ans US" value={`${fmt(d.tbond, 2)} %`} sub={`début ${month}`} />
+        <Kpi label="Rendement des flux" value={d.cfYield != null ? `${fmt(d.cfYield, 2)} %` : "—"} sub="dividendes et rachats sur 12 mois / indice" />
+        <Kpi label="Croissance attendue" value={d.growth != null ? `${fmt(d.growth, 1)} %` : "—"} sub="des bénéfices, par an sur 5 ans (consensus)" />
+      </div>
+      <p style={{ whiteSpace: "normal", margin: "10px 0" }}>{d.read}</p>
+      <div className="t-h">Prime de risque et taux à 10 ans sur 10 ans</div>
+      <LineChart series={[{ name: "Prime de risque", color: "#ff9e1b", points: d.history }, { name: "Taux 10 ans", color: "#4ea4ff", points: d.tbondHist, dashed: true }]} unitLeft="%" />
+      <p className="t-dim" style={{ whiteSpace: "normal" }}>La prime de risque est le rendement attendu des actions moins le taux sans risque : plus elle est basse, plus l&apos;indice est cher par rapport aux obligations. Chiffre publié chaque début de mois ; l&apos;estimation du jour suppose flux et taux inchangés. Le Nasdaq 100 et le Dow Jones n&apos;ont pas d&apos;équivalent gratuit et fiable : ils suivent en général le S&amp;P 500 sur ce terrain. Source : {d.source}.</p>
     </div>
   )
 }

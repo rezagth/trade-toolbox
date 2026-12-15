@@ -22,6 +22,7 @@ import { getMultiBias, getBiasTrack, recordBias } from "@/lib/terminal/bias"
 import { getHourStats, getScan } from "@/lib/terminal/scan"
 import { getGpr } from "@/lib/terminal/gpr"
 import { getFedPath, getGlobalLiquidity, getMacroRegimes, getSurpriseIndex } from "@/lib/terminal/macro-adv"
+import { getIndexValuation } from "@/lib/terminal/index-val"
 import { getBiasBoard, getCurrencyProfile, getEventReactions, getRateSpread, getRatePricing } from "@/lib/terminal/fxfund"
 
 export const dynamic = "force-dynamic"
@@ -137,6 +138,7 @@ const HANDLERS: Record<string, (q: URLSearchParams, userId: string) => Promise<u
     return b
   },
   calreact: async () => getEventReactions(),
+  idxval: async () => getIndexValuation(),
   // Biais multi-actifs
   abias: async (q) => { const r = resolveSymbol(sym(q)); if (!r) throw new Error("Symbole inconnu"); return assetBiasView(r.symbol, q.get("deep") === "1") },
   mbias: async (q) => getMultiBias(q.get("g") ?? "Indices"),

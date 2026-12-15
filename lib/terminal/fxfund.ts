@@ -10,7 +10,9 @@ import { cotByCcy, getFxFundamentals, getStrength } from "./fxgeo"
 import { marketRates, pairSpread, pricingOf, type CcyRates } from "./fxrates"
 import { ffCalendar, getCentralBanks, getWorld, RATE_EVENT, worldBank } from "./world"
 import { byCcy, COUNTRIES } from "./world-calc"
-import { changeSince, nyToUtc, releaseReaction, spreadVsPrice, tradesVsSpread, US_RELEASES, type Dated } from "./fxfund-calc"
+import { archivedRows } from "./macro-adv"
+import { getOfficialDetail } from "./eurouk"
+import { changeSince, euToUtc, nyToUtc, OTHER_RELEASES, releaseReaction, spreadVsPrice, surpriseEffect, tradesVsSpread, US_RELEASES, type Dated } from "./fxfund-calc"
 
 const H = 3_600_000
 const DAY = 86_400_000
@@ -44,8 +46,9 @@ type Point = { text: string; tone: 1 | 0 | -1 }
 export async function getCurrencyProfile(ccy: string) {
   const c = byCcy(ccy)
   if (!c || !FX_CCYS.includes(ccy)) throw new Error(`Devises couvertes : ${FX_CCYS.join(", ")}`)
-  const [world, mkt, cb, cal, cot, strength, ca] = await Promise.all([
+  const [world, mkt, cb, cal, cot, strength, ca, official] = await Promise.all([
     getWorld(), marketRates(), getCentralBanks().catch(() => null), ffCalendar(), getCot().catch(() => []), getStrength().catch(() => null), worldBank("BN.CAB.XOKA.GD.ZS"),
+    getOfficialDetail(ccy).catch(() => null),
   ])
   const row = world.rows.find((r) => r.ccy === ccy) ?? null
   const r = mkt[ccy]
@@ -76,12 +79,19 @@ export async function getCurrencyProfile(ccy: string) {
   if (m1?.rank) pts.push({ text: `Force relative sur 1 mois : ${m1.rank}e sur ${m1.of}`, tone: m1.rank <= 2 ? 1 : m1.rank >= m1.of - 1 ? -1 : 0 })
   const caLast = last(caObs)
   if (caLast) pts.push({ text: `Balance courante ${caLast.value >= 0 ? "excédentaire" : "déficitaire"} (${f1(caLast.value)} % du PIB, ${caLast.date.slice(0, 4)}) : ${caLast.value >= 0 ? "la devise est structurellement demandée" : "le pays dépend des capitaux étrangers"}`, tone: caLast.value >= 1 ? 1 : caLast.value <= -2 ? -1 : 0 })
+  // Détail officiel (zone euro, Royaume-Uni) : plus récent et plus fin que les séries OCDE
+  if (official) {
+    const ix = pts.findIndex((p) => /^Inflation à /.test(p.text))
+    if (ix >= 0 && official.points.some((p) => /sous-jacente/.test(p.text))) pts.splice(ix, 1)
+    pts.unshift(...official.points)
+  }
   const score = pts.length ? pts.reduce((s, p) => s + p.tone, 0) / pts.length : 0
 
   return {
     ccy, name: c.name, flag: c.flag, cb: c.cb, cbName: c.cbName,
     verdict: { score, label: score > 0.2 ? "Fondamentaux favorables" : score < -0.2 ? "Fondamentaux défavorables" : "Fondamentaux mitigés" },
     points: pts,
+    official,
     macro: row, bank, lastChange: cbRow?.lastChange ?? null, tone: cbRow?.tone ?? null, feed,
     curves: {
       policy: trim(r?.policy, 400), y2: r?.y2 ? { ...r.y2, obs: trim(r.y2.obs, 400) } : null,
@@ -171,7 +181,8 @@ export async function getBiasBoard(userId: string | null) {
 }
 
 // ─── Réaction moyenne aux annonces américaines ──────────────────────────────
-const REACT_ASSETS = ["EURUSD", "USDJPY", "XAUUSD"]
+/** Les marchés tradés. */
+const REACT_ASSETS = ["US500", "NAS100", "US30", "EURUSD", "GBPUSD", "XAUUSD"]
 
 function fredReleaseDates(id: number): Promise<string[]> {
   const key = process.env.FRED_API_KEY
@@ -185,22 +196,45 @@ function fredReleaseDates(id: number): Promise<string[]> {
 export async function getEventReactions() {
   const today = new Date().toISOString().slice(0, 10)
   const from = new Date(Date.now() - 740 * DAY).toISOString().slice(0, 10)
-  const [hist, fomc, ...dates] = await Promise.all([
+  const [hist, fomc, arch, ...dates] = await Promise.all([
     mapLimit(REACT_ASSETS, 1, async (s) => ({ s, h: await hourlyHistory(s) })),
     fomcDates().catch(() => [] as string[]),
+    archivedRows().catch(() => []),
     ...US_RELEASES.map((r) => (r.fred ? fredReleaseDates(r.fred) : Promise.resolve([] as string[]))),
   ])
-  const releases = US_RELEASES.map((r, i) => {
+  const archOf = (cur: string, match: RegExp) => arch.filter((a) => a.currency === cur && match.test(a.event))
+  const build = (key: string, label: string, time: string, times: number[], archived: { at: number; actual: number; forecast: number }[]) => {
+    const uniq = [...new Set(times.map((t) => Math.floor(t / 60_000) * 60_000))].sort((a, b) => a - b)
+    const byAsset = Object.fromEntries(hist.map(({ s, h }) => {
+      const r = releaseReaction(h.bars, uniq)
+      const price = h.bars.at(-1)?.c ?? null
+      if (!r) return [s, null]
+      const { moves, ...rest } = r
+      return [s, { ...rest, price, surprise: surpriseEffect(moves, archived) }]
+    }))
+    return { key, label, time, count: uniq.length, byAsset }
+  }
+  const us = US_RELEASES.map((r, i) => {
     const ds = (r.fomc ? fomc : dates[i]).filter((d) => d >= from && d <= today)
-    const times = ds.map((d) => nyToUtc(d, r.hh, r.mm, usDst))
-    const byAsset = Object.fromEntries(hist.map(({ s, h }) => [s, releaseReaction(h.bars, times)]))
-    return { key: r.key, label: r.label, time: `${String(r.hh).padStart(2, "0")}:${String(r.mm).padStart(2, "0")} à New York`, count: ds.length, byAsset }
+    const a = archOf("USD", r.match)
+    // Dates FRED (si la clé existe) complétées par les dates archivées
+    const times = [...ds.map((d) => nyToUtc(d, r.hh, r.mm, usDst)), ...a.map((x) => x.at)].filter((t) => t < Date.now())
+    return build(r.key, r.label, `${String(r.hh).padStart(2, "0")}:${String(r.mm).padStart(2, "0")} à New York`, times, a)
   })
+  const other = OTHER_RELEASES.map((r) => {
+    const a = archOf(r.currency, r.match)
+    const k = r.known
+    const official = k ? k.dates.filter((d) => d >= from).map((d) => euToUtc(d, k.hh, k.mm, k.winterOffset)) : []
+    const time = k ? `${k.hh}:${String(k.mm).padStart(2, "0")} heure de ${k.winterOffset ? "Francfort" : "Londres"}` : r.currency === "EUR" ? "heure de l'annonce (zone euro)" : "heure de l'annonce (Londres)"
+    return build(r.key, r.label, time, [...official, ...a.map((x) => x.at)].filter((t) => t < Date.now()), a)
+  })
+  const releases = [...us, ...other]
   return {
     assets: REACT_ASSETS, releases,
     sources: Object.fromEntries(hist.map(({ s, h }) => [s, h.source])),
     missingKey: !process.env.FRED_API_KEY,
-    note: "Mouvement de l'ouverture de la bougie horaire de l'annonce à la clôture de la suivante (environ 1 h 30), sur les 2 dernières années.",
+    note: "Mouvement de l'ouverture de la bougie horaire de l'annonce à la clôture de la suivante (environ 1 h 30), et sur 4 heures, sur les 2 dernières années.",
+    archiveSince: arch.length ? new Date(Math.min(...arch.map((a) => a.at))).toISOString().slice(0, 10) : null,
   }
 }
 

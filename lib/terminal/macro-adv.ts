@@ -61,6 +61,12 @@ export async function archiveCalendar() {
   return { added }
 }
 
+/** Toutes les annonces archivées (réel et prévision chiffrés). */
+export async function archivedRows() {
+  await archiveCalendar().catch(() => null)
+  return (await kvList<Archived[]>("calarch:v1:")).flatMap((m) => m.data)
+}
+
 export async function getSurpriseIndex() {
   await archiveCalendar().catch(() => null)
   const months = await kvList<Archived[]>("calarch:v1:")

@@ -1,4 +1,5 @@
 import "server-only"
+import { parseEurostat } from "./eurouk-calc"
 import { getScreener } from "./boards"
 import { perf, sma } from "./indicators"
 import { fredSeries } from "./macro"
@@ -122,6 +123,23 @@ async function ecb(flowKey: string): Promise<Obs[]> {
   }, { valid: (v) => v.length > 0 }).catch(() => [])
 }
 
+/**
+ * Inflation de la zone euro : la série ICP de la BCE s'est arrêtée en décembre 2025 (changement de méthode d'Eurostat).
+ * Nouvelle série Eurostat (ECOICOP v2), complétée par l'ancienne pour l'historique.
+ */
+async function eurostatHicp(): Promise<Obs[]> {
+  const [fresh, old] = await Promise.all([
+    cached("eurostat", "hicp-v2-EA", 12 * H, async () => {
+      const j = await fetchJson<{ value?: Record<string, number>; dimension?: { time?: { category?: { index?: Record<string, number> } } } }>(
+        "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/prc_hicp_minr?geo=EA&unit=RCH_A&coicop18=TOTAL&sinceTimePeriod=2023-01", 30000, { "User-Agent": "TradeToolbox" })
+      return parseEurostat(j).map((o) => ({ date: `${o.date}-15`, value: o.value }))
+    }, { valid: (v) => v.length > 0 }).catch(() => [] as Obs[]),
+    ecb("ICP/M.U2.N.000000.4.ANR"),
+  ])
+  const seen = new Set(fresh.map((o) => o.date))
+  return [...old.filter((o) => !seen.has(o.date)), ...fresh].sort((a, b) => a.date.localeCompare(b.date))
+}
+
 /** Indicateurs annuels de la Banque mondiale pour les 9 économies (dernières valeurs disponibles). */
 export async function worldBank(indicator: string): Promise<Record<string, Obs[]>> {
   return cached("worldbank", indicator, 7 * 24 * H, async () => {
@@ -155,7 +173,7 @@ export async function ffCalendar(): Promise<CalItem[]> {
 export async function getWorld() {
   const [rates, cpi, une, gdp, cli, debt, eaHicp, eaUne] = await Promise.all([
     bisRates(), oecd("cpi"), oecd("une"), oecd("gdp"), oecd("cli"), quick(worldBank("GC.DOD.TOTL.GD.ZS"), 12000, {} as Record<string, Obs[]>),
-    ecb("ICP/M.U2.N.000000.4.ANR"), ecb("LFSI/M.I9.S.UNEHRT.TOTAL0.15_74.T"),
+    eurostatHicp(), ecb("LFSI/M.I9.S.UNEHRT.TOTAL0.15_74.T"),
   ])
   const pick = (m: Record<string, Obs[]>, k: string, override?: Obs[]) => (override?.length && (!m[k]?.length || override.at(-1)!.date >= m[k].at(-1)!.date) ? override : m[k] ?? [])
   // Une série arrêtée depuis plus de 13 mois (Japon dans l'OCDE, par exemple) est écartée plutôt que de fausser le taux réel.

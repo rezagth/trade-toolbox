@@ -200,13 +200,16 @@ export function releaseReaction(bars: HourBar[], releases: number[]) {
     while (lo <= hi) { const mid = (lo + hi) >> 1; if (bars[mid].t <= s) { best = mid; lo = mid + 1 } else hi = mid - 1 }
     return best
   }
-  const moves: { at: number; movePct: number; rangePct: number }[] = []
+  const moves: { at: number; movePct: number; rangePct: number; move4Pct: number | null }[] = []
   for (const r of releases) {
     const i = idxOf(r)
     if (i < 0 || i + 1 >= bars.length) continue
     const b0 = bars[i], b1 = bars[i + 1]
     if (r / 1000 - b0.t > 3600 || b1.t - b0.t > 3 * 3600) continue // trou de données (week-end, jour férié)
-    moves.push({ at: r, movePct: (b1.c / b0.o - 1) * 100, rangePct: ((Math.max(b0.h, b1.h) - Math.min(b0.l, b1.l)) / b0.o) * 100 })
+    // Sur 4 heures : de l'ouverture de la bougie de l'annonce à la clôture de la 4e, si les bougies se suivent
+    const b3 = bars[i + 3]
+    const move4Pct = b3 && b3.t - b0.t <= 5 * 3600 ? (b3.c / b0.o - 1) * 100 : null
+    moves.push({ at: r, movePct: (b1.c / b0.o - 1) * 100, rangePct: ((Math.max(b0.h, b1.h) - Math.min(b0.l, b1.l)) / b0.o) * 100, move4Pct })
   }
   if (!moves.length) return null
   const normal: number[] = []
@@ -217,9 +220,57 @@ export function releaseReaction(bars: HourBar[], releases: number[]) {
   return {
     n: moves.length, avgAbsPct: mean(absMoves), medAbsPct: med(absMoves), avgRangePct: mean(moves.map((m) => m.rangePct)),
     normalPct: base, ratio: base ? med(absMoves) / base : null, upShare: moves.filter((m) => m.movePct > 0).length / moves.length,
+    medAbs4Pct: (() => { const v = moves.flatMap((m) => (m.move4Pct == null ? [] : [Math.abs(m.move4Pct)])); return v.length ? med(v) : null })(),
     last: moves.slice(-6).reverse(),
+    moves,
   }
 }
+
+/**
+ * Effet de la surprise : parmi les publications archivées (réel et prévision ForexFactory), part des hausses
+ * du marché dans l'heure et demie quand le chiffre bat la prévision, et quand il la manque.
+ */
+export function surpriseEffect(moves: { at: number; movePct: number }[], archived: { at: number; actual: number; forecast: number }[]) {
+  const byAt = new Map(moves.map((m) => [Math.floor(m.at / 60_000), m.movePct]))
+  const beat: number[] = [], miss: number[] = []
+  for (const a of archived) {
+    const mv = byAt.get(Math.floor(a.at / 60_000))
+    if (mv == null || a.actual === a.forecast) continue
+    ;(a.actual > a.forecast ? beat : miss).push(mv)
+  }
+  const up = (v: number[]) => (v.length ? v.filter((x) => x > 0).length / v.length : null)
+  return { nBeat: beat.length, upIfBeat: up(beat), nMiss: miss.length, upIfMiss: up(miss) }
+}
+
+/** Heure d'été européenne : du dernier dimanche de mars au dernier dimanche d'octobre. */
+export function euDst(y: number, m: number, d: number): boolean {
+  const lastSun = (mo: number) => { const x = new Date(Date.UTC(y, mo, 0)); return x.getUTCDate() - x.getUTCDay() }
+  if (m < 3 || m > 10) return false
+  if (m > 3 && m < 10) return true
+  return m === 3 ? d >= lastSun(3) : d < lastSun(10)
+}
+
+/** Heure UTC d'une annonce publiée à `hh:mm` heure de Francfort (1) ou de Londres (0). */
+export function euToUtc(date: string, hh: number, mm: number, winterOffset: 0 | 1): number {
+  const [y, m, d] = date.split("-").map(Number)
+  return Date.UTC(y, m - 1, d, hh - winterOffset - (euDst(y, m, d) ? 1 : 0), mm)
+}
+
+/** Réunions de politique monétaire (dates officielles vérifiées sur ecb.europa.eu et bankofengland.co.uk). */
+export const ECB_DATES = ["2025-01-30", "2025-03-06", "2025-04-17", "2025-06-05", "2025-07-24", "2025-09-11", "2025-10-30", "2025-12-18", "2026-02-05", "2026-03-19", "2026-04-30", "2026-06-11", "2026-07-23", "2026-09-10", "2026-10-29", "2026-12-17"]
+export const BOE_DATES = ["2025-02-06", "2025-03-20", "2025-05-08", "2025-06-19", "2025-08-07", "2025-09-18", "2025-11-06", "2025-12-18", "2026-02-05", "2026-03-19", "2026-04-30", "2026-06-18", "2026-07-30", "2026-09-17", "2026-11-05", "2026-12-17"]
+
+/** Annonces hors États-Unis suivies : dates officielles pour les banques centrales, archive du calendrier pour le reste. */
+export const OTHER_RELEASES: { key: string; label: string; currency: string; match: RegExp; known?: { dates: string[]; hh: number; mm: number; winterOffset: 0 | 1 } }[] = [
+  { key: "ecb", label: "Décision de la BCE", currency: "EUR", match: /main refinancing rate|deposit facility rate|monetary policy statement/i, known: { dates: ECB_DATES, hh: 14, mm: 15, winterOffset: 1 } },
+  { key: "eucpi", label: "Inflation zone euro (flash)", currency: "EUR", match: /\bcpi\b/i },
+  { key: "eupmi", label: "PMI zone euro", currency: "EUR", match: /\bpmi\b/i },
+  { key: "boe", label: "Décision de la BoE", currency: "GBP", match: /official bank rate|monetary policy summary|mpc official/i, known: { dates: BOE_DATES, hh: 12, mm: 0, winterOffset: 0 } },
+  { key: "ukcpi", label: "Inflation Royaume-Uni", currency: "GBP", match: /\bcpi\b/i },
+  { key: "ukjobs", label: "Emploi Royaume-Uni", currency: "GBP", match: /claimant count|unemployment rate|average earnings/i },
+  { key: "ukgdp", label: "PIB Royaume-Uni", currency: "GBP", match: /\bgdp\b/i },
+  { key: "ukpmi", label: "PMI Royaume-Uni", currency: "GBP", match: /\bpmi\b/i },
+]
 
 /** Heure de publication en UTC d'une annonce américaine publiée à `hh:mm` heure de New York. */
 export function nyToUtc(date: string, hh: number, mm: number, dst: (y: number, m: number, d: number) => boolean): number {
@@ -267,10 +318,10 @@ export const US_RELEASES: { key: string; label: string; fred?: number; fomc?: bo
   { key: "fomc", label: "Décision du FOMC", fomc: true, hh: 14, mm: 0, match: /federal funds rate|fomc statement/i },
 ]
 
-/** Clé de la publication suivie correspondant à une annonce du calendrier (dollar uniquement). */
+/** Clé de la publication suivie correspondant à une annonce du calendrier (dollar, euro, livre). */
 export function releaseKey(event: string, currency: string): string | null {
-  if (currency !== "USD") return null
-  return US_RELEASES.find((r) => r.match.test(event))?.key ?? null
+  if (currency === "USD") return US_RELEASES.find((r) => r.match.test(event))?.key ?? null
+  return OTHER_RELEASES.find((r) => r.currency === currency && r.match.test(event))?.key ?? null
 }
 
 /** Indice COT d'une paire à partir des indices par devise (spéculateurs acheteurs de la devise, de 0 à 100 ; le dollar via l'indice dollar). */

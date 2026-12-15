@@ -69,6 +69,25 @@ export function CurrencyPanel({ symbol, go }: { symbol: string; go: Go }) {
           <Kpi label="COT" value={d.cot != null ? `${fmt(d.cot, 0)}/100` : "—"} sub="spéculateurs acheteurs de la devise" />
         </div>
 
+        {d.official && (
+          <>
+            <div className="t-h" style={{ marginTop: 10 }}>Chiffres officiels détaillés ({d.official.source})</div>
+            <table className="t-table">
+              <thead><tr><th className="l">Indicateur</th><th>Dernier</th><th className="l">Période</th><th>Précédent</th><th>Sur 3 publications</th><th className="l">Tendance</th></tr></thead>
+              <tbody>{d.official.indicators.map((i) => (
+                <tr key={i.key}>
+                  <td className="l">{i.label}{i.note ? <span className="t-dim"> · {i.note}</span> : null}</td>
+                  <td><b>{i.last != null ? `${fmt(i.last, 1)} %` : "—"}</b></td>
+                  <td className="l t-dim">{i.date ?? "indisponible"}</td>
+                  <td className="t-muted">{i.prev != null ? `${fmt(i.prev, 1)} %` : "—"}</td>
+                  <td className={i.chg3 == null ? "" : i.key === "une" ? tone(-i.chg3) : tone(i.chg3)}>{i.chg3 != null ? `${fmtSigned(i.chg3, 1)} pt` : "—"}</td>
+                  <td className="l"><Spark data={i.spark} /></td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </>
+        )}
+
         <div className="t-h" style={{ marginTop: 10 }}>Taux directeur et taux de marché</div>
         <LineChart series={series} unitLeft="%" />
         <p className="t-dim">Quand le taux à 2 ans passe nettement au-dessus du taux directeur, le marché anticipe des hausses ; en dessous, des baisses. Sources : {[d.curves.y2?.source, d.curves.m3?.source, "BRI"].filter(Boolean).join(", ")}.</p>
@@ -263,12 +282,53 @@ export function useReactions() {
   return useApi<Reactions>(`${D}calreact`, 0)
 }
 
-export function ReactionCell({ r, k }: { r: Reactions | null; k: string | null }) {
+/** Marché principal touché par une annonce selon sa devise. */
+export const MAIN_FOR: Record<string, string> = { USD: "NAS100", EUR: "EURUSD", GBP: "GBPUSD" }
+const SHORT: Record<string, string> = { US500: "US500", NAS100: "US100", US30: "US30", EURUSD: "EURUSD", GBPUSD: "GBPUSD", XAUUSD: "Or" }
+type RA = NonNullable<Reactions["releases"][number]["byAsset"][string]>
+const pts = (a: RA, pct: number | null) => (pct == null || a.price == null ? null : (pct / 100) * a.price)
+const ptsTxt = (sym: string, v: number | null) => (v == null ? "—" : /USD$/.test(sym) && sym !== "XAUUSD" ? `${fmt(v * 10_000, 0)} pips` : `${fmt(v, sym === "XAUUSD" ? 1 : 0)} pts`)
+
+export function ReactionCell({ r, k, currency }: { r: Reactions | null; k: string | null; currency?: string }) {
   if (!k || !r) return <td className="t-dim">{k && !r ? "…" : ""}</td>
   const rel = r.releases.find((x) => x.key === k)
-  const e = rel?.byAsset.EURUSD
-  if (!e) return <td className="t-dim">—</td>
-  return <td title={`EURUSD : ${fmt(e.medAbsPct, 2)} % en médiane sur ${e.n} publications, ${fmt(e.ratio, 1)} fois une heure normale`}><b className={(e.ratio ?? 0) >= 4 ? "t-down" : (e.ratio ?? 0) >= 2 ? "t-amber" : ""}>{fmt(e.medAbsPct, 2)} %</b> <span className="t-dim">×{fmt(e.ratio, 1)}</span></td>
+  const sym = MAIN_FOR[currency ?? "USD"] ?? "NAS100"
+  const e = rel?.byAsset[sym]
+  if (!e) return <td className="t-dim" title="Pas encore assez de publications mesurées">—</td>
+  return <td title={`${SHORT[sym]} : ${ptsTxt(sym, pts(e, e.medAbsPct))} en 1 h 30 (médiane sur ${e.n} publications, ${fmt(e.ratio, 1)} fois une heure normale) · clique la ligne pour les 6 marchés`}><b className={(e.ratio ?? 0) >= 4 ? "t-down" : (e.ratio ?? 0) >= 2 ? "t-amber" : ""}>{ptsTxt(sym, pts(e, e.medAbsPct))}</b> <span className="t-dim">{SHORT[sym]} ×{fmt(e.ratio, 1)}</span></td>
+}
+
+/** Fiche d'une annonce : réaction de tes 6 marchés sur 1 h 30 et 4 h, et effet de la surprise. */
+export function ReactionSheet({ r, k }: { r: Reactions | null; k: string }) {
+  const rel = r?.releases.find((x) => x.key === k)
+  if (!r) return <Loading text="Deux ans d'historique horaire…" />
+  if (!rel) return null
+  const pct = (v: number | null) => (v == null ? "—" : `${Math.round(v * 100)} %`)
+  return (
+    <div className="t-sans" style={{ padding: "8px 10px", background: "#0b0b0b", borderLeft: "2px solid var(--t-amber)" }}>
+      <div style={{ marginBottom: 6 }}><b>{rel.label}</b> <span className="t-dim">· {rel.count} publication(s) mesurée(s) · {rel.time}</span></div>
+      <table className="t-table" style={{ maxWidth: 900 }}>
+        <thead><tr><th className="l">Marché</th><th>En 1 h 30 (médiane)</th><th>En 4 h (médiane)</th><th>Face à une heure normale</th><th>Hausse après</th><th title="Calculé sur les publications archivées par le terminal, avec réel et prévision">Si le chiffre bat la prévision</th><th>S&apos;il la manque</th></tr></thead>
+        <tbody>{r.assets.map((a) => {
+          const e = rel.byAsset[a]
+          if (!e) return <tr key={a}><td className="l">{SHORT[a]}</td><td colSpan={6} className="t-dim l">pas assez de données</td></tr>
+          const sp = e.surprise
+          return (
+            <tr key={a}>
+              <td className="l"><b>{SHORT[a]}</b></td>
+              <td><b>{ptsTxt(a, pts(e, e.medAbsPct))}</b> <span className="t-dim">{fmt(e.medAbsPct, 2)} %</span></td>
+              <td>{ptsTxt(a, pts(e, e.medAbs4Pct))}</td>
+              <td className={(e.ratio ?? 0) >= 4 ? "t-down" : (e.ratio ?? 0) >= 2 ? "t-amber" : ""}>×{fmt(e.ratio, 1)}</td>
+              <td>{pct(e.upShare)}</td>
+              <td>{sp.nBeat >= 3 ? <>hausse {pct(sp.upIfBeat)} <span className="t-dim">({sp.nBeat})</span></> : <span className="t-dim">{sp.nBeat} cas</span>}</td>
+              <td>{sp.nMiss >= 3 ? <>hausse {pct(sp.upIfMiss)} <span className="t-dim">({sp.nMiss})</span></> : <span className="t-dim">{sp.nMiss} cas</span>}</td>
+            </tr>
+          )
+        })}</tbody>
+      </table>
+      <p className="t-dim" style={{ fontSize: 11.5, margin: "6px 0 0" }}>Mouvement en valeur absolue depuis l&apos;ouverture de la bougie horaire de l&apos;annonce. L&apos;effet de la surprise se remplit à mesure que le terminal archive les chiffres{r.archiveSince ? ` (archive depuis le ${new Date(r.archiveSince + "T12:00:00Z").toLocaleDateString("fr-FR")})` : ""} : moins de 3 cas, pas de pourcentage.{r.missingKey ? " Sans FRED_API_KEY, les dates passées des statistiques américaines (sauf la Fed) ne sont pas connues : seule l'archive compte." : ""}</p>
+    </div>
+  )
 }
 
 export function ReactionTable({ r, error }: { r: Reactions | null; error: string | null }) {
@@ -297,3 +357,4 @@ export function ReactionTable({ r, error }: { r: Reactions | null; error: string
     </div>
   )
 }
+

@@ -99,7 +99,8 @@ describe("réaction aux annonces", () => {
     expect(releaseKey("Non-Farm Employment Change", "USD")).toBe("nfp")
     expect(releaseKey("Unemployment Claims", "USD")).toBe("claims")
     expect(releaseKey("Federal Funds Rate", "USD")).toBe("fomc")
-    expect(releaseKey("CPI y/y", "EUR")).toBeNull()
+    expect(releaseKey("CPI y/y", "EUR")).toBe("eucpi")
+    expect(releaseKey("CPI y/y", "JPY")).toBeNull()
   })
 })
 
