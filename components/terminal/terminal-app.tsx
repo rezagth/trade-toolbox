@@ -22,6 +22,7 @@ import { MarketSentimentPanel, SurprisesPanel, UsEconomyPanel, UsFinancePanel } 
 import { BotPanel } from "./panels-bot"
 import { SessionPanel } from "./panels-session"
 import { WeekPanel } from "./panels-week"
+import { DriversPanel } from "./panels-drivers"
 import { GprPanel, RegimePanel } from "./panels-macroadv"
 import { CorrPanel, IntradayPanel, SizePanel, TechPanel, WatchPanel, WorldPanel } from "./panels-market"
 import { Flash, fmt, Pct, PanelMetaCtx, useApi, type PanelMeta } from "./ui"
@@ -54,6 +55,7 @@ function PanelBody({ p, i, go, run }: { p: Panel; i: number; go: (s: string, fn?
     case "CAL": return <CalendarPanel />
     case "POST": return <SessionPanel go={go} />
     case "WEEK": return <WeekPanel />
+    case "DRV": return <DriversPanel />
     case "MKT": return <MarketBriefPanel go={go} />
     case "IMAP": return <HeatmapPanel go={go} />
     case "EVTS": return <EventStudyPanel symbol={s} go={go} />

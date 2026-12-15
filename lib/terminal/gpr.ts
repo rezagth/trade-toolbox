@@ -11,7 +11,7 @@ const ASSETS = [
   { symbol: "USDCHF", why: "le franc sert de refuge" }, { symbol: "SPX", why: "aversion au risque" }, { symbol: "BTCUSD", why: "actif risqué ou refuge ?" },
 ]
 
-async function gprRows(): Promise<GprRow[]> {
+export async function gprRows(): Promise<GprRow[]> {
   return cached("gpr", "daily", 12 * 3_600_000, async () => {
     const res = await fetch(URL_DAILY, { headers: { "User-Agent": UA }, cache: "no-store", signal: AbortSignal.timeout(45000) })
     if (!res.ok) throw new Error(`Indice GPR : HTTP ${res.status}`)

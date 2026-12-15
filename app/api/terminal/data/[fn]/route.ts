@@ -25,6 +25,7 @@ export const dynamic = "force-dynamic"
 import { assetBiasView, marketBriefView } from "@/lib/terminal/views"
 import { getSession } from "@/lib/terminal/session"
 import { getWeeklyPlan } from "@/lib/terminal/weekly-plan"
+import { driversView, heavyEarningsView } from "@/lib/terminal/drivers"
 import { currentAlerts, markTerminalOpen } from "@/lib/terminal/setup-alerts"
 
 export const maxDuration = 300
@@ -39,6 +40,8 @@ const HANDLERS: Record<string, (q: URLSearchParams, userId: string) => Promise<u
   quotes: async (q) => getQuotes((q.get("s") ?? "").split(",")),
   session: async (_q, userId) => getSession(userId),
   wplan: async (q) => getWeeklyPlan(q.get("w") ?? undefined),
+  drivers: async () => driversView(),
+  heavyern: async () => heavyEarningsView(),
   sigalerts: async () => { await markTerminalOpen().catch(() => {}); return { now: Date.now(), alerts: await currentAlerts() } },
   bars: async (q) => {
     const tf = (TIMEFRAMES.includes(q.get("tf") as Timeframe) ? q.get("tf") : "1d") as Timeframe
