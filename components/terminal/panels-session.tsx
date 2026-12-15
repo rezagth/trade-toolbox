@@ -159,7 +159,7 @@ function MarketCard({ m, selected, onSelect, onPrepare }: { m: PostMarket; selec
   const sc = m.score
   return (
     <div className="t-card" data-tone={tone} style={{ cursor: "pointer", outline: selected ? "1px solid var(--t-amber)" : undefined }} onClick={onSelect}>
-      <div className="t-card-h">
+      <div className="t-card-h" style={{ flexWrap: "wrap", rowGap: 4 }}>
         <b style={{ fontSize: 14, color: "var(--t-amber)" }}>{m.label}</b>
         {m.bias !== 0 && <Pill tone={m.bias === 1 ? "up" : "down"}>{m.bias === 1 ? "▲ Daily" : "▼ Daily"}</Pill>}
         <FundPill f={m.fund} />
