@@ -8,7 +8,7 @@ import { bisRates, centralBankFeeds, euroAreaPpp, ffCalendar, oecd, worldBank } 
 import { marketRates, pairSpread, pricingOf } from "./fxrates"
 import { changeSince, pairCotIndex } from "./fxfund-calc"
 import {
-  at, byCcy, changeOver, currencyStrength, daily, fxScore, gdeltArticles, gdeltTimeline, GEO_THEMES, heat, last, linreg, MAJORS, sample, tagNews, type GdeltArticle,
+  at, byCcy, changeOver, currencyStrength, daily, fxScore, gdeltArticles, gdeltTimeline, GEO_THEMES, heat, last, linreg, MAJORS, parseRss, sample, tagNews, type FeedItem, type GdeltArticle,
 } from "./world-calc"
 
 const H = 3_600_000
@@ -226,11 +226,23 @@ export async function getGeo() {
 
 // ─── NEWS : fil d'actualités ────────────────────────────────────────────────
 const MARKET_QUERY = '(stocks OR markets OR "central bank" OR inflation OR "interest rates" OR oil OR gold OR dollar OR earnings OR tariffs) (domainis:reuters.com OR domainis:cnbc.com OR domainis:apnews.com OR domainis:bbc.co.uk OR domainis:ft.com OR domainis:wsj.com OR domainis:bloomberg.com OR domainis:marketwatch.com OR domainis:aljazeera.com OR domainis:theguardian.com) sourcelang:english'
+/** Presse financière en RSS (gratuite, rapide) : ne dépend pas de GDELT, qui limite parfois les requêtes. */
+const PRESS_FEEDS = [
+  { name: "InvestingLive", url: "https://investinglive.com/feed/" },
+  { name: "FXStreet", url: "https://www.fxstreet.com/rss/news" },
+  { name: "CNBC Économie", url: "https://www.cnbc.com/id/20910258/device/rss/rss.html" },
+]
+async function pressFeeds() {
+  const lists = await mapLimit(PRESS_FEEDS, 3, (f) => quick(cached("feeds", `press:${f.url}`, 10 * 60_000, async () => parseRss(await fetchText(f.url, 12000), f.name), { swr: true, valid: (v) => v.length > 0 }), 5000, [] as FeedItem[]).catch(() => [] as FeedItem[]))
+  return lists.flat()
+}
+
 export async function getNews(symbol?: string) {
   const info = symbol ? resolveSymbol(symbol) : null
-  const [feeds, markets] = await Promise.all([
+  const [feeds, markets, press] = await Promise.all([
     centralBankFeeds(),
     quick(cached("gdelt", "news:markets", 1 * H, async () => gdeltArticles(await gdelt(`query=${encodeURIComponent(MARKET_QUERY)}&mode=artlist&maxrecords=60&sort=datedesc&timespan=2d`)), { swr: true, valid: (v) => v.length > 0 }), 4000, [] as GdeltArticle[]),
+    pressFeeds(),
   ])
   let focused: GdeltArticle[] = []
   if (info && info.cls === "action") {
@@ -239,13 +251,14 @@ export async function getNews(symbol?: string) {
   }
   const items = [
     ...feeds.slice(0, 40).map((f) => ({ title: f.title, url: f.link, date: f.date, source: `${f.cb} · ${f.kind}`, ...tagNews(f.title), official: true })),
+    ...press.map((a) => ({ title: a.title, url: a.link, date: a.date, source: a.source, ...tagNews(a.title), official: false })),
     ...markets.map((a) => ({ title: a.title, url: a.url, date: a.seendate || null, source: a.domain, ...tagNews(a.title), official: false })),
     ...focused.map((a) => ({ title: a.title, url: a.url, date: a.seendate || null, source: a.domain, symbols: [info!.symbol], impact: tagNews(a.title).impact, official: false })),
   ]
   const seen = new Set<string>()
   const list = items.filter((i) => { const k = i.title.toLowerCase().slice(0, 80); if (seen.has(k)) return false; seen.add(k); return true }).sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""))
   const filtered = info ? list.filter((i) => i.symbols.includes(info.symbol) || (info.cls === "forex" && i.symbols.some((s) => s.includes(info.symbol.slice(0, 3)) || s.includes(info.symbol.slice(3))))) : list
-  return { symbol: info?.symbol ?? null, items: (info && filtered.length ? filtered : list).slice(0, 120), filteredEmpty: !!info && !filtered.length, pressPending: !markets.length }
+  return { symbol: info?.symbol ?? null, items: (info && filtered.length ? filtered : list).slice(0, 120), filteredEmpty: !!info && !filtered.length, pressPending: !markets.length && !press.length }
 }
 
 // ─── ELEC : décisions de taux et actualité politique ────────────────────────

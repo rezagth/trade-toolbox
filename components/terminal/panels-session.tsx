@@ -9,6 +9,8 @@ import { combinedRisk } from "@/lib/terminal/quant-calc"
 import { againstFund, type Fund } from "@/lib/terminal/fundbias-calc"
 import { upcomingHolidays } from "@/lib/terminal/holidays"
 import { BtLineView } from "./bt-line"
+import { CfdChip, useCfd } from "./cfd"
+import { activeOffset } from "@/lib/terminal/cfd-calc"
 import { useTerminal } from "@/lib/terminal/store"
 import { AlertBtn, Card, ErrorBox, Flash, fmt, fmtSigned, Loading, Meter, money, Pill, Spark, tone, useApi } from "./ui"
 
@@ -51,7 +53,7 @@ function NotifButton() {
 
 type Stage = "on" | "watch" | "off" | "bad"
 /** Étapes du setup pour un marché : biais, prix dans un FVG H4, CRT H4, CISD M15. */
-export function stages(m: SessionMarket) {
+export function stages(m: SessionMarket, px: (v: number) => number = (v) => v) {
   const dirTxt = m.bias === 1 ? "▲ Haussier" : m.bias === -1 ? "▼ Baissier" : "Neutre"
   const st = m.setup
   return {
@@ -59,8 +61,8 @@ export function stages(m: SessionMarket) {
     fvg: m.fvg ? { s: (m.fvg.inside ? "on" : "off") as Stage, txt: m.fvg.inside ? "Prix dans le FVG" : `à ${dist(m, m.fvg.distPts)}` } : { s: "off" as Stage, txt: "aucun" },
     crt: st ? { s: "on" as Stage, txt: `${st.dir === 1 ? "Achat" : "Vente"} · ${hm(st.c2.t * 1000)}` } : { s: "off" as Stage, txt: "pas de CRT" },
     cisd: !st ? { s: "off" as Stage, txt: "—" }
-      : st.state === "entree" ? { s: "on" as Stage, txt: `${hm(st.entry!.t * 1000)} à ${fmt(st.entry!.price, m.decimals)}` }
-      : st.state === "attente" ? { s: "watch" as Stage, txt: st.cisdLevel != null ? `Surveille ${fmt(st.cisdLevel, m.decimals)}` : "Surveille le M15" }
+      : st.state === "entree" ? { s: "on" as Stage, txt: `${hm(st.entry!.t * 1000)} à ${fmt(px(st.entry!.price), m.decimals)}` }
+      : st.state === "attente" ? { s: "watch" as Stage, txt: st.cisdLevel != null ? `Surveille ${fmt(px(st.cisdLevel), m.decimals)}` : "Surveille le M15" }
       : { s: "bad" as Stage, txt: st.state === "annule" ? "Annulé" : "Expiré" },
     all: !!st && st.state === "entree",
   }
@@ -150,7 +152,8 @@ function Steps({ list }: { list: Stage[] }) {
 
 /** Carte d'un marché : prix, mini-courbe du jour, étapes du setup, risque et objectifs, score du détecteur. */
 function MarketCard({ m, selected, onSelect, onPrepare }: { m: PostMarket; selected: boolean; onSelect: () => void; onPrepare: () => void }) {
-  const g = stages(m), rp = riskPlan(m), st = m.setup
+  const { px, off } = useCfd(m.symbol)
+  const g = stages(m, px), rp = riskPlan(m), st = m.setup
   const tone = g.all ? (st!.dir === 1 ? "up" : "down") : st?.state === "attente" ? "amber" : undefined
   const biasStage: Stage = m.bias ? "on" : "off"
   const sc = m.score
@@ -161,7 +164,8 @@ function MarketCard({ m, selected, onSelect, onPrepare }: { m: PostMarket; selec
         {m.bias !== 0 && <Pill tone={m.bias === 1 ? "up" : "down"}>{m.bias === 1 ? "▲ Daily" : "▼ Daily"}</Pill>}
         <FundPill f={m.fund} />
         <span style={{ flex: 1 }} />
-        <span className="t-num" style={{ fontSize: 15, fontWeight: 600 }}>{m.error ? <span className="t-down">indispo.</span> : <Flash v={m.price} d={m.decimals} />}</span>
+        <CfdChip symbol={m.symbol} label={m.label} price={m.price} decimals={m.decimals} />
+        <span className="t-num" style={{ fontSize: 15, fontWeight: 600 }} title={off != null && m.price != null ? `Prix CFD estimé (contrat à terme ${fmt(m.price, m.decimals)})` : "Prix du contrat à terme"}>{m.error ? <span className="t-down">indispo.</span> : <Flash v={m.price == null ? null : px(m.price)} d={m.decimals} />}</span>
         <span className={`t-num ${m.changePct != null && m.changePct >= 0 ? "t-up" : "t-down"}`} style={{ fontSize: 11.5, whiteSpace: "nowrap" }}>{m.changePct == null ? "" : `${fmtSigned(m.changePct)} %`}</span>
       </div>
       <div className="t-card-b" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -207,7 +211,8 @@ const tone_ = (v: number | null) => (v == null ? "" : v > 0 ? "t-up" : v < 0 ? "
 
 function SignalRow({ m, s }: { m: SessionMarket; s: SessionMarket["recent"][number] }) {
   const when = new Date(s.c2.t * 1000).toLocaleString("fr-FR", { timeZone: "Europe/Paris", weekday: "short", day: "2-digit", hour: "2-digit", minute: "2-digit" })
-  const label = s.state === "entree" ? `entrée ${fmt(s.entry!.price, m.decimals)}` : s.state === "attente" ? "en cours" : s.state === "annule" ? "annulé" : "expiré"
+  const { px } = useCfd(m.symbol)
+  const label = s.state === "entree" ? `entrée ${fmt(px(s.entry!.price), m.decimals)}` : s.state === "attente" ? "en cours" : s.state === "annule" ? "annulé" : "expiré"
   const r = s.result
   return (
     <tr>
@@ -240,6 +245,8 @@ export function SessionPanel({ go }: { go: (s: string, fn?: string) => void }) {
   const ranked = useMemo(() => [...(data?.markets ?? [])].sort((a, b) => rank(b) - rank(a)), [data])
   const selected = data?.markets.find((m) => m.symbol === sel) ?? (ranked[0] && rank(ranked[0]) >= 2 ? ranked[0] : null)
   const marks = useMemo(() => (selected ? marksOf(selected) : null), [selected])
+  const cfdMap = useTerminal((s) => s.cfd)
+  const selCfd = selected ? activeOffset(cfdMap[selected.symbol]) : null
 
   if (error && !data) return <ErrorBox error={error} />
   if (!data) return <Loading text="Analyse des 6 marchés…" />
@@ -276,7 +283,8 @@ export function SessionPanel({ go }: { go: (s: string, fn?: string) => void }) {
               {marks && marks.lines.length > 0 && (
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", padding: "6px 10px", borderBottom: "1px solid var(--t-line)" }}>
                   <span className="t-label">Alerte sur un niveau</span>
-                  {marks.lines.map((l) => <AlertBtn key={l.label} symbol={selected.symbol} level={l.price} price={selected.price} note={`${l.label} ${selected.label}`} label={`${l.label} ${fmt(l.price, selected.decimals)}`} />)}
+                  {marks.lines.map((l) => <AlertBtn key={l.label} symbol={selected.symbol} level={l.price} price={selected.price} note={`${l.label} ${selected.label}`} label={`${l.label} ${fmt(l.price + (selCfd ?? 0), selected.decimals)}`} />)}
+                  <span className="t-dim t-sans" style={{ fontSize: 10.5 }}>{selCfd != null ? `prix CFD (écart ${fmtSigned(selCfd, selected.decimals)})` : "prix du contrat à terme · règle l'écart avec « CFD ? »"}</span>
                 </div>
               )}
               <div className="t-post-chart" style={{ display: "flex", minHeight: 380 }}>

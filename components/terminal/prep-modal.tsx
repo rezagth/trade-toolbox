@@ -6,6 +6,7 @@ import type { SessionMarket } from "@/lib/terminal/session"
 import { combinedRisk, type Position } from "@/lib/terminal/quant-calc"
 import { againstFund, type Fund } from "@/lib/terminal/fundbias-calc"
 import { BtLineView } from "./bt-line"
+import { useCfd } from "./cfd"
 import { fmt, money, postJson } from "./ui"
 
 type Prop = { balance: number; dailyRoom: number | null; marginToFloor: number; riskMaxPct: number; maxTradesPerDay: number; todayTrades: number; lossesToday: number } | null
@@ -20,6 +21,7 @@ type Corr = Record<string, Record<string, number | null>>
 export function PrepModal({ m, prop, events, onClose, corr = {}, exposure = [] }: { m: SessionMarket & { fund?: Fund | null }; prop: Prop; events: Ev[]; onClose: () => void; corr?: Corr; exposure?: Position[] }) {
   const st = m.setup
   const market = m.symbol as PrepMarket
+  const { px: cfdPx, off: cfdOff } = useCfd(m.symbol)
   const [dir, setDir] = useState<1 | -1>(st?.dir ?? (m.bias === -1 ? -1 : 1))
   const entry = st?.entry?.price ?? m.price ?? 0
   const initStop = st ? Math.abs(entry - st.extreme) : 0
@@ -83,7 +85,7 @@ export function PrepModal({ m, prop, events, onClose, corr = {}, exposure = [] }
           <div className="t-row" style={{ gap: 8 }}>
             <button className="t-btn" data-on={dir === 1 ? "1" : "0"} onClick={() => setDir(1)}>Achat</button>
             <button className="t-btn" data-on={dir === -1 ? "1" : "0"} onClick={() => setDir(-1)}>Vente</button>
-            <span className="t-muted">Prix {fmt(m.price, m.decimals)}</span>
+            <span className="t-muted">Prix {fmt(m.price == null ? null : cfdPx(m.price), m.decimals)}{cfdOff != null ? " (CFD)" : ""}</span>
             {m.fund && <span className={`t-pill ${m.fund.dir === 1 ? "up" : m.fund.dir === -1 ? "down" : ""}`} title={m.fund.top.map((t) => `${t.label} : ${t.value}`).join("\n")}>Fond {m.fund.label}</span>}
           </div>
           <div>

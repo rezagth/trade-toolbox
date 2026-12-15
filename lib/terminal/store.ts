@@ -28,6 +28,9 @@ type State = {
   update: (i: number, p: Partial<Panel>) => void
   pushHistory: (cmd: string) => void
   reset: () => void
+  /** Écart prix CFD du courtier − contrat à terme Yahoo, par marché, saisi par l'utilisateur. */
+  cfd: Record<string, { off: number; at: number }>
+  setCfd: (symbol: string, off: number | null) => void
   /** Mots-clés de l'actualité qui déclenchent une alerte. */
   newsKeywords: string[]
   setNewsKeywords: (k: string[]) => void
@@ -80,6 +83,12 @@ export const useTerminal = create<State>()(
         }),
       pushHistory: (cmd) => set((s) => ({ history: [cmd, ...s.history.filter((h) => h !== cmd)].slice(0, 30) })),
       reset: () => set({ panels: DEFAULT_PANELS, active: 0, layout: 3, maximized: null, workspace: null }),
+      cfd: {},
+      setCfd: (symbol, off) => set((s) => {
+        const cfd = { ...s.cfd }
+        if (off == null) delete cfd[symbol]; else cfd[symbol] = { off, at: Date.now() }
+        return { cfd }
+      }),
       newsKeywords: ["Powell", "Lagarde", "Bailey", "tariff", "rate cut", "rate hike", "ceasefire"],
       setNewsKeywords: (newsKeywords) => set({ newsKeywords }),
       workspaces: DEFAULT_WORKSPACES,
