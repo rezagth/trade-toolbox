@@ -175,13 +175,16 @@ export async function runExecution(opts: { force?: boolean } = {}) {
       const after = (await positions()).map(toHeld)
       const issues = reconcile(deals, after, new Set(robot.map((x) => x.key)), new Set(Object.values(CAPITAL_EPICS)))
       for (const i of issues) {
+        // Taille : le courtier fait foi ; le robot corrige son enregistrement (ex. taille arrondie au pas du marché).
+        const sz = i.text.match(/^taille ([\d.]+) chez le courtier/)
+        if (sz && i.key) { deals = deals.map((d) => (d.key === i.key ? { ...d, size: Number(sz[1]) } : d)); events.push({ at: at(), kind: "info", epic: i.epic, text: `contrôle : taille enregistrée alignée sur celle du courtier (${sz[1]})` }); continue }
         if (i.fix) {
           try { await updateStop(i.fix.dealId, i.fix.stopLevel); events.push({ at: at(), kind: "trail", epic: i.epic, text: `contrôle : stop manquant reposé à ${i.fix.stopLevel}` }); continue }
           catch (e) { events.push({ at: at(), kind: "error", epic: i.epic, text: `contrôle : ${i.text}, et le stop n'a pas pu être reposé (${(e as Error).message})` }); continue }
         }
         events.push({ at: at(), kind: i.level === "error" ? "error" : "info", epic: i.epic, text: `contrôle : ${i.text}` })
       }
-      await kvPut(K.recon, { at: at(), asOf: bot.asOf, issues: issues.filter((i) => !i.fix) })
+      await kvPut(K.recon, { at: at(), asOf: bot.asOf, issues: issues.filter((i) => !i.fix && !i.text.startsWith("taille ")) })
     } catch (e) { events.push({ at: at(), kind: "error", text: `contrôle modèle / courtier impossible : ${(e as Error).message}` }) }
   } catch (e) {
     events.push({ at: at(), kind: "error", text: (e as Error).message })
