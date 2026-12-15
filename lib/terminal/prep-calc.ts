@@ -46,6 +46,8 @@ export type PrepWarnInput = {
   tradesToday: number
   maxTradesPerDay: number
   lots: number | null
+  /** Positions déjà prises sur des marchés liés (même pari) et risque combiné. */
+  linked?: { labels: string[]; combined: number; alone: number } | null
 }
 
 /** Avertissements (rien n'est bloqué) : critère manquant, annonce proche, perte du jour, deux pertes déjà, trop de trades. */
@@ -59,6 +61,8 @@ export function prepWarnings(x: PrepWarnInput): string[] {
   if (x.lossesToday >= 2) w.push(`Déjà ${x.lossesToday} pertes aujourd'hui`)
   if (x.tradesToday >= x.maxTradesPerDay) w.push(`Déjà ${x.tradesToday} trades aujourd'hui (limite ${x.maxTradesPerDay})`)
   if (x.lots != null && x.lots < 0.01) w.push("Taille sous 0,01 lot : stop trop large pour ce risque")
+  if (x.linked && x.linked.labels.length) w.push(`Même pari que ta position sur ${x.linked.labels.join(", ")} : risque combiné ≈ ${x.linked.combined.toFixed(0)} $ (et non ${x.linked.alone.toFixed(0)} $)`)
+  if (x.linked && x.marginToFloor != null && x.linked.combined > x.marginToFloor) w.push("Ensemble, tes positions liées peuvent faire perdre le compte")
   return w
 }
 

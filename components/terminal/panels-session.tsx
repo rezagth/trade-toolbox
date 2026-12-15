@@ -5,6 +5,7 @@ import type { getSession, SessionMarket } from "@/lib/terminal/session"
 import { nyShifted, type Signal } from "@/lib/terminal/setup-calc"
 import { PriceChart, type ChartMarks } from "./chart"
 import { PrepModal } from "./prep-modal"
+import { combinedRisk } from "@/lib/terminal/quant-calc"
 import { Card, ErrorBox, Flash, fmt, fmtSigned, Loading, Meter, money, Pill, Spark, tone, useApi } from "./ui"
 
 export type SessionData = Awaited<ReturnType<typeof getSession>>
@@ -159,6 +160,7 @@ function MarketCard({ m, selected, onSelect, onPrepare }: { m: SessionMarket; se
       </div>
       <div className="t-card-b" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         <Spark data={m.spark} w={300} h={36} fluid area />
+        {m.vol && <VolLine m={m} />}
         <Steps list={[biasStage, g.fvg.s, g.crt.s, g.cisd.s]} />
         <div className="t-sans" style={{ fontSize: 12, minHeight: 32 }}>
           {st ? (
@@ -180,9 +182,7 @@ function MarketCard({ m, selected, onSelect, onPrepare }: { m: SessionMarket; se
           )}
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 8, borderTop: "1px solid var(--t-line)", paddingTop: 7 }}>
-          <span className="t-dim t-sans" style={{ fontSize: 11 }} title="Setups détectés sur le dernier mois de données M15 et terminés (objectif « autre côté du range », stop derrière la mèche, sortie fin de bougie 5)">
-            1 mois : {sc.n ? <>{sc.n} setups · <span className={sc.wins / sc.n >= 0.5 ? "t-up" : "t-muted"}>{fmt((sc.wins / sc.n) * 100, 0)} %</span> · <span className={tone_(sc.avgR)}>{fmtSigned(sc.avgR ?? 0)} R moy.</span></> : "aucun setup terminé"}
-          </span>
+          <EdgeLine m={m} />
           <span style={{ flex: 1 }} />
           {!m.error && <button className={st ? "t-btn primary" : "t-btn"} onClick={(e) => { e.stopPropagation(); onPrepare() }}>Préparer</button>}
         </div>
@@ -250,6 +250,7 @@ export function SessionPanel({ go }: { go: (s: string, fn?: string) => void }) {
           ⛔ PAS DE TRADE : {blocking.currency} {blocking.event} à {hm(blocking.at)} (de 10 min avant à 5 min après)
         </div>
       )}
+      <LinkedSetups markets={data.markets} corr={data.corr} />
       <SessionTimeline now={now} events={events} />
       <div className="t-post-grid">
         <div style={{ display: "flex", flexDirection: "column", gap: 12, minWidth: 0 }}>
@@ -284,10 +285,14 @@ export function SessionPanel({ go }: { go: (s: string, fn?: string) => void }) {
                   : <div className="t-muted t-sans" style={{ fontSize: 11.5 }}>Pas de limite de perte journalière sur ce compte.</div>}
                 <Meter label="Marge avant le plancher" value={money(prop.marginToFloor)} pct={lossCap ? (prop.marginToFloor / lossCap) * 100 : 0} tone={prop.marginToFloor < lossCap * 0.35 ? "down" : prop.marginToFloor < lossCap * 0.6 ? "amber" : "up"} />
                 <Meter label="Trades du jour" value={`${prop.todayTrades} / ${prop.maxTradesPerDay}`} pct={(prop.todayTrades / Math.max(1, prop.maxTradesPerDay)) * 100} tone={prop.todayTrades >= prop.maxTradesPerDay ? "down" : "amber"} />
+                {data.exposure.length > 0 && (() => { const c = combinedRisk(data.exposure, data.corr); return (
+                  <Meter label={`Risque engagé (${data.exposure.map((e) => e.label).join(", ")})`} value={`${money(c.combined)}${c.linked.length ? " · liées" : ""}`} pct={(c.combined / Math.max(1, prop.marginToFloor)) * 100} tone={c.combined > prop.marginToFloor * 0.5 ? "down" : c.linked.length ? "amber" : "up"} />
+                ) })()}
                 {prop.lossesToday >= 2 && <Pill tone="down">{prop.lossesToday} pertes aujourd&apos;hui : stop pour la journée ?</Pill>}
               </div>
             ) : <span className="t-muted">Ajoute ton compte dans JRNL pour voir tes limites ici.</span>}
           </Card>
+          <CorrCard markets={data.markets} corr={data.corr} />
           <Card title="Annonces fortes" sub="USD · EUR · GBP">
             {upcoming.length ? upcoming.map((e) => {
               const live = now >= e.at - nt.before && now <= e.at + nt.after
@@ -303,7 +308,7 @@ export function SessionPanel({ go }: { go: (s: string, fn?: string) => void }) {
           <DayReview review={data.review} />
         </div>
       </div>
-      {prep && <PrepModal m={prep} prop={prop} events={events} onClose={() => setPrep(null)} />}
+      {prep && <PrepModal m={prep} prop={prop} events={events} corr={data.corr} exposure={data.exposure} onClose={() => setPrep(null)} />}
     </div>
   )
 }
@@ -331,14 +336,98 @@ function DayReview({ review }: { review: SessionData["review"] }) {
       <div style={{ marginTop: 8 }}>
         {items.length ? items.map((i, k) => (
           <div key={k} style={{ display: "flex", gap: 6, alignItems: "center", padding: "4px 0", borderBottom: "1px solid var(--t-line)", fontSize: 11.5 }} className="t-sans">
-            <span className="t-num t-muted" style={{ width: 62, flex: "none", fontSize: 10.5 }}>{new Date(i.at).toLocaleString("fr-FR", { timeZone: "Europe/Paris", weekday: "short", hour: "2-digit", minute: "2-digit" })}</span>
+            <span className="t-num t-muted" style={{ width: 74, flex: "none", fontSize: 10.5, whiteSpace: "nowrap" }}>{new Date(i.at).toLocaleString("fr-FR", { timeZone: "Europe/Paris", weekday: "short", hour: "2-digit", minute: "2-digit" })}</span>
             <Pill tone={i.kind === "pris" ? "up" : i.kind === "rate" ? "amber" : "down"}>{i.kind === "pris" ? "Pris" : i.kind === "rate" ? "Raté" : "Hors setup"}</Pill>
             <span style={{ flex: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{LABEL[i.market] ?? i.market} <span className={i.dir === 1 ? "t-up" : "t-down"}>{i.dir === 1 ? "▲" : "▼"}</span>{"checklist" in i && !i.checklist && <span className="t-dim"> · sans checklist</span>}</span>
-            <span className={`t-num ${tone_("tradeR" in i ? i.tradeR : i.setupR)}`}>{"tradeR" in i ? (i.tradeR == null ? "ouvert" : `${fmtSigned(i.tradeR, 1)} R`) : i.setupR == null ? "—" : `${fmtSigned(i.setupR, 1)} R`}</span>
+            <span className={`t-num ${tone_("tradeR" in i ? i.tradeR : i.setupR)}`}>{"tradeR" in i ? (i.tradeR == null ? (i.open ? "ouvert" : "sans stop") : `${fmtSigned(i.tradeR, 1)} R`) : i.setupR == null ? "—" : `${fmtSigned(i.setupR, 1)} R`}</span>
           </div>
         )) : <span className="t-muted">Aucun setup ni trade sur 7 jours.</span>}
       </div>
       <div className="t-dim t-sans" style={{ fontSize: 10.5, marginTop: 6 }}>Raté : R qu&apos;aurait donné le setup. Pris et hors setup : R de ton trade.</div>
+    </Card>
+  )
+}
+
+type Corr = SessionData["corr"]
+const shortLabel = (sym: string) => ({ NAS100: "US100", XAUUSD: "Or" } as Record<string, string>)[sym] ?? sym
+const tinyLabel = (sym: string) => ({ US500: "500", NAS100: "100", US30: "30", EURUSD: "EU", GBPUSD: "GU", XAUUSD: "Or" } as Record<string, string>)[sym] ?? sym
+
+/** Volatilité du jour : régime (rang de l'amplitude récente sur 3 mois) et part de l'amplitude moyenne déjà faite. */
+function VolLine({ m }: { m: SessionMarket }) {
+  const v = m.vol!
+  const unit = m.symbol === "EURUSD" || m.symbol === "GBPUSD" ? 10_000 : 1
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 8 }} title={`Amplitude moyenne sur 20 jours : ${fmt(v.adr * unit, 1)} ${unit > 1 ? "pips" : "pts"}. Amplitude récente au rang ${fmt(v.pctile * 100, 0)} % des 3 derniers mois.`}>
+      <Pill tone={v.regime === "agité" ? "down" : v.regime === "calme" ? undefined : "amber"}>Vol. {v.regime}</Pill>
+      <div style={{ flex: 1 }}><div className="t-gauge"><i style={{ width: `${Math.min(100, v.usedPct)}%`, background: v.usedPct >= 100 ? "var(--t-down)" : v.usedPct >= 75 ? "var(--t-amber)" : "var(--t-up)" }} /></div></div>
+      <span className="t-num t-muted" style={{ fontSize: 10.5, whiteSpace: "nowrap" }}>{fmt(v.usedPct, 0)} % de l&apos;ADR</span>
+    </div>
+  )
+}
+
+/** Solidité du détecteur sur ce marché : R moyen, marge d'erreur, verdict, et R moyen par régime de volatilité. */
+function EdgeLine({ m }: { m: SessionMarket }) {
+  const e = m.edge
+  if (!e) return <span className="t-dim t-sans" style={{ fontSize: 11 }}>1 mois : pas assez de setups terminés</span>
+  const reg = m.byRegime.filter((r) => r.n > 0).map((r) => `${r.regime} ${r.avgR == null ? "—" : fmtSigned(r.avgR, 2)} R (${r.n})`).join(" · ")
+  return (
+    <span className="t-sans" style={{ fontSize: 11, lineHeight: 1.4 }} title={`Setups du dernier mois (données M15) : R moyen ${fmtSigned(e.mean, 2)}, marge d'erreur à 95 % de ${fmtSigned(e.lo, 2)} à ${fmtSigned(e.hi, 2)} R. Probabilité que la vraie moyenne soit positive : ${fmt(e.pPositive * 100, 0)} %.${e.missing ? ` Il faudrait environ ${e.needed} setups pour conclure.` : ""}\nPar régime de volatilité : ${reg || "—"}`}>
+      <span className="t-dim">1 mois : {e.n} setups · </span><b className={tone_(e.mean)}>{fmtSigned(e.mean, 2)} R</b>
+      <span className="t-dim"> [{fmtSigned(e.lo, 1)} ; {fmtSigned(e.hi, 1)}]</span>{" "}
+      <Pill tone={e.verdict === "avantage probable" ? "up" : e.verdict === "perte probable" ? "down" : undefined}>{e.verdict}</Pill>
+    </span>
+  )
+}
+
+/** Setups en cours dans le même sens effectif sur des marchés liés : c'est un seul pari. */
+function LinkedSetups({ markets, corr }: { markets: SessionMarket[]; corr: Corr }) {
+  const live = markets.filter((m) => m.setup && (m.setup.state === "attente" || m.setup.state === "entree"))
+  if (live.length < 2) return null
+  const groups: SessionMarket[][] = []
+  for (const m of live) {
+    const g = groups.find((g) => g.every((x) => ((corr[x.symbol]?.[m.symbol] ?? 0) * x.setup!.dir * m.setup!.dir) >= 0.6))
+    if (g) g.push(m); else groups.push([m])
+  }
+  const big = groups.filter((g) => g.length > 1)
+  if (!big.length) return null
+  return (
+    <>
+      {big.map((g) => {
+        const rhos = g.flatMap((a, i) => g.slice(i + 1).map((b) => Math.abs(corr[a.symbol]?.[b.symbol] ?? 0)))
+        const avg = rhos.reduce((x, y) => x + y, 0) / rhos.length
+        const risk = combinedRisk(g.map((m) => ({ market: m.symbol, dir: m.setup!.dir, riskUsd: 1 })), corr)
+        return (
+          <div key={g.map((m) => m.symbol).join()} className="t-sans" style={{ background: "linear-gradient(90deg, rgba(255,158,27,.16), rgba(255,158,27,.04))", borderBottom: "1px solid rgba(255,158,27,.4)", padding: "7px 12px", fontSize: 12.5 }}>
+            <b className="t-amber">⚠ Même pari :</b> {g.map((m) => m.label).join(", ")} ont un setup dans le même sens et sont corrélés à {fmt(avg, 2)}. Les prendre tous revient à risquer ≈ <b>{fmt(risk.combined, 1)} fois</b> ton risque par trade : prends le plus propre, ou divise le risque.
+          </div>
+        )
+      })}
+    </>
+  )
+}
+
+/** Matrice des corrélations horaires sur 10 jours entre les 6 marchés. */
+function CorrCard({ markets, corr }: { markets: SessionMarket[]; corr: Corr }) {
+  const syms = markets.map((m) => m.symbol).filter((s) => corr[s])
+  if (syms.length < 2) return null
+  const cell = (v: number | null) => {
+    if (v == null) return { background: "#0f131a", color: "var(--t-dim)" }
+    const a = Math.min(1, Math.abs(v)) * 0.75
+    return { background: v >= 0 ? `rgba(78,164,255,${a})` : `rgba(255,158,27,${a})`, color: Math.abs(v) > 0.5 ? "#fff" : "var(--t-muted)" }
+  }
+  return (
+    <Card title="Corrélations" sub="horaires, 10 jours">
+      <div style={{ display: "grid", gridTemplateColumns: `44px repeat(${syms.length}, 1fr)`, gap: 2 }}>
+        <span />
+        {syms.map((s) => <span key={s} className="t-sans t-dim" style={{ fontSize: 9.5, textAlign: "center" }} title={shortLabel(s)}>{tinyLabel(s)}</span>)}
+        {syms.map((a) => (
+          <span key={a} style={{ display: "contents" }}>
+            <span className="t-sans t-muted" style={{ fontSize: 10, alignSelf: "center" }}>{shortLabel(a)}</span>
+            {syms.map((b) => { const v = corr[a]?.[b] ?? null; return <span key={b} className="t-num" title={`${shortLabel(a)} / ${shortLabel(b)} : ${v == null ? "—" : fmtSigned(v, 2)}`} style={{ ...cell(a === b ? null : v), fontSize: 9.5, textAlign: "center", padding: "4px 0", borderRadius: 2 }}>{a === b ? "" : v == null ? "—" : fmt(v, 2)}</span> })}
+          </span>
+        ))}
+      </div>
+      <div className="t-dim t-sans" style={{ fontSize: 10.5, marginTop: 6 }}>Bleu : bougent ensemble · orange : en sens inverse. Au-dessus de 0,6, deux trades dans le même sens font un seul pari.</div>
     </Card>
   )
 }

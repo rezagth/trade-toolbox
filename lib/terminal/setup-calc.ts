@@ -186,6 +186,8 @@ export type MarketState = {
   setup: Signal | null
   recent: (Signal & { result: SignalResult | null })[]
   score: ReturnType<typeof scoreSignals>
+  /** Tous les setups entrés avec leur résultat (pour les statistiques). */
+  results: { t: number; dir: Dir; r: number }[]
   nextH4Close: number
   price: number | null
 }
@@ -218,7 +220,8 @@ export function marketState(htf: Bar[], ltf: Bar[], now = Date.now() / 1000, htf
   const nowShift = nyShifted(now)
   const nextH4Close = now + (14_400 - (((nowShift % 14_400) + 14_400) % 14_400))
   const recent = sigs.slice(-8).reverse().map((x) => ({ ...x, result: resolveSignal(x, ltf, now) }))
-  return { bias, fvg, setup: live, recent, nextH4Close, price, score }
+  const results = sigs.flatMap((x) => { const r = x.entry ? resolveSignal(x, ltf, now) : null; return r && x.entry ? [{ t: x.entry.t, dir: x.dir, r: r.r }] : [] })
+  return { bias, fvg, setup: live, recent, nextH4Close, price, score, results }
 }
 
 export type SignalResult = { r: number; exit: "objectif" | "stop" | "temps"; t: number }

@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react"
 import { computeStats, detectFlags, EMOTIONS, localParts, MISTAKES, netOf, PROGRAMS, propProgress, readiness, riskAmount, rMultiple, type AccountLike, type TradeLike } from "@/lib/terminal/journal-calc"
-import { ErrorBox, fmt, fmtSigned, Gauge, Kpi, Loading, money, postJson, Spark, Tabs, tone, useApi } from "./ui"
+import { Card, ErrorBox, fmt, fmtSigned, Gauge, Kpi, Loading, money, Pill, postJson, Spark, Tabs, tone, useApi } from "./ui"
+import { edgeStats, passProbability } from "@/lib/terminal/quant-calc"
 
 type Account = AccountLike & { id: string; login: string; label: string; firm: string | null; program: string | null; currency: string; size: number }
 type Trade = TradeLike & { id: string; ticket: string; openTime: string; closeTime: string | null; emotionAfter: string | null; confidence: number | null; tags: string | null; notes: string | null; checklist: string[]; mistakes: string[]; createdAt?: string }
@@ -523,6 +524,7 @@ export function PropPanel() {
           <Kpi label="Discipline" value={`${fmt(s.discipline, 0)} %`} sub="stop + plan + sans erreur" />
           <Kpi label="Meilleur / pire jour" value={`${fmtSigned(s.bestDay?.net)} / ${fmtSigned(s.worstDay?.net)}`} sub={`${s.bestDay?.key ?? ""} · ${s.worstDay?.key ?? ""}`} />
         </div>
+        <QuantBox trades={scoped as unknown as TradeLike[]} acc={acc} p={p} />
         <PrepStats />
         <div className="t-h">Courbe des résultats</div>
         <Curve points={s.curve} base={size} floor={range === "stage" ? p.floor : undefined} target={range === "stage" ? p.target : null} />
@@ -790,6 +792,98 @@ function RulesBox({ rules }: { rules: Rule[] }) {
         </div>
       ))}
       <div className="t-row"><input value={text} maxLength={300} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} placeholder="ex. Pas plus de 2 pertes par jour, puis j'arrête" style={{ flex: 1 }} /><button className="t-btn" onClick={add} disabled={!text.trim()}>Ajouter</button></div>
+    </div>
+  )
+}
+
+/**
+ * Lecture quant des résultats : l'avantage est-il prouvé (marge d'erreur, rééchantillonnage) ?
+ * Et quelle est la probabilité d'atteindre l'objectif avant le plancher, selon le risque par trade ?
+ */
+function QuantBox({ trades, acc, p }: { trades: TradeLike[]; acc: AccountLike & { dailyLossPct?: number | null }; p: ReturnType<typeof propProgress> }) {
+  const closed = useMemo(() => trades.filter((t) => t.closeTime), [trades])
+  const rs = useMemo(() => closed.map((t) => rMultiple(t)).filter((r): r is number => r != null), [closed])
+  const pnls = useMemo(() => closed.map((t) => netOf(t)), [closed])
+  const useR = rs.length >= 10
+  const edge = useMemo(() => edgeStats(useR ? rs : pnls), [useR, rs, pnls])
+  const days = new Set(closed.map((t) => localParts(t.openTime).date)).size
+  const perDay = days ? Math.max(1, Math.round(closed.length / days)) : 2
+  const sim = useMemo(() => passProbability({
+    balance: p.balance, size: p.stage.size, target: p.target, floor: p.floor, dailyLimitPct: acc.dailyLossPct ?? null,
+    maxTradesPerDay: acc.maxTradesPerDay, tradesPerDay: perDay, rs: useR ? rs : undefined, pnls,
+  }), [p.balance, p.stage.size, p.target, p.floor, acc.dailyLossPct, acc.maxTradesPerDay, perDay, useR, rs, pnls])
+  const unit = useR ? " R" : " $"
+  const pct = (v: number) => `${fmt(v * 100, 0)} %`
+  return (
+    <div className="t-grid2" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(420px, 100%), 1fr))", marginTop: 12 }}>
+      <Card title="Chance ou avantage ?" sub={useR ? "sur tes R" : "sur tes résultats en $ (pas assez de stops pour les R)"} right={edge && <Pill tone={edge.verdict === "avantage probable" ? "up" : edge.verdict === "perte probable" ? "down" : undefined}>{edge.verdict}</Pill>}>
+        {edge ? (
+          <div className="t-sans" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            <EdgeBar lo={edge.lo} hi={edge.hi} mean={edge.mean} unit={unit} />
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6 }}>
+              <div className="t-kpi"><span>Moyenne par trade</span><b className={tone(edge.mean)}>{fmtSigned(edge.mean, useR ? 2 : 2)}{unit}</b></div>
+              <div className="t-kpi"><span>Proba. moyenne &gt; 0</span><b className={edge.pPositive >= 0.9 ? "t-up" : edge.pPositive <= 0.3 ? "t-down" : "t-amber"}>{pct(edge.pPositive)}</b></div>
+              <div className="t-kpi"><span>Trades pour conclure</span><b>{edge.needed == null ? "—" : edge.missing ? `≈ ${edge.needed}` : "atteint"}</b>{edge.missing ? <small>encore {edge.missing}</small> : null}</div>
+            </div>
+            <div className="t-muted" style={{ fontSize: 11.5 }}>
+              Sur {edge.n} trades, la vraie moyenne se situe à 95 % entre <b className="t-num">{fmtSigned(edge.lo, 2)}</b> et <b className="t-num">{fmtSigned(edge.hi, 2)}{unit}</b>.
+              {edge.verdict === "pas encore prouvé" ? " Cet intervalle contient zéro : ton résultat peut encore venir de la chance, dans un sens comme dans l'autre." : edge.verdict === "avantage probable" ? " Même la borne basse est positive : l'avantage est peu probablement dû à la chance." : " Même la borne haute est négative : la méthode perd, la chance n'explique pas tout."}
+            </div>
+          </div>
+        ) : <span className="t-muted">Il faut au moins 2 trades clôturés.</span>}
+      </Card>
+      <Card title="Probabilité de passer l'étape" sub={`${p.stage.name} · Monte-Carlo sur tes vrais trades`}>
+        {p.target == null ? <span className="t-muted">Pas d&apos;objectif sur cette étape.</span> : !sim.rows.length ? <span className="t-muted">Il faut au moins 5 trades clôturés.</span> : sim.mode === "R" ? (
+          <div className="t-sans">
+            <table className="t-table zebra">
+              <thead><tr><th className="l">Risque par trade</th><th>Objectif atteint</th><th>Compte cassé</th><th>Pas fini (200 trades)</th><th>Trades (médiane)</th></tr></thead>
+              <tbody>{sim.rows.map((r) => (
+                <tr key={r.riskPct} style={r === sim.best ? { outline: "1px solid var(--t-up)" } : undefined}>
+                  <td className="l">{fmt(r.riskPct, 2)} %{r === sim.best && <> <Pill tone="up">meilleur</Pill></>}{r.riskPct! > acc.riskMaxPct && <> <Pill tone="down">au-dessus de ta règle</Pill></>}</td>
+                  <td><ProbCell v={r.pass} good /></td><td><ProbCell v={r.bust} /></td><td className="t-muted">{pct(r.open)}</td><td className="t-muted">{r.medianTrades ?? "—"}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+            {sim.zeroEdge && <div className="t-sans" style={{ fontSize: 12, marginTop: 6 }}>Sans avantage (même dispersion, moyenne 0) à {fmt(sim.best!.riskPct!, 2)} % : <ProbCell v={sim.zeroEdge.pass} good /> d&apos;objectif, <ProbCell v={sim.zeroEdge.bust} /> de casse.</div>}
+            <div className="t-muted" style={{ fontSize: 11, marginTop: 4 }}>Chaque simulation rééchantillonne tes {rs.length} R (la moyenne varie donc d&apos;une simulation à l&apos;autre), puis enchaîne {perDay} trade(s) par jour depuis ton solde actuel, jusqu&apos;à l&apos;objectif ({money(p.target)}) ou au plancher ({money(p.floor)}){acc.dailyLossPct ? " ou à la perte du jour" : ""}.</div>
+          </div>
+        ) : (
+          <div className="t-sans" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6 }}>
+              <div className="t-kpi"><span>Objectif atteint</span><b className="t-up">{pct(sim.rows[0].pass)}</b>{sim.rows[0].medianTrades && <small>en ≈ {sim.rows[0].medianTrades} trades</small>}</div>
+              <div className="t-kpi"><span>Compte cassé</span><b className="t-down">{pct(sim.rows[0].bust)}</b></div>
+              <div className="t-kpi"><span>Pas fini (200 trades)</span><b>{pct(sim.rows[0].open)}</b></div>
+            </div>
+            <div style={{ display: "flex", height: 10, borderRadius: 5, overflow: "hidden" }}>
+              <div style={{ width: pct(sim.rows[0].pass), background: "var(--t-up)" }} /><div style={{ width: pct(sim.rows[0].open), background: "#2a3240" }} /><div style={{ width: pct(sim.rows[0].bust), background: "var(--t-down)" }} />
+            </div>
+            {sim.zeroEdge && <div className="t-sans" style={{ fontSize: 12 }}>Si tu n&apos;avais aucun avantage (mêmes gains et pertes, moyenne ramenée à 0) : <ProbCell v={sim.zeroEdge.pass} good /> d&apos;objectif, <ProbCell v={sim.zeroEdge.bust} /> de casse. L&apos;écart entre les deux, c&apos;est ce que vaut ton avantage, s&apos;il est réel.</div>}
+            <div className="t-muted" style={{ fontSize: 11.5 }}>Chaque simulation rééchantillonne tes {pnls.length} résultats en $ (la moyenne varie donc d&apos;une simulation à l&apos;autre), avec ta taille de position actuelle. Saisis le stop de tes trades dans JRNL : avec au moins 10 R, ce tableau compare les risques de 0,25 % à 2 % et indique le meilleur.</div>
+          </div>
+        )}
+      </Card>
+    </div>
+  )
+}
+
+function ProbCell({ v, good }: { v: number; good?: boolean }) {
+  const c = good ? (v >= 0.6 ? "t-up" : v >= 0.35 ? "t-amber" : "t-down") : v >= 0.4 ? "t-down" : v >= 0.2 ? "t-amber" : "t-up"
+  return <b className={`t-num ${c}`}>{fmt(v * 100, 0)} %</b>
+}
+
+/** Intervalle de confiance à 95 % de la moyenne, avec le zéro. */
+function EdgeBar({ lo, hi, mean, unit }: { lo: number; hi: number; mean: number; unit: string }) {
+  const span = Math.max(Math.abs(lo), Math.abs(hi), 1e-9) * 1.15
+  const x = (v: number) => `${((v + span) / (2 * span)) * 100}%`
+  return (
+    <div style={{ position: "relative", height: 34 }}>
+      <div style={{ position: "absolute", left: 0, right: 0, top: 12, height: 8, background: "#0d1118", borderRadius: 4, border: "1px solid var(--t-line)" }} />
+      <div style={{ position: "absolute", left: x(lo), width: `calc(${x(hi)} - ${x(lo)})`, top: 12, height: 8, background: lo > 0 ? "rgba(47,210,127,.5)" : hi < 0 ? "rgba(255,90,95,.5)" : "rgba(255,158,27,.45)", borderRadius: 4 }} />
+      <div style={{ position: "absolute", left: x(0), top: 6, height: 20, width: 1, background: "#cfd6e2" }} />
+      <div style={{ position: "absolute", left: x(mean), top: 9, width: 14, height: 14, marginLeft: -7, borderRadius: "50%", background: mean >= 0 ? "var(--t-up)" : "var(--t-down)", border: "2px solid #0a0c10" }} />
+      <span className="t-num t-dim" style={{ position: "absolute", left: x(lo), top: -3, transform: "translateX(-50%)", fontSize: 10 }}>{fmtSigned(lo, 2)}</span>
+      <span className="t-num t-dim" style={{ position: "absolute", left: x(hi), top: -3, transform: "translateX(-50%)", fontSize: 10 }}>{fmtSigned(hi, 2)}{unit}</span>
+      <span className="t-dim" style={{ position: "absolute", left: x(0), top: 24, transform: "translateX(-50%)", fontSize: 9.5 }}>0</span>
     </div>
   )
 }

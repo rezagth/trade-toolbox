@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { CRITERIA, lotSize, POINT_VALUE, prepWarnings, type CriterionKey, type PrepMarket } from "@/lib/terminal/prep-calc"
 import type { SessionMarket } from "@/lib/terminal/session"
+import { combinedRisk, type Position } from "@/lib/terminal/quant-calc"
 import { fmt, money, postJson } from "./ui"
 
 type Prop = { balance: number; dailyRoom: number | null; marginToFloor: number; riskMaxPct: number; maxTradesPerDay: number; todayTrades: number; lossesToday: number } | null
@@ -13,7 +14,8 @@ const RISK_KEY = "ttb-prep-risk-pct"
 const isFx = (s: string) => s === "EURUSD" || s === "GBPUSD"
 
 /** Fenêtre « Préparer un trade » : checklist du setup pré-remplie par le détecteur, taille de position, avertissements. */
-export function PrepModal({ m, prop, events, onClose }: { m: SessionMarket; prop: Prop; events: Ev[]; onClose: () => void }) {
+type Corr = Record<string, Record<string, number | null>>
+export function PrepModal({ m, prop, events, onClose, corr = {}, exposure = [] }: { m: SessionMarket; prop: Prop; events: Ev[]; onClose: () => void; corr?: Corr; exposure?: Position[] }) {
   const st = m.setup
   const market = m.symbol as PrepMarket
   const [dir, setDir] = useState<1 | -1>(st?.dir ?? (m.bias === -1 ? -1 : 1))
@@ -43,10 +45,15 @@ export function PrepModal({ m, prop, events, onClose }: { m: SessionMarket; prop
   const now = Date.now()
   const nextEv = events.filter((e) => e.at > now - 5 * 60_000).sort((a, b) => a.at - b.at)[0]
   const minutesToEvent = nextEv ? (nextEv.at - now) / 60_000 : null
+  // Risque combiné avec les positions déjà prises (corrélations horaires sur 10 jours)
+  const others = exposure.filter((p) => p.market !== market || p.dir !== dir)
+  const combo = others.length ? combinedRisk([...others, { market, dir, riskUsd }], corr) : null
+  const linkedLabels = combo ? combo.linked.filter((l) => l.a.market === market || l.b.market === market).map((l) => (l.a.market === market ? l.b : l.a).label ?? "") : []
+  const linked = combo && linkedLabels.length ? { labels: linkedLabels, combined: combo.combined, alone: riskUsd } : null
   const warnings = useMemo(() => prepWarnings({
     checks, minutesToEvent, riskUsd, dailyRoom: prop?.dailyRoom ?? null, marginToFloor: prop?.marginToFloor ?? null,
-    lossesToday: prop?.lossesToday ?? 0, tradesToday: prop?.todayTrades ?? 0, maxTradesPerDay: prop?.maxTradesPerDay ?? 99, lots,
-  }), [checks, minutesToEvent, riskUsd, prop, lots])
+    lossesToday: prop?.lossesToday ?? 0, tradesToday: prop?.todayTrades ?? 0, maxTradesPerDay: prop?.maxTradesPerDay ?? 99, lots, linked,
+  }), [checks, minutesToEvent, riskUsd, prop, lots, linked])
 
   const save = async () => {
     try {
@@ -88,6 +95,12 @@ export function PrepModal({ m, prop, events, onClose }: { m: SessionMarket; prop
             <span>Taille <b className="t-amber" style={{ fontSize: 18 }}>{lots != null ? `${fmt(lots, 2)} lot` : "—"}</b></span>
             {riskPct > (prop?.riskMaxPct ?? 99) && <span className="t-down">au-dessus du risque max ({prop?.riskMaxPct} %)</span>}
           </div>
+          {m.vol && stopDist > 0 && (() => {
+            const room = dir === 1 ? m.vol.roomUp : m.vol.roomDown
+            const ok = room >= 2 * stopDist
+            return <div className="t-sans" style={{ fontSize: 12 }}><span className="t-muted">Amplitude restante dans ce sens (journée moyenne) :</span> <b className={ok ? "t-up" : "t-amber"}>{fmt(room * unit, isFx(market) ? 1 : 2)} {isFx(market) ? "pips" : "pts"}</b> <span className="t-muted">soit {fmt(room / stopDist, 1)} R · déjà {fmt(m.vol.usedPct, 0)} % de l&apos;amplitude moyenne fait aujourd&apos;hui</span></div>
+          })()}
+          {combo && <div className="t-sans" style={{ fontSize: 12 }}><span className="t-muted">Risque combiné avec tes {others.length} position(s) en cours :</span> <b className={linked ? "t-down" : "t-up"}>{money(combo.combined)}</b> <span className="t-muted">(somme brute {money(combo.sum)})</span></div>}
           {warnings.length > 0 ? (
             <div style={{ border: "1px solid var(--t-down)", background: "#2a0a0a", padding: 8 }}>
               {warnings.map((w) => <div key={w} className="t-down">⚠ {w}</div>)}
