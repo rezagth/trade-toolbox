@@ -8,6 +8,7 @@ import { PrepModal } from "./prep-modal"
 import { combinedRisk } from "@/lib/terminal/quant-calc"
 import { againstFund, type Fund } from "@/lib/terminal/fundbias-calc"
 import { upcomingHolidays } from "@/lib/terminal/holidays"
+import { BtLineView } from "./bt-line"
 import { useTerminal } from "@/lib/terminal/store"
 import { AlertBtn, Card, ErrorBox, Flash, fmt, fmtSigned, Loading, Meter, money, Pill, Spark, tone, useApi } from "./ui"
 
@@ -193,6 +194,7 @@ function MarketCard({ m, selected, onSelect, onPrepare }: { m: PostMarket; selec
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 8, borderTop: "1px solid var(--t-line)", paddingTop: 7 }}>
           <EdgeLine m={m} />
+          <BtLineView symbol={m.symbol} />
           <span style={{ flex: 1 }} />
           {st?.state === "attente" && st.cisdLevel != null && <AlertBtn symbol={m.symbol} level={st.cisdLevel} price={m.price} note={`CISD ${m.label} (${st.dir === 1 ? "achat" : "vente"})`} label="CISD" />}
           {!m.error && <button className={st ? "t-btn primary" : "t-btn"} onClick={(e) => { e.stopPropagation(); onPrepare() }}>Préparer</button>}
@@ -508,3 +510,4 @@ function NewsCard() {
     </Card>
   )
 }
+

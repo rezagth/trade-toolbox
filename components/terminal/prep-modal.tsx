@@ -5,6 +5,7 @@ import { CRITERIA, lotSize, POINT_VALUE, prepWarnings, sessionOf, type Criterion
 import type { SessionMarket } from "@/lib/terminal/session"
 import { combinedRisk, type Position } from "@/lib/terminal/quant-calc"
 import { againstFund, type Fund } from "@/lib/terminal/fundbias-calc"
+import { BtLineView } from "./bt-line"
 import { fmt, money, postJson } from "./ui"
 
 type Prop = { balance: number; dailyRoom: number | null; marginToFloor: number; riskMaxPct: number; maxTradesPerDay: number; todayTrades: number; lossesToday: number } | null
@@ -52,10 +53,11 @@ export function PrepModal({ m, prop, events, onClose, corr = {}, exposure = [] }
   const linkedLabels = combo ? combo.linked.filter((l) => l.a.market === market || l.b.market === market).map((l) => (l.a.market === market ? l.b : l.a).label ?? "") : []
   const linked = combo && linkedLabels.length ? { labels: linkedLabels, combined: combo.combined, alone: riskUsd } : null
   const warnings = useMemo(() => prepWarnings({
+    market: m.symbol,
     checks, minutesToEvent, riskUsd, dailyRoom: prop?.dailyRoom ?? null, marginToFloor: prop?.marginToFloor ?? null,
     lossesToday: prop?.lossesToday ?? 0, tradesToday: prop?.todayTrades ?? 0, maxTradesPerDay: prop?.maxTradesPerDay ?? 99, lots, linked,
     againstFund: againstFund(m.fund, dir) ? m.fund!.label : null,
-  }), [checks, minutesToEvent, riskUsd, prop, lots, linked, m.fund, dir])
+  }), [checks, minutesToEvent, riskUsd, prop, lots, linked, m.fund, dir, m.symbol])
 
   const save = async () => {
     try {
@@ -110,6 +112,7 @@ export function PrepModal({ m, prop, events, onClose, corr = {}, exposure = [] }
             const ok = room >= 2 * stopDist
             return <div className="t-sans" style={{ fontSize: 12 }}><span className="t-muted">Amplitude restante dans ce sens (journée moyenne) :</span> <b className={ok ? "t-up" : "t-amber"}>{fmt(room * unit, isFx(market) ? 1 : 2)} {isFx(market) ? "pips" : "pts"}</b> <span className="t-muted">soit {fmt(room / stopDist, 1)} R · déjà {fmt(m.vol.usedPct, 0)} % de l&apos;amplitude moyenne fait aujourd&apos;hui</span></div>
           })()}
+          <div><BtLineView symbol={m.symbol} /></div>
           {combo && <div className="t-sans" style={{ fontSize: 12 }}><span className="t-muted">Risque combiné avec tes {others.length} position(s) en cours :</span> <b className={linked ? "t-down" : "t-up"}>{money(combo.combined)}</b> <span className="t-muted">(somme brute {money(combo.sum)})</span></div>}
           {warnings.length > 0 ? (
             <div style={{ border: "1px solid var(--t-down)", background: "#2a0a0a", padding: 8 }}>

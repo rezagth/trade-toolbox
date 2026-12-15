@@ -65,3 +65,12 @@ describe("contexte au moment du trade", () => {
     expect(fond.rows[1]).toMatchObject({ key: "contre le fond", n: 1, avgR: -1 })
   })
 })
+
+describe("verdict du backtest dans la checklist", () => {
+  it("avertit sur GBPUSD, pas sur NAS100", async () => {
+    const { prepWarnings } = await import("@/lib/terminal/prep-calc")
+    const base = { checks: { bias: true, fvg: true, crt: true, cisd: true, rr: true } as never, minutesToEvent: null, riskUsd: 50, dailyRoom: null, marginToFloor: null, lossesToday: 0, tradesToday: 0, maxTradesPerDay: 9, lots: 1 }
+    expect(prepWarnings({ ...base, market: "GBPUSD" }).some((w) => w.startsWith("Backtest 2019-2026 perdant"))).toBe(true)
+    expect(prepWarnings({ ...base, market: "NAS100" }).some((w) => w.startsWith("Backtest"))).toBe(false)
+  })
+})

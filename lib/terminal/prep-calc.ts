@@ -37,6 +37,8 @@ export function lotSize(riskUsd: number, stopDist: number, pointValue: number): 
 }
 
 export type PrepWarnInput = {
+  /** Symbole du terminal (US500, NAS100…) : avertissement si le backtest y est perdant. */
+  market?: string
   checks: Partial<Record<CriterionKey, boolean>>
   minutesToEvent: number | null
   riskUsd: number
@@ -53,6 +55,7 @@ export type PrepWarnInput = {
 }
 
 /** Avertissements (rien n'est bloqué) : critère manquant, annonce proche, perte du jour, deux pertes déjà, trop de trades. */
+import { backtestWarning } from "./backtest-verdict"
 export function prepWarnings(x: PrepWarnInput): string[] {
   const w: string[] = []
   const missing = CRITERIA.filter(([k]) => !x.checks[k]).map(([, l]) => l)
@@ -63,6 +66,8 @@ export function prepWarnings(x: PrepWarnInput): string[] {
   if (x.lossesToday >= 2) w.push(`Déjà ${x.lossesToday} pertes aujourd'hui`)
   if (x.tradesToday >= x.maxTradesPerDay) w.push(`Déjà ${x.tradesToday} trades aujourd'hui (limite ${x.maxTradesPerDay})`)
   if (x.lots != null && x.lots < 0.01) w.push("Taille sous 0,01 lot : stop trop large pour ce risque")
+  const bt = x.market ? backtestWarning(x.market) : null
+  if (bt) w.push(bt)
   if (x.againstFund) w.push(`Trade contre le fond (${x.againstFund}) : envisage une taille réduite ou un objectif plus court`)
   if (x.linked && x.linked.labels.length) w.push(`Même pari que ta position sur ${x.linked.labels.join(", ")} : risque combiné ≈ ${x.linked.combined.toFixed(0)} $ (et non ${x.linked.alone.toFixed(0)} $)`)
   if (x.linked && x.marginToFloor != null && x.linked.combined > x.marginToFloor) w.push("Ensemble, tes positions liées peuvent faire perdre le compte")
