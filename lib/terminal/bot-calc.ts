@@ -249,42 +249,48 @@ export const MARKETS: Market[] = [
   { key: "EURGBP", name: "EURGBP", yahoo: "EURGBP=X", sp: 0.00012, fin: 0.02 },
 ]
 
+/**
+ * `exp` et `trades` : repères du backtest février 2019 → novembre 2026 (R moyen par trade, nombre de trades), RECALCULÉS le
+ * 15/12/2026 avec des journées coupées à 17 h à New York toute l'année, comme le robot en direct. Les anciens repères
+ * coupaient l'été à 15 h 45 (heure des fichiers HistData mal lue) : 3 087 trades à +0,094 R, contre 3 058 à +0,085 R ici.
+ * Les règles elles-mêmes ne changent pas. Détail : backtest-smc/results/VERIF_HEURE_ROBOT.md.
+ */
 export const BOT_RULES: { market: string; rule: Rule; exp: number; trades: number }[] = [
-  { market: "XAUUSD", rule: { kind: "rsi2", th: 20, sides: "long", k: 2 }, exp: 0.077, trades: 104 },
-  { market: "XAUUSD", rule: { kind: "tom", before: 3, after: 3, k: 2 }, exp: 0.104, trades: 96 },
-  { market: "XAUUSD", rule: { kind: "nr7", k: 2, rr: 5, filt: true }, exp: 0.213, trades: 66 },
-  { market: "NSXUSD", rule: { kind: "rsi2", th: 20, sides: "long", k: 3 }, exp: 0.096, trades: 122 },
-  { market: "NSXUSD", rule: { kind: "ibs", th: 0.1, trend: false, k: 2 }, exp: 0.173, trades: 146 },
-  { market: "NSXUSD", rule: { kind: "tom", before: 3, after: 5, k: 2 }, exp: 0.08, trades: 95 },
-  { market: "NSXUSD", rule: { kind: "trend", N: 20, k: 3 }, exp: 0.271, trades: 34 },
-  { market: "NSXUSD", rule: { kind: "double7", n: 7, k: 2 }, exp: 0.134, trades: 95 },
-  { market: "NSXUSD", rule: { kind: "cumrsi", th: 20, k: 2 }, exp: 0.107, trades: 42 },
-  { market: "NSXUSD", rule: { kind: "tuesday", k: 2 }, exp: 0.07, trades: 163 },
-  { market: "SPXUSD", rule: { kind: "rsi2", th: 5, sides: "long", k: 2 }, exp: 0.273, trades: 36 },
-  { market: "SPXUSD", rule: { kind: "ibs", th: 0.2, trend: false, k: 2 }, exp: 0.05, trades: 223 },
-  { market: "SPXUSD", rule: { kind: "double7", n: 10, k: 3 }, exp: 0.156, trades: 59 },
-  { market: "SPXUSD", rule: { kind: "down", n: 3, k: 2 }, exp: 0.054, trades: 69 },
-  { market: "SPXUSD", rule: { kind: "cumrsi", th: 20, k: 2 }, exp: 0.259, trades: 39 },
-  { market: "GBPUSD", rule: { kind: "rsi2", th: 5, sides: "both", k: 2 }, exp: 0.069, trades: 43 },
-  { market: "EURUSD", rule: { kind: "down", n: 3, k: 3 }, exp: 0.09, trades: 48 },
-  { market: "UKXGBP", rule: { kind: "rsi2", th: 5, sides: "both", k: 3 }, exp: 0.054, trades: 38 },
-  { market: "JPXJPY", rule: { kind: "down", n: 4, k: 2 }, exp: 0.135, trades: 31 },
-  { market: "JPXJPY", rule: { kind: "cumrsi", th: 20, k: 2 }, exp: 0.157, trades: 40 },
-  { market: "JPXJPY", rule: { kind: "tuesday", k: 2 }, exp: 0.057, trades: 179 },
-  { market: "XAGUSD", rule: { kind: "ibs", th: 0.3, trend: true, k: 2 }, exp: 0.067, trades: 159 },
-  { market: "BCOUSD", rule: { kind: "rsi2", th: 5, sides: "both", k: 2 }, exp: 0.141, trades: 41 },
-  { market: "BCOUSD", rule: { kind: "ibs", th: 0.1, trend: false, k: 2 }, exp: 0.027, trades: 146 },
-  { market: "USDJPY", rule: { kind: "down", n: 2, k: 3 }, exp: 0.044, trades: 106 },
-  { market: "USDJPY", rule: { kind: "tuesday", k: 2 }, exp: 0.038, trades: 159 },
-  { market: "EURJPY", rule: { kind: "rsi2", th: 10, sides: "long", k: 3 }, exp: 0.118, trades: 54 },
-  { market: "EURJPY", rule: { kind: "cumrsi", th: 35, k: 2 }, exp: 0.168, trades: 59 },
-  { market: "GBPJPY", rule: { kind: "tuesday", k: 3 }, exp: 0.036, trades: 170 },
-  { market: "CHFJPY", rule: { kind: "rsi2", th: 10, sides: "long", k: 2 }, exp: 0.184, trades: 68 },
-  { market: "CHFJPY", rule: { kind: "trend", N: 20, k: 3 }, exp: 0.138, trades: 33 },
-  { market: "CHFJPY", rule: { kind: "double7", n: 10, k: 2 }, exp: 0.223, trades: 72 },
-  { market: "CHFJPY", rule: { kind: "down", n: 3, k: 2 }, exp: 0.124, trades: 79 },
-  { market: "CHFJPY", rule: { kind: "cumrsi", th: 20, k: 2 }, exp: 0.151, trades: 42 },
-  { market: "EURGBP", rule: { kind: "down", n: 3, k: 2 }, exp: 0.217, trades: 41 },
+  { market: "XAUUSD", rule: { kind: "rsi2", th: 20, sides: "long", k: 2 }, exp: 0.069, trades: 117 },
+  { market: "XAUUSD", rule: { kind: "tom", before: 3, after: 3, k: 2 }, exp: 0.088, trades: 94 },
+  { market: "XAUUSD", rule: { kind: "nr7", k: 2, rr: 5, filt: true }, exp: 0.159, trades: 67 },
+  { market: "NSXUSD", rule: { kind: "rsi2", th: 20, sides: "long", k: 3 }, exp: 0.091, trades: 133 },
+  { market: "NSXUSD", rule: { kind: "ibs", th: 0.1, trend: false, k: 2 }, exp: 0.133, trades: 145 },
+  { market: "NSXUSD", rule: { kind: "tom", before: 3, after: 5, k: 2 }, exp: 0.056, trades: 94 },
+  { market: "NSXUSD", rule: { kind: "trend", N: 20, k: 3 }, exp: 0.293, trades: 37 },
+  { market: "NSXUSD", rule: { kind: "double7", n: 7, k: 2 }, exp: 0.093, trades: 104 },
+  { market: "NSXUSD", rule: { kind: "cumrsi", th: 20, k: 2 }, exp: 0.007, trades: 45 },
+  { market: "NSXUSD", rule: { kind: "tuesday", k: 2 }, exp: 0.075, trades: 146 },
+  { market: "SPXUSD", rule: { kind: "rsi2", th: 5, sides: "long", k: 2 }, exp: 0.229, trades: 36 },
+  { market: "SPXUSD", rule: { kind: "ibs", th: 0.2, trend: false, k: 2 }, exp: 0.071, trades: 234 },
+  { market: "SPXUSD", rule: { kind: "double7", n: 10, k: 3 }, exp: 0.113, trades: 66 },
+  { market: "SPXUSD", rule: { kind: "down", n: 3, k: 2 }, exp: 0.034, trades: 74 },
+  { market: "SPXUSD", rule: { kind: "cumrsi", th: 20, k: 2 }, exp: 0.191, trades: 38 },
+  { market: "GBPUSD", rule: { kind: "rsi2", th: 5, sides: "both", k: 2 }, exp: 0.058, trades: 48 },
+  { market: "EURUSD", rule: { kind: "down", n: 3, k: 3 }, exp: 0.043, trades: 43 },
+  { market: "UKXGBP", rule: { kind: "rsi2", th: 5, sides: "both", k: 3 }, exp: -0.026, trades: 42 },
+  { market: "JPXJPY", rule: { kind: "down", n: 4, k: 2 }, exp: 0.178, trades: 32 },
+  { market: "JPXJPY", rule: { kind: "cumrsi", th: 20, k: 2 }, exp: 0.121, trades: 42 },
+  { market: "JPXJPY", rule: { kind: "tuesday", k: 2 }, exp: 0.043, trades: 165 },
+  { market: "XAGUSD", rule: { kind: "ibs", th: 0.3, trend: true, k: 2 }, exp: 0.065, trades: 183 },
+  { market: "BCOUSD", rule: { kind: "rsi2", th: 5, sides: "both", k: 2 }, exp: 0.208, trades: 47 },
+  { market: "BCOUSD", rule: { kind: "ibs", th: 0.1, trend: false, k: 2 }, exp: 0.058, trades: 155 },
+  { market: "USDJPY", rule: { kind: "down", n: 2, k: 3 }, exp: 0.003, trades: 110 },
+  { market: "USDJPY", rule: { kind: "tuesday", k: 2 }, exp: 0.031, trades: 155 },
+  { market: "EURJPY", rule: { kind: "rsi2", th: 10, sides: "long", k: 3 }, exp: 0.106, trades: 55 },
+  { market: "EURJPY", rule: { kind: "cumrsi", th: 35, k: 2 }, exp: 0.176, trades: 60 },
+  { market: "GBPJPY", rule: { kind: "tuesday", k: 3 }, exp: 0.044, trades: 167 },
+  { market: "CHFJPY", rule: { kind: "rsi2", th: 10, sides: "long", k: 2 }, exp: 0.138, trades: 70 },
+  { market: "CHFJPY", rule: { kind: "trend", N: 20, k: 3 }, exp: 0.142, trades: 33 },
+  { market: "CHFJPY", rule: { kind: "double7", n: 10, k: 2 }, exp: 0.174, trades: 64 },
+  { market: "CHFJPY", rule: { kind: "down", n: 3, k: 2 }, exp: 0.108, trades: 81 },
+  { market: "CHFJPY", rule: { kind: "cumrsi", th: 20, k: 2 }, exp: 0.07, trades: 41 },
+  { market: "EURGBP", rule: { kind: "down", n: 3, k: 2 }, exp: 0.109, trades: 35 },
 ]
 
 export function ruleLabel(r: Rule): string {
@@ -317,13 +323,13 @@ export function applyMonthStop<X extends Trade>(trades: X[], lim = 3): (X & { sk
 
 /**
  * Les 13 règles forex et les 22 autres (indices, or, argent, Brent), suivies à part : recalculées sur 2010-2018, années
- * jamais vues par leur sélection, les règles forex perdaient (−0,03 R/trade) et les autres gagnaient (+0,05 R/trade)
+ * jamais vues par leur sélection, les règles forex perdaient (−0,04 R/trade) et les autres gagnaient (+0,05 R/trade)
  * (recherche v12, backtest-smc/results/v12/conclusions.txt). Le test dira si le forex mérite sa place.
  */
 export const FX_MARKETS = new Set(["GBPUSD", "EURUSD", "USDJPY", "EURJPY", "GBPJPY", "CHFJPY", "EURGBP"])
 export const GROUP_REF = {
-  forex: { label: "Forex (13 règles)", unseen: -0.031, recent: 0.097 },
-  autres: { label: "Indices, or, argent, Brent (22 règles)", unseen: 0.05, recent: 0.093 },
+  forex: { label: "Forex (13 règles)", unseen: -0.036, recent: 0.077 },
+  autres: { label: "Indices, or, argent, Brent (22 règles)", unseen: 0.053, recent: 0.088 },
 } as const
 
 export function byGroup(trades: Trade[]) {

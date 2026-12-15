@@ -52,7 +52,7 @@ export function BotPanel() {
       <ExecSection />
       <div className="t-box" style={{ marginBottom: 8 }}>
         <b>Test sans argent du robot de swing</b> : 35 règles de retour à la moyenne sur 14 marchés, calculées chaque soir après la clôture de 17 h (heure de New York) sur les vrais prix.
-        Le code est le même que celui du backtest : il redonne 2 995 des 2 997 trades de 2019–2026 à l&apos;identique.
+        Le code est le même que celui du backtest. Repères recalculés le 15/12/2026 avec des journées coupées à 17 h (New York) toute l&apos;année, comme ici : ≈ +0,085 R par trade et ≈ 2,75 R par mois sur 2019–2026 (les anciens repères, +0,094 R, étaient un peu flattés par une erreur d&apos;heure l&apos;été).
         Test commencé le <b>{frDate(d.start?.date)}</b> ; dernier jour clôturé : <b>{frDate(d.asOf)}</b>.
         {" "}Aucun ordre n&apos;est passé : le robot note ce qu&apos;il aurait fait.
       </div>
