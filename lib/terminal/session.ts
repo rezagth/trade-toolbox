@@ -7,6 +7,8 @@ import { propProgress, rMultiple, type AccountLike, type TradeLike } from "./jou
 import { kvGet } from "./kv"
 import { matchPreps, normMarket, POINT_VALUE, type Prep } from "./prep-calc"
 import { buildReview } from "./review-calc"
+import { assetBiasView } from "./views"
+import { fundOf, type BiasFactor, type BiasGroup } from "./fundbias-calc"
 import { corrMatrix, edgeStats, scoreByRegime, volRegime } from "./quant-calc"
 
 /**
@@ -56,11 +58,16 @@ export async function getMarketStates(now = Date.now()): Promise<SessionMarket[]
 
 export async function getSession(userId: string) {
   const now = Date.now()
-  const [markets, cal, acc] = await Promise.all([
+  const [rawMarkets, cal, acc, funds] = await Promise.all([
     getMarketStates(now),
     ffCalendar().catch(() => []),
     prisma.tradingAccount.findFirst({ where: { userId, archived: false }, orderBy: { createdAt: "asc" } }),
+    // Biais fondamental (vues préparées, recalculées en arrière-plan toutes les 10 min)
+    mapLimit([...SESSION_MARKETS], 3, (m) => assetBiasView(m.symbol, false)
+      .then((b) => fundOf(b.groups as BiasGroup[], b.factors as unknown as BiasFactor[]))
+      .catch(() => null)),
   ])
+  const markets = rawMarkets.map((m, i) => ({ ...m, fund: funds[SESSION_MARKETS.findIndex((x) => x.symbol === m.symbol)] ?? funds[i] ?? null }))
   const watched = new Set(["USD", "EUR", "GBP"])
   const events = cal
     .filter((e) => e.impact === "high" && watched.has(e.currency) && e.at > now - NO_TRADE.after && e.at < now + 48 * 3_600_000)

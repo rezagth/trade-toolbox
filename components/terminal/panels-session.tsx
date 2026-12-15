@@ -6,9 +6,11 @@ import { nyShifted, type Signal } from "@/lib/terminal/setup-calc"
 import { PriceChart, type ChartMarks } from "./chart"
 import { PrepModal } from "./prep-modal"
 import { combinedRisk } from "@/lib/terminal/quant-calc"
+import { againstFund, type Fund } from "@/lib/terminal/fundbias-calc"
 import { Card, ErrorBox, Flash, fmt, fmtSigned, Loading, Meter, money, Pill, Spark, tone, useApi } from "./ui"
 
 export type SessionData = Awaited<ReturnType<typeof getSession>>
+type PostMarket = SessionData["markets"][number]
 
 const isFx = (m: { symbol: string }) => m.symbol === "EURUSD" || m.symbol === "GBPUSD"
 /** Distance lisible : pips pour le forex, points pour les indices et l'or. */
@@ -144,7 +146,7 @@ function Steps({ list }: { list: Stage[] }) {
 }
 
 /** Carte d'un marché : prix, mini-courbe du jour, étapes du setup, risque et objectifs, score du détecteur. */
-function MarketCard({ m, selected, onSelect, onPrepare }: { m: SessionMarket; selected: boolean; onSelect: () => void; onPrepare: () => void }) {
+function MarketCard({ m, selected, onSelect, onPrepare }: { m: PostMarket; selected: boolean; onSelect: () => void; onPrepare: () => void }) {
   const g = stages(m), rp = riskPlan(m), st = m.setup
   const tone = g.all ? (st!.dir === 1 ? "up" : "down") : st?.state === "attente" ? "amber" : undefined
   const biasStage: Stage = m.bias ? "on" : "off"
@@ -153,7 +155,8 @@ function MarketCard({ m, selected, onSelect, onPrepare }: { m: SessionMarket; se
     <div className="t-card" data-tone={tone} style={{ cursor: "pointer", outline: selected ? "1px solid var(--t-amber)" : undefined }} onClick={onSelect}>
       <div className="t-card-h">
         <b style={{ fontSize: 14, color: "var(--t-amber)" }}>{m.label}</b>
-        {m.bias !== 0 && <Pill tone={m.bias === 1 ? "up" : "down"}>{m.bias === 1 ? "▲ Biais haussier" : "▼ Biais baissier"}</Pill>}
+        {m.bias !== 0 && <Pill tone={m.bias === 1 ? "up" : "down"}>{m.bias === 1 ? "▲ Daily" : "▼ Daily"}</Pill>}
+        <FundPill f={m.fund} />
         <span style={{ flex: 1 }} />
         <span className="t-num" style={{ fontSize: 15, fontWeight: 600 }}>{m.error ? <span className="t-down">indispo.</span> : <Flash v={m.price} d={m.decimals} />}</span>
         <span className={`t-num ${m.changePct != null && m.changePct >= 0 ? "t-up" : "t-down"}`} style={{ fontSize: 11.5, whiteSpace: "nowrap" }}>{m.changePct == null ? "" : `${fmtSigned(m.changePct)} %`}</span>
@@ -162,6 +165,11 @@ function MarketCard({ m, selected, onSelect, onPrepare }: { m: SessionMarket; se
         <Spark data={m.spark} w={300} h={36} fluid area />
         {m.vol && <VolLine m={m} />}
         <Steps list={[biasStage, g.fvg.s, g.crt.s, g.cisd.s]} />
+        {st && againstFund(m.fund, st.dir) ? (
+          <div className="t-sans" style={{ fontSize: 11.5, color: "var(--t-amber)", background: "var(--t-amber-bg)", padding: "4px 8px", borderRadius: 3 }}>⚠ {st.dir === 1 ? "Achat" : "Vente"} contre le fond {m.fund!.label} : taille réduite ou objectif plus court.</div>
+        ) : !st && m.bias && againstFund(m.fund, m.bias) ? (
+          <div className="t-sans t-dim" style={{ fontSize: 11 }}>Biais Daily et fond opposés : setups moins fiables dans ce sens.</div>
+        ) : null}
         <div className="t-sans" style={{ fontSize: 12, minHeight: 32 }}>
           {st ? (
             <>
@@ -211,7 +219,7 @@ export function SessionPanel({ go }: { go: (s: string, fn?: string) => void }) {
   const { data, error, reload } = useApi<SessionData>("/api/terminal/data/session", 60_000)
   const now = useNow()
   const [sel, setSel] = useState<string | null>(null)
-  const [prep, setPrep] = useState<SessionMarket | null>(null)
+  const [prep, setPrep] = useState<PostMarket | null>(null)
   const closes = nextCloses(now)
   // Recharge juste après chaque clôture M15 (les données arrivent avec un peu de retard)
   useEffect(() => {
@@ -430,4 +438,11 @@ function CorrCard({ markets, corr }: { markets: SessionMarket[]; corr: Corr }) {
       <div className="t-dim t-sans" style={{ fontSize: 10.5, marginTop: 6 }}>Bleu : bougent ensemble · orange : en sens inverse. Au-dessus de 0,6, deux trades dans le même sens font un seul pari.</div>
     </Card>
   )
+}
+
+/** Biais fondamental résumé (macro et positionnement), facteurs principaux au survol ; détail dans THES. */
+function FundPill({ f }: { f: Fund | null | undefined }) {
+  if (!f) return null
+  const title = `Fond ${f.label} (score ${fmtSigned(f.score, 2)}, macro et positionnement, horizon de quelques semaines)\n${f.top.map((t) => `${t.vote > 0 ? "▲" : "▼"} ${t.label} : ${t.value}`).join("\n")}\nDétail : THES`
+  return <span title={title}><Pill tone={f.dir === 1 ? "up" : f.dir === -1 ? "down" : undefined}>Fond {f.dir === 1 ? "▲" : f.dir === -1 ? "▼" : "="} {f.label}</Pill></span>
 }

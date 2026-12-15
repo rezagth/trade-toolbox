@@ -10,7 +10,7 @@ import { getMarketBrief } from "./synth"
  * La tâche planifiée les recalcule (warmViews) ; l'ouverture n'attend plus le calcul.
  */
 const FRESH = 10 * 60_000
-const DEFAULT = ["EURUSD", "GBPUSD", "XAUUSD", "NAS100"].map((s) => `${s}:0`).concat(["EURUSD:1"])
+const DEFAULT = ["US500", "NAS100", "US30", "EURUSD", "GBPUSD", "XAUUSD"].map((s) => `${s}:0`).concat(["EURUSD:1"])
 const RECENT_KEY = "views:abias:recent"
 
 const abiasKey = (sym: string, deep: boolean) => `abias2:${sym}:${deep ? 1 : 0}`

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react"
 import { CRITERIA, lotSize, POINT_VALUE, prepWarnings, type CriterionKey, type PrepMarket } from "@/lib/terminal/prep-calc"
 import type { SessionMarket } from "@/lib/terminal/session"
 import { combinedRisk, type Position } from "@/lib/terminal/quant-calc"
+import { againstFund, type Fund } from "@/lib/terminal/fundbias-calc"
 import { fmt, money, postJson } from "./ui"
 
 type Prop = { balance: number; dailyRoom: number | null; marginToFloor: number; riskMaxPct: number; maxTradesPerDay: number; todayTrades: number; lossesToday: number } | null
@@ -15,7 +16,7 @@ const isFx = (s: string) => s === "EURUSD" || s === "GBPUSD"
 
 /** Fenêtre « Préparer un trade » : checklist du setup pré-remplie par le détecteur, taille de position, avertissements. */
 type Corr = Record<string, Record<string, number | null>>
-export function PrepModal({ m, prop, events, onClose, corr = {}, exposure = [] }: { m: SessionMarket; prop: Prop; events: Ev[]; onClose: () => void; corr?: Corr; exposure?: Position[] }) {
+export function PrepModal({ m, prop, events, onClose, corr = {}, exposure = [] }: { m: SessionMarket & { fund?: Fund | null }; prop: Prop; events: Ev[]; onClose: () => void; corr?: Corr; exposure?: Position[] }) {
   const st = m.setup
   const market = m.symbol as PrepMarket
   const [dir, setDir] = useState<1 | -1>(st?.dir ?? (m.bias === -1 ? -1 : 1))
@@ -53,7 +54,8 @@ export function PrepModal({ m, prop, events, onClose, corr = {}, exposure = [] }
   const warnings = useMemo(() => prepWarnings({
     checks, minutesToEvent, riskUsd, dailyRoom: prop?.dailyRoom ?? null, marginToFloor: prop?.marginToFloor ?? null,
     lossesToday: prop?.lossesToday ?? 0, tradesToday: prop?.todayTrades ?? 0, maxTradesPerDay: prop?.maxTradesPerDay ?? 99, lots, linked,
-  }), [checks, minutesToEvent, riskUsd, prop, lots, linked])
+    againstFund: againstFund(m.fund, dir) ? m.fund!.label : null,
+  }), [checks, minutesToEvent, riskUsd, prop, lots, linked, m.fund, dir])
 
   const save = async () => {
     try {
@@ -73,6 +75,7 @@ export function PrepModal({ m, prop, events, onClose, corr = {}, exposure = [] }
             <button className="t-btn" data-on={dir === 1 ? "1" : "0"} onClick={() => setDir(1)}>Achat</button>
             <button className="t-btn" data-on={dir === -1 ? "1" : "0"} onClick={() => setDir(-1)}>Vente</button>
             <span className="t-muted">Prix {fmt(m.price, m.decimals)}</span>
+            {m.fund && <span className={`t-pill ${m.fund.dir === 1 ? "up" : m.fund.dir === -1 ? "down" : ""}`} title={m.fund.top.map((t) => `${t.label} : ${t.value}`).join("\n")}>Fond {m.fund.label}</span>}
           </div>
           <div>
             <div className="t-h">Checklist du setup</div>

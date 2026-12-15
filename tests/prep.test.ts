@@ -42,3 +42,12 @@ describe("préparation d'un trade", () => {
     expect(s.incomplete).toMatchObject({ n: 1, total: -1 })
   })
 })
+
+describe("avertissement contre le fond", () => {
+  it("ajoute un avertissement quand le trade va contre le fond", async () => {
+    const { prepWarnings } = await import("@/lib/terminal/prep-calc")
+    const base = { checks: { bias: true, fvg: true, crt: true, cisd: true, room: true }, minutesToEvent: null, riskUsd: 50, dailyRoom: null, marginToFloor: 500, lossesToday: 0, tradesToday: 0, maxTradesPerDay: 5, lots: 1 }
+    expect(prepWarnings(base)).toEqual([])
+    expect(prepWarnings({ ...base, againstFund: "baissier fort" })[0]).toContain("contre le fond (baissier fort)")
+  })
+})
