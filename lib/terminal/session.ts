@@ -53,11 +53,14 @@ export async function getSession(userId: string) {
     .filter((e) => e.impact === "high" && watched.has(e.currency) && e.at > now - NO_TRADE.after && e.at < now + 48 * 3_600_000)
     .map((e) => ({ at: e.at, currency: e.currency, event: e.event, forecast: e.forecast, previous: e.previous }))
   const blocking = events.find((e) => now >= e.at - NO_TRADE.before && now <= e.at + NO_TRADE.after) ?? null
-  let prop: (ReturnType<typeof propProgress> & { account: string; lastTrade: string | null; riskMaxPct: number; maxTradesPerDay: number }) | null = null
+  let prop: (ReturnType<typeof propProgress> & { account: string; lastTrade: string | null; riskMaxPct: number; maxTradesPerDay: number; lossesToday: number }) | null = null
   if (acc) {
     const trades = await prisma.trade.findMany({ where: { userId, accountId: acc.id }, orderBy: { openTime: "desc" }, take: 2000 })
     const a = { ...acc, stages: (acc.stages as AccountLike["stages"]) ?? [] } as unknown as AccountLike
-    prop = { ...propProgress(a, trades as unknown as TradeLike[], now), account: acc.label ?? acc.login, lastTrade: trades[0]?.openTime ? new Date(trades[0].openTime).toISOString() : null, riskMaxPct: acc.riskMaxPct, maxTradesPerDay: acc.maxTradesPerDay }
+    const day = (d: Date) => d.toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" })
+    const today = day(new Date(now))
+    const lossesToday = trades.filter((t) => t.closeTime && day(t.closeTime) === today && t.profit + t.commission + t.swap < 0).length
+    prop = { ...propProgress(a, trades as unknown as TradeLike[], now), account: acc.label ?? acc.login, lastTrade: trades[0]?.openTime ? new Date(trades[0].openTime).toISOString() : null, riskMaxPct: acc.riskMaxPct, maxTradesPerDay: acc.maxTradesPerDay, lossesToday }
   }
   return { now, markets, events, blocking, noTrade: NO_TRADE, prop }
 }

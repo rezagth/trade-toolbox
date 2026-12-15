@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react"
 import type { getSession, SessionMarket } from "@/lib/terminal/session"
 import { nyShifted, type Signal } from "@/lib/terminal/setup-calc"
 import { PriceChart, type ChartMarks } from "./chart"
+import { PrepModal } from "./prep-modal"
 import { ErrorBox, fmt, fmtSigned, Loading, money, tone, useApi } from "./ui"
 
 export type SessionData = Awaited<ReturnType<typeof getSession>>
@@ -111,10 +112,12 @@ function SignalRow({ m, s }: { m: SessionMarket; s: Signal }) {
   )
 }
 
-export function SessionPanel({ go, onPrepare }: { go: (s: string, fn?: string) => void; onPrepare?: (m: SessionMarket) => void }) {
+export function SessionPanel({ go }: { go: (s: string, fn?: string) => void }) {
   const { data, error, reload } = useApi<SessionData>("/api/terminal/data/session", 60_000)
   const now = useNow()
   const [sel, setSel] = useState<string | null>(null)
+  const [prep, setPrep] = useState<SessionMarket | null>(null)
+  const onPrepare = (m: SessionMarket) => setPrep(m)
   // Recharge juste après chaque clôture M15 (les données arrivent avec un peu de retard)
   const closes = nextCloses(now)
   useEffect(() => {
@@ -173,7 +176,7 @@ export function SessionPanel({ go, onPrepare }: { go: (s: string, fn?: string) =
                       {rp.live && <span className="t-dim" title="Pas encore d'entrée : distances calculées depuis le prix actuel"> *</span>}
                     </> : <span className="t-dim">—</span>}
                   </td>
-                  <td>{onPrepare && m.setup && <button className="t-btn" onClick={(e) => { e.stopPropagation(); onPrepare(m) }}>Préparer</button>}</td>
+                  <td>{!m.error && <button className={m.setup ? "t-btn primary" : "t-btn"} onClick={(e) => { e.stopPropagation(); onPrepare(m) }} title="Checklist et taille de position">Préparer</button>}</td>
                 </tr>
               )
             })}
@@ -204,6 +207,7 @@ export function SessionPanel({ go, onPrepare }: { go: (s: string, fn?: string) =
           </div>
         </div>
       )}
+      {prep && <PrepModal m={prep} prop={prop} events={events} onClose={() => setPrep(null)} />}
       <div className="t-bar" style={{ gap: 18, borderTop: "1px solid var(--t-line)", flexWrap: "wrap" }}>
         {prop ? <>
           <span className="t-muted">{prop.account} · {prop.stage.name}</span>
@@ -211,6 +215,7 @@ export function SessionPanel({ go, onPrepare }: { go: (s: string, fn?: string) =
           <span>Avant la perte max du compte : <b className={prop.marginToFloor < prop.stage.size * 0.02 ? "t-down" : "t-up"}>{money(prop.marginToFloor)}</b></span>
           <span>Trades aujourd'hui : <b className={prop.todayTrades >= prop.maxTradesPerDay ? "t-down" : ""}>{prop.todayTrades} / {prop.maxTradesPerDay}</b></span>
           <span>Résultat du jour : <b className={tone(prop.todayPnl)}>{money(prop.todayPnl)}</b></span>
+          {prop.lossesToday >= 2 && <b className="t-down">{prop.lossesToday} pertes aujourd&apos;hui</b>}
         </> : <span className="t-muted">Aucun compte dans le journal : ajoute-le dans JRNL pour voir tes limites ici.</span>}
       </div>
     </div>

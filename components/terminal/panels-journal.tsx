@@ -442,6 +442,7 @@ export function PropPanel() {
           <Kpi label="Discipline" value={`${fmt(s.discipline, 0)} %`} sub="stop + plan + sans erreur" />
           <Kpi label="Meilleur / pire jour" value={`${fmtSigned(s.bestDay?.net)} / ${fmtSigned(s.worstDay?.net)}`} sub={`${s.bestDay?.key ?? ""} · ${s.worstDay?.key ?? ""}`} />
         </div>
+        <PrepStats />
         <div className="t-h">Courbe des résultats</div>
         <Curve points={s.curve} base={size} floor={range === "stage" ? p.floor : undefined} target={range === "stage" ? p.target : null} />
         <p className="t-dim" style={{ marginTop: 6 }}>Colonnes : trades, réussite, R moyen (trades avec stop), barre et résultat net. * = moins de 20 trades : simple indice, pas une conclusion.</p>
@@ -456,6 +457,26 @@ export function PropPanel() {
           <Buckets title="Day trading / swing" rows={s.byStyle} />
         </div>
       </div>
+    </div>
+  )
+}
+
+type PrepAgg = { n: number; total: number; avg: number | null; wins: number }
+/** Checklists « Préparer un trade » reliées aux trades importés : R des setups complets contre incomplets. */
+function PrepStats() {
+  const { data } = useApi<{ stats: { complete: PrepAgg; incomplete: PrepAgg; unmatched: number } }>("/api/terminal/prep")
+  if (!data) return null
+  const { complete: c, incomplete: i, unmatched } = data.stats
+  if (!c.n && !i.n && !unmatched) return <p className="t-dim">Checklists : prépare tes trades depuis POST (bouton « Préparer ») pour comparer ici les setups complets et incomplets.</p>
+  const row = (label: string, a: PrepAgg) => (
+    <tr><td className="l">{label}</td><td>{a.n}</td><td>{a.n ? `${fmt((a.wins / a.n) * 100, 0)} %` : "—"}</td><td className={tone(a.avg)}>{a.avg != null ? `${fmtSigned(a.avg)} R` : "—"}</td><td className={tone(a.total)}>{fmtSigned(a.total, 1)} R</td></tr>
+  )
+  return (
+    <div style={{ margin: "8px 0" }}>
+      <div className="t-h">Setups complets ou incomplets (checklists reliées aux trades)</div>
+      <table className="t-table"><thead><tr><th className="l">Checklist</th><th>Trades</th><th>Réussite</th><th>R moyen</th><th>R total</th></tr></thead>
+        <tbody>{row("Les 5 critères cochés", c)}{row("Au moins un critère manquant", i)}</tbody></table>
+      {unmatched > 0 && <p className="t-dim">{unmatched} checklist(s) pas encore reliée(s) à un trade (importe tes trades, ou le trade n&apos;a pas été pris).{(c.n + i.n) < 20 ? " Moins de 20 trades : simple indice." : ""}</p>}
     </div>
   )
 }
