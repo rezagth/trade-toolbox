@@ -23,6 +23,7 @@ import { getBiasBoard, getCurrencyProfile, getEventReactions, getRateSpread, get
 
 export const dynamic = "force-dynamic"
 import { assetBiasView, marketBriefView } from "@/lib/terminal/views"
+import { getSession } from "@/lib/terminal/session"
 
 export const maxDuration = 300
 
@@ -34,6 +35,7 @@ const num = (q: URLSearchParams, k: string) => { const v = q.get(k); const n = v
  */
 const HANDLERS: Record<string, (q: URLSearchParams, userId: string) => Promise<unknown>> = {
   quotes: async (q) => getQuotes((q.get("s") ?? "").split(",")),
+  session: async (_q, userId) => getSession(userId),
   bars: async (q) => {
     const tf = (TIMEFRAMES.includes(q.get("tf") as Timeframe) ? q.get("tf") : "1d") as Timeframe
     return getBars(sym(q), tf)

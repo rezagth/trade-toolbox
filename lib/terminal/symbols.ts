@@ -84,7 +84,7 @@ export function sectorOf(symbol: string): string | null {
 }
 
 const ALIASES: Record<string, string> = {
-  US500: "SPX", SP500: "SPX", GSPC: "SPX", NDX: "NAS100", NQ: "NAS100", USTEC: "NAS100", DJI: "US30", DOW: "US30",
+  SP500: "SPX", GSPC: "SPX", NDX: "NAS100", NQ: "NAS100", USTEC: "NAS100", DJI: "US30", DOW: "US30",
   DAX: "GER40", DE40: "GER40", CAC: "FRA40", CAC40: "FRA40", FTSE: "UK100", NIKKEI: "JP225", GOLD: "XAUUSD", OR: "XAUUSD",
   SILVER: "XAGUSD", WTI: "USOIL", OIL: "USOIL", BRENT: "UKOIL", BTC: "BTCUSD", ETH: "ETHUSD", SOL: "SOLUSD", TNX: "US10Y",
 }
