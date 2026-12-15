@@ -36,7 +36,7 @@ const DEFAULT_PANELS: Panel[] = [
   { fn: "MKT", symbol: "", tf: "1d", link: "none" },
   { fn: "GP", symbol: "EURUSD", tf: "15m", link: "amber" },
 ]
-export const DEFAULT_FAVORITES: FnCode[] = ["POST", "MKT", "CAL", "BIAS", "FXF", "GP", "JRNL", "PROP", "BOT"]
+export const DEFAULT_FAVORITES: FnCode[] = ["POST", "WEEK", "MKT", "CAL", "BIAS", "FXF", "GP", "JRNL", "PROP", "BOT"]
 export const DEFAULT_MARKETS = ["EURUSD", "GBPUSD", "XAUUSD", "NAS100"]
 
 export const useTerminal = create<State>()(

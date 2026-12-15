@@ -5,7 +5,7 @@ import { resolveSymbol } from "./symbols"
 export type FnCode =
   | "GP" | "TA" | "DAY" | "DES" | "FA" | "RV" | "INS" | "CN" | "EQS" | "SECT" | "WEI" | "W" | "CORR" | "SIZE"
   | "ECO" | "GC" | "COT" | "RISK" | "CAL" | "JRNL" | "SETP" | "SMT" | "LIQM" | "RSIM" | "ICT" | "PSY" | "PROP" | "REV" | "AI" | "ALRT" | "HELP"
-  | "POST" | "MKT" | "IMAP" | "ECOW" | "CB" | "INFL" | "LAB" | "GROW" | "HOUS" | "CRED" | "LIQ" | "REC" | "SURP" | "VOL" | "SENT" | "BRDT"
+  | "POST" | "WEEK" | "MKT" | "IMAP" | "ECOW" | "CB" | "INFL" | "LAB" | "GROW" | "HOUS" | "CRED" | "LIQ" | "REC" | "SURP" | "VOL" | "SENT" | "BRDT"
   | "FXF" | "CSM" | "CMDT" | "GEO" | "NEWS" | "ELEC" | "EVTS" | "SEAS" | "CCY" | "WIRP" | "SPRD" | "BIAS" | "THES" | "THJ" | "SCAN" | "HOUR" | "ESI" | "GLIQ" | "REGM" | "GPR" | "USEC" | "USFIN" | "BOT"
   | "VAL" | "QUAL" | "ERN" | "HDS" | "SI" | "DVD" | "FSCR" | "STAT"
 
@@ -13,6 +13,7 @@ export type FnDef = { code: FnCode; title: string; group: string; symbol: boolea
 
 export const FUNCTIONS: FnDef[] = [
   { code: "POST", title: "Poste de séance", group: "Séance", symbol: false, help: "Ton setup sur US500, US100, US30, EURUSD, GBPUSD et l'or : biais Daily, prix dans un FVG H4, CRT H4, CISD M15 clôturé, stop et objectifs ; horloge, clôtures H4 et M15, annonces fortes (bande « pas de trade ») et limites de ton compte de prop firm" },
+  { code: "WEEK", title: "Plan de la semaine", group: "Séance", symbol: false, help: "Top-down de tes 6 marchés, établi le dimanche soir : structure mensuelle, hebdo et Daily, FVG et niveaux encore valides, annonces de la semaine, scénario haussier et baissier avec invalidation, résultat le vendredi" },
   { code: "MKT", title: "Tableau du matin", group: "Synthèse", symbol: false, help: "Points clés du jour : sentiment, liquidité, récession, géopolitique, devises, annonces et banques centrales" },
   { code: "IMAP", title: "Carte des marchés", group: "Synthèse", symbol: false, help: "Performances de toutes les classes d'actifs sur 1 jour à 3 mois et depuis janvier" },
   { code: "EVTS", title: "Réaction aux événements", group: "Synthèse", symbol: true, help: "Comment l'actif réagit aux décisions de la Fed et à l'emploi américain, plus grosses séances" },
@@ -100,7 +101,7 @@ export const groupsInOrder = () => [...new Set([...GROUP_ORDER, ...FUNCTIONS.map
 export const FN: Record<FnCode, FnDef> = Object.fromEntries(FUNCTIONS.map((f) => [f.code, f])) as Record<FnCode, FnDef>
 
 const NOISE = new Set(["US", "EQUITY", "CURNCY", "INDEX", "COMDTY", "GO", "<GO>"])
-const ALIASES: Record<string, FnCode> = { SEANCE: "POST", SESSION: "POST", SETUPS_LIVE: "POST", ROBOT: "BOT", SWING: "BOT", PAPER: "BOT", CHART: "GP", G: "GP", GIP: "GP", JOURNAL: "JRNL", J: "JRNL", SETUP: "SETP", TRACKER: "SMT", SIM: "RSIM", SIMU: "RSIM", CHEAT: "ICT", SMC: "ICT", LIQMAP: "LIQM", SETUPS: "SETP", PLAYBOOK: "SETP", ATLAS: "JRNL", MACRO: "ECO", NEWS: "CN", SCREEN: "EQS", SCREENER: "EQS", ALERT: "ALRT", ALERTS: "ALRT", IA: "AI", BRIEF: "AI", "?": "HELP", AIDE: "HELP", WATCH: "W", MON: "W", YC: "GC", SECTORS: "SECT", INTRADAY: "DAY", INSIDERS: "INS", PEERS: "RV", COMP: "RV",
+const ALIASES: Record<string, FnCode> = { SEMAINE: "WEEK", WPLAN: "WEEK", SEANCE: "POST", SESSION: "POST", SETUPS_LIVE: "POST", ROBOT: "BOT", SWING: "BOT", PAPER: "BOT", CHART: "GP", G: "GP", GIP: "GP", JOURNAL: "JRNL", J: "JRNL", SETUP: "SETP", TRACKER: "SMT", SIM: "RSIM", SIMU: "RSIM", CHEAT: "ICT", SMC: "ICT", LIQMAP: "LIQM", SETUPS: "SETP", PLAYBOOK: "SETP", ATLAS: "JRNL", MACRO: "ECO", NEWS: "CN", SCREEN: "EQS", SCREENER: "EQS", ALERT: "ALRT", ALERTS: "ALRT", IA: "AI", BRIEF: "AI", "?": "HELP", AIDE: "HELP", WATCH: "W", MON: "W", YC: "GC", SECTORS: "SECT", INTRADAY: "DAY", INSIDERS: "INS", PEERS: "RV", COMP: "RV",
   STATUS: "STAT", SOURCES: "STAT", MORNING: "MKT", MATIN: "MKT", HEAT: "IMAP", HEATMAP: "IMAP", WORLD: "ECOW", MONDE: "ECOW", WECO: "ECOW", BC: "CB", FED: "CB",
   CPI: "INFL", INFLATION: "INFL", JOBS: "LAB", NFP: "LAB", EMPLOI: "LAB", GDP: "GROW", PIB: "GROW", HOUSING: "HOUS", CREDIT: "CRED",
   LIQUIDITY: "LIQ", RECESSION: "REC", FEAR: "SENT", FG: "SENT", BREADTH: "BRDT", RISKON: "SENT", SENTIMENT: "SENT", BRDTH: "BRDT", FX: "FXF", FXFUND: "FXF", STRENGTH: "CSM",
