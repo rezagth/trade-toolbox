@@ -12,6 +12,35 @@ const KIND: Record<string, [string, string]> = {
   skip: ["Ignorée", "t-dim"], trail: ["Stop suiveur", "t-dim"], error: ["Erreur", "t-down"], info: ["Info", "t-dim"],
 }
 
+const HB: Record<string, [string, string]> = { ok: ["fait", "t-up"], attente: ["attendu ce soir", "t-dim"], "manqué": ["MANQUÉ : aucune trace de passage, vérifier les tâches planifiées", "t-down"], "arrêt": ["non fait (arrêt d'urgence)", "t-amber"] }
+const rr = (v: number | null) => (v == null ? "—" : `${fmtSigned(v, 2)} R`)
+
+/** Contrôles de niveau professionnel : passage du soir, rapprochement modèle / courtier, exposition, résultat réel face au modèle. */
+function Controls({ s }: { s: Status }) {
+  const [label, cls] = HB[s.heartbeat.state]
+  const issues = s.issues ?? []
+  const errs = issues.filter((i) => i.level === "error").length
+  return (
+    <div style={{ marginTop: 6 }}>
+      <div className="t-h">Contrôles</div>
+      <table className="t-table"><tbody>
+        <tr><td className="l">Passage du soir du {s.heartbeat.asOf ?? "—"}</td><td className={`l ${cls}`}>{label}{s.heartbeat.at ? ` (${when(s.heartbeat.at)})` : ""}</td></tr>
+        <tr><td className="l">Modèle contre courtier</td><td className={`l ${s.issues == null ? "t-dim" : errs ? "t-down" : issues.length ? "t-amber" : "t-up"}`}>
+          {s.issues == null ? "indisponible" : !issues.length ? "tout correspond" : issues.map((i, k) => <div key={k}>{i.epic} : {i.text}</div>)}
+        </td></tr>
+        <tr><td className="l">Contrôle des prix avant ordre</td><td className="l t-dim">ordre bloqué si le prix de Capital.com s&apos;écarte de plus de 5 % de celui du modèle</td></tr>
+        <tr><td className="l">Exposition nette par devise (en positions ≈ R)</td><td className="l">{s.exposure.length ? s.exposure.map((e) => <span key={e.ccy} style={{ marginRight: 10 }}><b className="t-amber">{e.ccy}</b> <span className={tone(e.net)}>{fmtSigned(e.net, 0)}</span> <span className="t-dim">(brut {e.gross})</span></span>) : <span className="t-dim">aucune position</span>}</td></tr>
+        <tr><td className="l">Résultat réel face au modèle</td><td className="l">{s.live.compared ? <>réel <b className={tone(s.live.live)}>{rr(s.live.live)}</b> contre modèle {rr(s.live.model)} par trade, écart <b className={tone(s.live.gap)}>{rr(s.live.gap)}</b> sur {s.live.compared} trade(s){s.live.estimated ? <span className="t-dim"> ({s.live.estimated} sortie(s) au stop estimée(s))</span> : null}</> : <span className="t-dim">aucun trade fermé pour l&apos;instant</span>}</td></tr>
+      </tbody></table>
+      {s.live.recent.length > 0 && (
+        <table className="t-table" style={{ marginTop: 4 }}><thead><tr><th className="l">Marché</th><th className="l">Règle</th><th>Fermé</th><th>Réel</th><th>Modèle</th><th className="l">Sortie</th></tr></thead><tbody>
+          {s.live.recent.map((x) => <tr key={x.key + x.closedAt}><td className="l t-amber">{x.epic}</td><td className="l">{x.key.split("|")[1]}</td><td>{when(x.closedAt)}</td><td className={tone(x.liveR)}>{rr(x.liveR)}{x.estimated ? "*" : ""}</td><td className={tone(x.modelR)}>{rr(x.modelR)}</td><td className="l t-dim">{x.reason}</td></tr>)}
+        </tbody></table>
+      )}
+    </div>
+  )
+}
+
 /** Exécution du robot sur le compte démo Capital.com : état, arrêt d'urgence, positions, journal des ordres et écart de prix. */
 export function ExecSection() {
   const { data: s, error, reload } = useApi<Status>("/api/terminal/exec", 120_000)
@@ -85,6 +114,7 @@ export function ExecSection() {
           {s.broker.positions.map((p) => <tr key={p.dealId}><td className="l t-amber">{p.epic}</td><td className={`l ${p.dir === 1 ? "t-up" : "t-down"}`}>{p.dir === 1 ? "Achat" : "Vente"}</td><td>{p.size}</td><td>{p.level}</td><td className={p.stopLevel == null ? "t-down" : undefined}>{p.stopLevel == null ? "AUCUN" : `${p.stopLevel}${p.guaranteed ? " (garanti)" : ""}`}</td><td className={tone(p.upl)}>{p.upl == null ? "—" : fmtSigned(p.upl, 2)}</td><td className="l t-dim">{p.robot ? "robot" : "manuelle"}</td></tr>)}
         </tbody></table>
       )}
+      {c.configured && <Controls s={s} />}
       {check && (
         <div style={{ marginTop: 6 }}>
           <div className="t-h">Connexion OK · compte en {check.account.currency} · {check.markets.filter((m) => m.found).length}/{check.markets.length} marchés trouvés</div>

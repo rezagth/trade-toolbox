@@ -2,8 +2,9 @@ import "server-only"
 import { prisma } from "@/lib/prisma"
 import { computeBot, getBot } from "./bot"
 import { sessionEnd } from "./bot-calc"
-import { account, brokerConfig, closePosition, GUARANTEED_STOP, market, openPosition, positions, searchEpics, transactions, updateStop, type CapAccount, type CapMarket } from "./broker-capital"
+import { account, brokerConfig, closePosition, GUARANTEED_STOP, market, openPosition, positions, searchEpics, transactions, updateStop, type CapAccount, type CapMarket, type CapPosition } from "./broker-capital"
 import { CAPITAL_EPICS, cfdStopDistance, clampStopLevel, drawdownR, feeBreakdown, HALT_R, inWindow, minStopDistance, planExecution, positionSize, retryCandidates, RISK_PCT, slippageR, tradeKey, type Deal, type HeldPos, type RobotPos } from "./exec-calc"
+import { exposureByCurrency, liveR, liveVsModel, priceCheck, reconcile, type ClosedDeal, type Issue } from "./exec-guard"
 import { kvGet, kvPut } from "./kv"
 import { sendTelegram } from "./notify"
 import { getQuotes } from "./market"
@@ -13,7 +14,7 @@ import { getQuotes } from "./market"
  * Garde-fous : compte démo seulement, arrêt d'urgence, un seul passage par soir (verrou en base), aucune entrée en retard,
  * stop toujours posé chez le courtier. Les règles du robot ne changent pas : il exécute ce que le test sans argent calcule.
  */
-const K = { deals: "exec:v1:deals", known: "exec:v1:known", paused: "exec:v1:paused", log: "exec:v1:log", run: "exec:v1:run:", lock: "exec:v1:lock:", peak: "exec:v1:peak", halt: "exec:v1:halt" }
+const K = { deals: "exec:v1:deals", known: "exec:v1:known", paused: "exec:v1:paused", log: "exec:v1:log", run: "exec:v1:run:", lock: "exec:v1:lock:", peak: "exec:v1:peak", halt: "exec:v1:halt", closed: "exec:v1:closed", recon: "exec:v1:recon" }
 
 type Halt = { active: boolean; at: string; ddR: number; peak: number; equity: number }
 const equityOf = (a: CapAccount) => a.balance.balance + (a.balance.profitLoss ?? 0)
@@ -35,6 +36,7 @@ async function fxRate(from: string, to: string): Promise<number | null> {
   return null
 }
 
+const toHeld = (p: CapPosition): HeldPos => ({ dealId: p.position.dealId, epic: p.market.epic, dir: p.position.direction === "BUY" ? 1 : -1, size: p.position.size, level: p.position.level, stopLevel: p.position.stopLevel ?? null })
 const mid = (m: CapMarket) => (m.snapshot.bid + m.snapshot.offer) / 2
 
 type OpenCtx = { acct: CapAccount; getMarket: (epic: string) => Promise<CapMarket>; modelClose: Record<string, number>; at: () => string }
@@ -55,6 +57,8 @@ async function openRobotPos(r: RobotPos, ctx: OpenCtx, late: boolean): Promise<{
     const m = await getMarket(epic)
     if (m.snapshot.marketStatus && m.snapshot.marketStatus !== "TRADEABLE") return { event: { at: at(), kind: "skip", market: r.market, label: r.label, epic, text: `marché fermé (${m.snapshot.marketStatus})` } }
     const cfd = mid(m), ratio = modelClose[r.market] > 0 ? cfd / modelClose[r.market] : 1
+    const bad = priceCheck(modelClose[r.market], cfd)
+    if (bad) return { event: { at: at(), kind: "error", market: r.market, label: r.label, epic, text: `ordre bloqué par le contrôle des prix : ${bad}` } }
     let stopDist: number
     if (late) {
       const level = r.stop * ratio
@@ -102,9 +106,13 @@ export async function runExecution(opts: { force?: boolean } = {}) {
   const at = () => new Date().toISOString()
   let deals = (await kvGet<Deal[]>(K.deals)) ?? []
   const known = new Set((await kvGet<string[]>(K.known)) ?? [])
+  const closedNow: ClosedDeal[] = []
+  const modelR = new Map(bot.closed.map((t) => [tradeKey(t), t.r]))
+  const record = (deal: Deal, exit: number | null, reason: string, estimated: boolean) =>
+    closedNow.push({ key: deal.key, epic: deal.epic, dir: deal.dir, size: deal.size, fill: deal.fill, exit, stopDist: deal.stopDist, openedAt: deal.openedAt, closedAt: at(), reason, estimated, liveR: liveR(deal.dir, deal.fill, exit, deal.stopDist), modelR: modelR.get(deal.key) ?? null })
   try {
     const [acct, held0] = await Promise.all([account(), positions()])
-    const held: HeldPos[] = held0.map((p) => ({ dealId: p.position.dealId, epic: p.market.epic, dir: p.position.direction === "BUY" ? 1 : -1, size: p.position.size, level: p.position.level, stopLevel: p.position.stopLevel ?? null }))
+    const held: HeldPos[] = held0.map(toHeld)
     const robot: RobotPos[] = bot.open.map((t) => ({ key: tradeKey(t), market: t.market, label: t.label, kind: t.kind, dir: t.dir, entryDate: t.entryDate, entry: t.entry, stop: t.stop }))
     const plan = planExecution(bot.asOf, robot, deals, held, known)
     const modelClose = Object.fromEntries(bot.markets.map((m) => [m.key, m.lastClose ?? 0]))
@@ -113,11 +121,14 @@ export async function runExecution(opts: { force?: boolean } = {}) {
       try {
         const r = await closePosition(deal.dealId)
         events.push({ at: at(), kind: "close", market: deal.key.split("|")[0], label: deal.key.split("|")[1], epic: deal.epic, size: deal.size, fill: r.level, text: `fermée (${reason})` })
+        record(deal, r.level, reason, false)
         deals = deals.filter((d) => d.dealId !== deal.dealId)
       } catch (e) { events.push({ at: at(), kind: "error", epic: deal.epic, text: `fermeture impossible : ${(e as Error).message}` }) }
     }
     for (const { deal, robotStillOpen } of plan.gone) {
       events.push({ at: at(), kind: "gone", market: deal.key.split("|")[0], label: deal.key.split("|")[1], epic: deal.epic, text: robotStillOpen ? "stop touché chez le courtier alors que le robot garde la position (écart de prix entre CFD et modèle)" : "fermée chez le courtier (stop)" })
+      // Prix de sortie inconnu ici : estimé au stop posé à l'ouverture (exact pour un stop garanti non déplacé).
+      record(deal, deal.fill != null ? deal.fill - deal.dir * deal.stopDist : null, robotStillOpen ? "stop courtier (modèle encore en position)" : "stop courtier", true)
       deals = deals.filter((d) => d.dealId !== deal.dealId)
     }
     for (const r of plan.missed) {
@@ -159,11 +170,25 @@ export async function runExecution(opts: { force?: boolean } = {}) {
       } catch (e) { events.push({ at: at(), kind: "error", epic: deal.epic, text: `stop suiveur non mis à jour : ${(e as Error).message}` }) }
     }
     if (!events.length) events.push({ at: at(), kind: "info", text: `soir du ${bot.asOf} : rien à faire` })
+    // Rapprochement après les ordres : ce qui est ouvert chez le courtier doit correspondre au modèle.
+    try {
+      const after = (await positions()).map(toHeld)
+      const issues = reconcile(deals, after, new Set(robot.map((x) => x.key)), new Set(Object.values(CAPITAL_EPICS)))
+      for (const i of issues) {
+        if (i.fix) {
+          try { await updateStop(i.fix.dealId, i.fix.stopLevel); events.push({ at: at(), kind: "trail", epic: i.epic, text: `contrôle : stop manquant reposé à ${i.fix.stopLevel}` }); continue }
+          catch (e) { events.push({ at: at(), kind: "error", epic: i.epic, text: `contrôle : ${i.text}, et le stop n'a pas pu être reposé (${(e as Error).message})` }); continue }
+        }
+        events.push({ at: at(), kind: i.level === "error" ? "error" : "info", epic: i.epic, text: `contrôle : ${i.text}` })
+      }
+      await kvPut(K.recon, { at: at(), asOf: bot.asOf, issues: issues.filter((i) => !i.fix) })
+    } catch (e) { events.push({ at: at(), kind: "error", text: `contrôle modèle / courtier impossible : ${(e as Error).message}` }) }
   } catch (e) {
     events.push({ at: at(), kind: "error", text: (e as Error).message })
   }
   await kvPut(K.deals, deals)
   await kvPut(K.known, [...known].slice(-3000))
+  if (closedNow.length) await kvPut(K.closed, [...closedNow.reverse(), ...((await kvGet<ClosedDeal[]>(K.closed)) ?? [])].slice(0, 2000))
   await kvPut(`${K.run}${bot.asOf}`, { asOf: bot.asOf, at: new Date().toISOString(), events })
   await pushLog(events)
   return { ran: true, asOf: bot.asOf, events: events.length, errors: events.filter((e) => e.kind === "error").length }
@@ -208,7 +233,9 @@ export async function retryFailed() {
 /** État pour l'écran BOT : configuration, arrêt d'urgence, compte démo, positions du robot et du courtier, journal. */
 export async function getExecStatus() {
   const cfg = brokerConfig()
-  const [paused, deals, log, halt, peakRec] = await Promise.all([kvGet<{ paused: boolean; at: string }>(K.paused), kvGet<Deal[]>(K.deals), kvGet<ExecEvent[]>(K.log), kvGet<Halt>(K.halt), kvGet<{ equity: number; at: string }>(K.peak)])
+  const bot = await getBot().catch(() => null)
+  const [paused, deals, log, halt, peakRec, closed, lastRun] = await Promise.all([kvGet<{ paused: boolean; at: string }>(K.paused), kvGet<Deal[]>(K.deals), kvGet<ExecEvent[]>(K.log), kvGet<Halt>(K.halt), kvGet<{ equity: number; at: string }>(K.peak), kvGet<ClosedDeal[]>(K.closed), bot?.asOf ? kvGet<{ at: string }>(`${K.run}${bot.asOf}`) : Promise.resolve(null)])
+  let issues: Issue[] | null = null
   let broker: { balance: number; available: number; currency: string; positions: { dealId: string; epic: string; dir: 1 | -1; size: number; level: number; stopLevel: number | null; guaranteed: boolean | null; upl: number | null; robot: boolean }[] } | null = null
   let brokerError: string | null = null
   let ddR: number | null = null
@@ -217,6 +244,7 @@ export async function getExecStatus() {
       const [a, p] = await Promise.all([account(), positions()])
       const eq = equityOf(a)
       ddR = drawdownR(Math.max(peakRec?.equity ?? 0, eq), eq)
+      if (bot) issues = reconcile(deals ?? [], p.map(toHeld), new Set(bot.open.map((t) => tradeKey(t))), new Set(Object.values(CAPITAL_EPICS)))
       const ids = new Set((deals ?? []).map((d) => d.dealId))
       broker = { balance: a.balance.balance, available: a.balance.available, currency: a.currency, positions: p.map((x) => ({ dealId: x.position.dealId, epic: x.market.epic, dir: x.position.direction === "BUY" ? 1 : -1, size: x.position.size, level: x.position.level, stopLevel: x.position.stopLevel ?? null, guaranteed: x.position.guaranteedStop ?? null, upl: x.position.upl ?? null, robot: ids.has(x.position.dealId) })) }
     } catch (e) { brokerError = (e as Error).message }
@@ -230,7 +258,16 @@ export async function getExecStatus() {
   }
   const opens = (log ?? []).filter((e) => e.kind === "open" && e.slipR != null)
   const slip = opens.length ? opens.reduce((s, e) => s + e.slipR!, 0) / opens.length : null
-  return { config: cfg, paused: !!paused?.paused, pausedAt: paused?.at ?? null, riskPct: RISK_PCT, deals: deals ?? [], broker, brokerError, log: (log ?? []).slice(0, 60), slippage: { avgR: slip, n: opens.length }, epics: CAPITAL_EPICS, fees, feesError, halt: halt?.active ? halt : null, haltR: HALT_R, ddR, peak: peakRec?.equity ?? null }
+  return { config: cfg, paused: !!paused?.paused, pausedAt: paused?.at ?? null, riskPct: RISK_PCT, deals: deals ?? [], broker, brokerError, log: (log ?? []).slice(0, 60), slippage: { avgR: slip, n: opens.length }, epics: CAPITAL_EPICS, fees, feesError, issues, heartbeat: heartbeat(bot?.asOf ?? null, lastRun, !!paused?.paused), exposure: exposureByCurrency((deals ?? []).map((d) => ({ market: d.key.split("|")[0], dir: d.dir }))), live: { ...liveVsModel(closed ?? []), recent: (closed ?? []).slice(0, 20) }, halt: halt?.active ? halt : null, haltR: HALT_R, ddR, peak: peakRec?.equity ?? null }
+}
+
+/** Passage du soir : fait, attendu, ou manqué (fenêtre close sans trace de passage). */
+function heartbeat(asOf: string | null, run: { at: string } | null, paused: boolean): { state: "ok" | "attente" | "manqué" | "arrêt"; asOf: string | null; at: string | null } {
+  if (!asOf) return { state: "attente", asOf, at: null }
+  if (run) return { state: "ok", asOf, at: run.at }
+  if (paused) return { state: "arrêt", asOf, at: null }
+  const w = inWindow(sessionEnd(asOf), asOf, Date.now())
+  return { state: Date.now() > w.to ? "manqué" : "attente", asOf, at: null }
 }
 
 /** Réarme l'arrêt automatique (décision de l'utilisateur) : le plus haut repart du niveau actuel du compte. */
