@@ -221,6 +221,7 @@ function StatusBar() {
 function useAlertWatcher(push: (m: string) => void) {
   useEffect(() => {
     let stop = false
+    let n = 0
     const tick = async () => {
       try {
         const r = await fetch("/api/terminal/alerts?check=1", { cache: "no-store" })
@@ -271,6 +272,7 @@ function useSetupWatcher(push: (m: string) => void) {
     const unlock = () => { try { audio ??= new AudioContext(); void audio.resume() } catch { /* rien */ } }
     window.addEventListener("pointerdown", unlock, { once: true })
     let stop = false
+    let n = 0
     const tick = async () => {
       try {
         const r = await fetch("/api/terminal/data/sigalerts", { cache: "no-store" })
@@ -285,6 +287,21 @@ function useSetupWatcher(push: (m: string) => void) {
           push(`${a.title} · ${a.body}`)
           beep(a.kind)
           if ("Notification" in window && Notification.permission === "granted") new Notification(a.title, { body: a.body, tag: a.key })
+        }
+        // Actualités : toutes les 5 minutes, alerte sur un mot-clé ou une nouvelle à fort impact de moins de 30 min
+        if (++n % 5 === 1) {
+          const st = useTerminal.getState()
+          const nr = await fetch(`/api/terminal/data/newswatch?m=${encodeURIComponent(st.myMarkets.join(","))}&k=${encodeURIComponent(st.newsKeywords.join(","))}`, { cache: "no-store" }).catch(() => null)
+          const nj = nr?.ok ? ((await nr.json()) as { now: number; items: { title: string; url: string; impact: string; keywords: string[]; markets: string[]; at: number | null }[] }) : null
+          for (const it of nj?.items ?? []) {
+            const key = `news:${it.url}`
+            if (seen[key] || stop || !(it.keywords.length || it.impact === "high") || it.at == null || nj!.now - it.at > 30 * 60_000) continue
+            seen[key] = j.now
+            const title = `📰 ${it.keywords.length ? it.keywords.join(", ") : "Fort impact"}${it.markets.length ? ` · ${it.markets.join(", ")}` : ""}`
+            push(`${title} · ${it.title}`)
+            beep("event")
+            if ("Notification" in window && Notification.permission === "granted") new Notification(title, { body: it.title, tag: key })
+          }
         }
         for (const [k, t] of Object.entries(seen)) if (j.now - t > 10 * 86_400_000) delete seen[k]
         localStorage.setItem(SEEN_KEY, JSON.stringify(seen))
@@ -382,6 +399,7 @@ export function TerminalApp() {
           )}
         </div>
         <div className="t-top-right">
+          <WorkspaceBar />
           {([1, 2, 3, 4] as const).map((l) => <button key={l} className="t-btn" data-on={layout === l && maximized == null ? "1" : "0"} onClick={() => setLayout(l)} title={`${l} panneau${l > 1 ? "x" : ""}`}>{l}</button>)}
           <button className="t-btn" onClick={() => { if (confirm("Remettre la disposition par défaut ?")) reset() }} title="Disposition par défaut">↺</button>
           <button className="t-btn" onClick={async () => { await fetch("/api/auth/logout", { method: "POST" }); location.href = "/login" }} title="Se déconnecter">Déconnexion</button>
@@ -395,5 +413,23 @@ export function TerminalApp() {
       <StatusBar />
       <div className="t-toast">{toasts.map((t) => <div key={t.id}>{t.text}</div>)}</div>
     </div>
+  )
+}
+
+/** Espaces de travail : Matin, Séance, Revue (modifiables), enregistrer la disposition actuelle sous un nom. */
+function WorkspaceBar() {
+  const { workspaces, workspace, loadWorkspace, saveWorkspace, deleteWorkspace } = useTerminal()
+  return (
+    <span style={{ display: "inline-flex", gap: 2, marginRight: 8, alignItems: "center" }}>
+      {workspaces.map((w) => (
+        <button key={w.name} className="t-btn" data-on={workspace === w.name ? "1" : "0"} onClick={() => loadWorkspace(w.name)}
+          onContextMenu={(e) => { e.preventDefault(); if (confirm(`Supprimer l'espace « ${w.name} » ?`)) deleteWorkspace(w.name) }}
+          title={`Espace « ${w.name} » : ${w.panels.slice(0, w.layout === 3 ? 3 : w.layout).map((p) => p.fn).join(", ")} · clic droit : supprimer`}>{w.name}</button>
+      ))}
+      <button className="t-btn" title="Enregistrer la disposition actuelle comme espace de travail" onClick={() => {
+        const name = prompt("Nom de l'espace (un nom existant est remplacé) :", workspace ?? "")?.trim()
+        if (name) saveWorkspace(name.slice(0, 20))
+      }}>＋</button>
+    </span>
   )
 }

@@ -4,6 +4,7 @@ import { kvGet, kvPut } from "./kv"
 import { sendTelegram, telegramReady } from "./notify"
 import { getMarketStates } from "./session"
 import { alertsText, buildAlerts, type SetupAlert } from "./setup-alerts-calc"
+import { checkAlerts } from "./alerts-check"
 
 const WATCHED = new Set(["USD", "EUR", "GBP"])
 const SENT_KEY = "term:setup-alerts:sent"
@@ -40,5 +41,7 @@ export async function runSetupAlerts(now = Date.now()) {
     for (const [k, t] of Object.entries(sent)) if (now - t > 10 * 86_400_000) delete sent[k]
     await kvPut(SENT_KEY, sent)
   }
-  return { alerts: list.length, fresh: fresh.length, terminalOpen, telegram: telegram ?? (telegramReady() ? null : { sent: false, reason: "Telegram non configuré" }) }
+  // Alertes de prix de tous les utilisateurs : Telegram seulement si le terminal est fermé (sinon le navigateur les montre)
+  const prices = await checkAlerts(undefined, { telegram: !terminalOpen }).catch(() => [])
+  return { alerts: list.length, fresh: fresh.length, priceAlerts: prices.length, terminalOpen, telegram: telegram ?? (telegramReady() ? null : { sent: false, reason: "Telegram non configuré" }) }
 }

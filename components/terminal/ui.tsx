@@ -300,3 +300,24 @@ export function Flash({ v, d = 2 }: { v: number | null | undefined; d?: number }
   }, [v])
   return <span className={dir ? `t-flash-${dir}` : undefined}>{fmt(v, d)}</span>
 }
+
+/**
+ * Bouton « 🔔 » : pose une alerte de prix sur un niveau (au-dessus ou en dessous selon le prix actuel).
+ * Prévenu dans le navigateur quand le terminal est ouvert, sur Telegram sinon.
+ */
+export function AlertBtn({ symbol, level, price, note, label }: { symbol: string; level: number; price: number | null | undefined; note: string; label?: string }) {
+  const [state, setState] = useState<"idle" | "ok" | "err">("idle")
+  const kind = price != null && level < price ? "below" : "above"
+  return (
+    <button
+      className="t-btn"
+      style={{ padding: "0 6px", fontSize: 11, lineHeight: "18px", borderColor: state === "ok" ? "var(--t-up)" : undefined, color: state === "ok" ? "var(--t-up)" : state === "err" ? "var(--t-down)" : undefined }}
+      title={`Alerte quand ${symbol} ${kind === "above" ? "monte à" : "descend à"} ${level} (${note})`}
+      disabled={state === "ok"}
+      onClick={async (e) => {
+        e.stopPropagation()
+        try { await postJson("/api/terminal/alerts", { symbol, kind, value: +level.toPrecision(10), note }); setState("ok") } catch { setState("err") }
+      }}
+    >{state === "ok" ? "✓ alerte" : `🔔${label ? ` ${label}` : ""}`}</button>
+  )
+}

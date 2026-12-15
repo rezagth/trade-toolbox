@@ -7,6 +7,7 @@ import type { FnCode } from "./functions"
 export type LinkColor = "amber" | "blue" | "green" | "none"
 export type Panel = { fn: FnCode; symbol: string; tf: string; link: LinkColor }
 export type Layout = 1 | 2 | 3 | 4
+export type Workspace = { name: string; panels: Panel[]; layout: Layout }
 
 type State = {
   panels: Panel[]
@@ -27,6 +28,15 @@ type State = {
   update: (i: number, p: Partial<Panel>) => void
   pushHistory: (cmd: string) => void
   reset: () => void
+  /** Mots-clés de l'actualité qui déclenchent une alerte. */
+  newsKeywords: string[]
+  setNewsKeywords: (k: string[]) => void
+  /** Espaces de travail nommés (dispositions enregistrées), chargés en un clic. */
+  workspaces: Workspace[]
+  workspace: string | null
+  loadWorkspace: (name: string) => void
+  saveWorkspace: (name: string) => void
+  deleteWorkspace: (name: string) => void
 }
 
 /** Disposition de départ = la routine : tableau du matin, graphique, calendrier, biais. */
@@ -37,6 +47,12 @@ const DEFAULT_PANELS: Panel[] = [
   { fn: "GP", symbol: "EURUSD", tf: "15m", link: "amber" },
 ]
 export const DEFAULT_FAVORITES: FnCode[] = ["POST", "WEEK", "MKT", "CAL", "BIAS", "FXF", "GP", "JRNL", "PROP", "BOT"]
+const P = (fn: FnCode, symbol = "", tf = "1d", link: LinkColor = "none"): Panel => ({ fn, symbol, tf, link })
+export const DEFAULT_WORKSPACES: Workspace[] = [
+  { name: "Matin", layout: 4, panels: [P("MKT"), P("WEEK"), P("CAL"), P("DRV")] },
+  { name: "Séance", layout: 3, panels: [P("POST"), P("GP", "NAS100", "15m", "amber"), P("CAL"), P("GP", "NAS100", "4h", "amber")] },
+  { name: "Revue", layout: 2, panels: [P("PROP"), P("JRNL"), P("PSY"), P("CAL")] },
+]
 export const DEFAULT_MARKETS = ["US500", "NAS100", "US30", "EURUSD", "GBPUSD", "XAUUSD"]
 
 export const useTerminal = create<State>()(
@@ -63,7 +79,20 @@ export const useTerminal = create<State>()(
           return { panels }
         }),
       pushHistory: (cmd) => set((s) => ({ history: [cmd, ...s.history.filter((h) => h !== cmd)].slice(0, 30) })),
-      reset: () => set({ panels: DEFAULT_PANELS, active: 0, layout: 3, maximized: null }),
+      reset: () => set({ panels: DEFAULT_PANELS, active: 0, layout: 3, maximized: null, workspace: null }),
+      newsKeywords: ["Powell", "Lagarde", "Bailey", "tariff", "rate cut", "rate hike", "ceasefire"],
+      setNewsKeywords: (newsKeywords) => set({ newsKeywords }),
+      workspaces: DEFAULT_WORKSPACES,
+      workspace: null,
+      loadWorkspace: (name) => set((s) => {
+        const w = s.workspaces.find((x) => x.name === name)
+        return w ? { panels: w.panels.map((x) => ({ ...x })), layout: w.layout, active: 0, maximized: null, workspace: name } : {}
+      }),
+      saveWorkspace: (name) => set((s) => {
+        const w: Workspace = { name, panels: s.panels.map((x) => ({ ...x })), layout: s.layout }
+        return { workspaces: [...s.workspaces.filter((x) => x.name !== name), w], workspace: name }
+      }),
+      deleteWorkspace: (name) => set((s) => ({ workspaces: s.workspaces.filter((x) => x.name !== name), workspace: s.workspace === name ? null : s.workspace })),
     }),
     {
       name: "ttb-terminal-v1",

@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma"
 import { getSessionUserId } from "@/lib/auth"
 import { kvGet, kvPut } from "@/lib/terminal/kv"
 import { rMultiple, type TradeLike } from "@/lib/terminal/journal-calc"
-import { CRITERIA, matchPreps, PREP_MARKETS, prepStats, type Prep } from "@/lib/terminal/prep-calc"
+import { CRITERIA, ctxStats, matchPreps, PREP_MARKETS, prepStats, type Prep } from "@/lib/terminal/prep-calc"
 
 export const dynamic = "force-dynamic"
 const key = (userId: string) => `term:prep:${userId}`
@@ -16,8 +16,8 @@ export async function GET() {
   const preps = (await kvGet<Prep[]>(key(userId))) ?? []
   const since = new Date((preps[0]?.at ?? Date.now()) - 86_400_000)
   const trades = preps.length ? await prisma.trade.findMany({ where: { userId, openTime: { gte: since } }, orderBy: { openTime: "asc" }, take: 3000 }) : []
-  const matched = matchPreps(preps, trades.map((t) => ({ id: t.id, symbol: t.symbol, side: t.side, openTime: t.openTime, r: t.closeTime ? rMultiple(t as unknown as TradeLike) : null })))
-  return NextResponse.json({ stats: prepStats(matched), recent: matched.slice(-30).reverse() })
+  const matched = matchPreps(preps, trades.map((t) => ({ id: t.id, symbol: t.symbol, side: t.side, openTime: t.openTime, r: t.closeTime ? rMultiple(t as unknown as TradeLike) : null, net: t.closeTime ? t.profit + t.commission + t.swap : null })))
+  return NextResponse.json({ stats: prepStats(matched), ctx: ctxStats(matched), recent: matched.slice(-30).reverse() })
 }
 
 const Input = z.object({
@@ -28,6 +28,13 @@ const Input = z.object({
   riskUsd: z.number().nonnegative().max(1e7),
   lots: z.number().nonnegative().max(1e4).nullable(),
   warnings: z.array(z.string().max(300)).max(20),
+  ctx: z.object({
+    fund: z.enum(["avec", "contre", "neutre"]).nullable(),
+    vol: z.enum(["calme", "normal", "agité"]).nullable(),
+    linked: z.boolean(),
+    session: z.enum(["Asie", "Londres", "New York", "hors séance"]),
+    eventSoon: z.boolean(),
+  }).optional(),
 })
 
 /** POST : enregistre une checklist (gardées : les 500 dernières). */

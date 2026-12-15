@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { CRITERIA, lotSize, POINT_VALUE, prepWarnings, type CriterionKey, type PrepMarket } from "@/lib/terminal/prep-calc"
+import { CRITERIA, lotSize, POINT_VALUE, prepWarnings, sessionOf, type CriterionKey, type PrepCtx, type PrepMarket } from "@/lib/terminal/prep-calc"
 import type { SessionMarket } from "@/lib/terminal/session"
 import { combinedRisk, type Position } from "@/lib/terminal/quant-calc"
 import { againstFund, type Fund } from "@/lib/terminal/fundbias-calc"
@@ -61,7 +61,14 @@ export function PrepModal({ m, prop, events, onClose, corr = {}, exposure = [] }
     try {
       localStorage.setItem(RISK_KEY, String(riskPct))
       const all = JSON.parse(localStorage.getItem(PV_KEY) ?? "{}"); all[market] = pv; localStorage.setItem(PV_KEY, JSON.stringify(all))
-      await postJson("/api/terminal/prep", { market, dir, checks, stopDist, riskUsd: +riskUsd.toFixed(2), lots, warnings })
+      const ctx: PrepCtx = {
+        fund: !m.fund ? null : m.fund.dir === 0 ? "neutre" : m.fund.dir === dir ? "avec" : "contre",
+        vol: m.vol?.regime ?? null,
+        linked: !!linked,
+        session: sessionOf(Date.now()),
+        eventSoon: minutesToEvent != null && minutesToEvent >= -5 && minutesToEvent <= 30,
+      }
+      await postJson("/api/terminal/prep", { market, dir, checks, stopDist, riskUsd: +riskUsd.toFixed(2), lots, warnings, ctx })
       setSaved("Checklist enregistrée : elle sera reliée à ton trade à l'import.")
     } catch (e) { setSaved(`Échec : ${(e as Error).message}`) }
   }

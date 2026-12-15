@@ -551,7 +551,7 @@ export function PropPanel() {
 type PrepAgg = { n: number; total: number; avg: number | null; wins: number }
 /** Checklists « Préparer un trade » reliées aux trades importés : R des setups complets contre incomplets. */
 function PrepStats() {
-  const { data } = useApi<{ stats: { complete: PrepAgg; incomplete: PrepAgg; unmatched: number } }>("/api/terminal/prep")
+  const { data } = useApi<{ stats: { complete: PrepAgg; incomplete: PrepAgg; unmatched: number }; ctx?: { dim: string; rows: { key: string; n: number; avgR: number | null; nR: number; net: number; wins: number }[] }[] }>("/api/terminal/prep")
   if (!data) return null
   const { complete: c, incomplete: i, unmatched } = data.stats
   if (!c.n && !i.n && !unmatched) return <p className="t-dim">Checklists : prépare tes trades depuis POST (bouton « Préparer ») pour comparer ici les setups complets et incomplets.</p>
@@ -564,6 +564,23 @@ function PrepStats() {
       <table className="t-table"><thead><tr><th className="l">Checklist</th><th>Trades</th><th>Réussite</th><th>R moyen</th><th>R total</th></tr></thead>
         <tbody>{row("Les 5 critères cochés", c)}{row("Au moins un critère manquant", i)}</tbody></table>
       {unmatched > 0 && <p className="t-dim">{unmatched} checklist(s) pas encore reliée(s) à un trade (importe tes trades, ou le trade n&apos;a pas été pris).{(c.n + i.n) < 20 ? " Moins de 20 trades : simple indice." : ""}</p>}
+      {data.ctx && data.ctx.length > 0 && (
+        <>
+          <div className="t-h">Résultats selon le contexte au moment du trade</div>
+          <div className="t-grid2" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(300px, 100%), 1fr))" }}>
+            {data.ctx.map((d) => (
+              <div key={d.dim}>
+                <div className="t-label" style={{ marginBottom: 4 }}>{d.dim}</div>
+                <table className="t-table zebra"><tbody>{d.rows.map((r) => (
+                  <tr key={r.key}><td className="l">{r.key}</td><td className="t-muted">{r.n}</td><td className="t-muted">{fmt((r.wins / r.n) * 100, 0)} %</td>
+                    <td className={tone(r.avgR)} title={r.nR ? `R moyen sur ${r.nR} trade(s) avec stop` : "aucun stop saisi"}>{r.avgR == null ? "—" : `${fmtSigned(r.avgR, 2)} R`}</td><td className={tone(r.net)}>{fmtSigned(r.net, 0)} $</td></tr>
+                ))}</tbody></table>
+              </div>
+            ))}
+          </div>
+          <p className="t-dim t-sans" style={{ fontSize: 11 }}>Contexte noté automatiquement à l&apos;enregistrement de chaque checklist. Moins de 20 trades par ligne : simple indice.</p>
+        </>
+      )}
     </div>
   )
 }

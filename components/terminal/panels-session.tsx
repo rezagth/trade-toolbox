@@ -7,7 +7,9 @@ import { PriceChart, type ChartMarks } from "./chart"
 import { PrepModal } from "./prep-modal"
 import { combinedRisk } from "@/lib/terminal/quant-calc"
 import { againstFund, type Fund } from "@/lib/terminal/fundbias-calc"
-import { Card, ErrorBox, Flash, fmt, fmtSigned, Loading, Meter, money, Pill, Spark, tone, useApi } from "./ui"
+import { upcomingHolidays } from "@/lib/terminal/holidays"
+import { useTerminal } from "@/lib/terminal/store"
+import { AlertBtn, Card, ErrorBox, Flash, fmt, fmtSigned, Loading, Meter, money, Pill, Spark, tone, useApi } from "./ui"
 
 export type SessionData = Awaited<ReturnType<typeof getSession>>
 type PostMarket = SessionData["markets"][number]
@@ -192,6 +194,7 @@ function MarketCard({ m, selected, onSelect, onPrepare }: { m: PostMarket; selec
         <div style={{ display: "flex", alignItems: "center", gap: 8, borderTop: "1px solid var(--t-line)", paddingTop: 7 }}>
           <EdgeLine m={m} />
           <span style={{ flex: 1 }} />
+          {st?.state === "attente" && st.cisdLevel != null && <AlertBtn symbol={m.symbol} level={st.cisdLevel} price={m.price} note={`CISD ${m.label} (${st.dir === 1 ? "achat" : "vente"})`} label="CISD" />}
           {!m.error && <button className={st ? "t-btn primary" : "t-btn"} onClick={(e) => { e.stopPropagation(); onPrepare() }}>Préparer</button>}
         </div>
       </div>
@@ -258,6 +261,7 @@ export function SessionPanel({ go }: { go: (s: string, fn?: string) => void }) {
           ⛔ PAS DE TRADE : {blocking.currency} {blocking.event} à {hm(blocking.at)} (de 10 min avant à 5 min après)
         </div>
       )}
+      <HolidayBar now={now} />
       <LinkedSetups markets={data.markets} corr={data.corr} />
       <SessionTimeline now={now} events={events} />
       <div className="t-post-grid">
@@ -267,6 +271,12 @@ export function SessionPanel({ go }: { go: (s: string, fn?: string) => void }) {
           </div>
           {selected && (
             <Card title={`${selected.label} · M15`} sub="FVG, bougies 1 et 2, CISD, stop et objectifs" right={<><button className="t-btn" onClick={() => go(selected.symbol, "GP")}>Ouvrir dans GP</button><button className="t-btn" onClick={() => setSel("__none")}>Fermer</button></>} bodyStyle={{ padding: 0 }}>
+              {marks && marks.lines.length > 0 && (
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", padding: "6px 10px", borderBottom: "1px solid var(--t-line)" }}>
+                  <span className="t-label">Alerte sur un niveau</span>
+                  {marks.lines.map((l) => <AlertBtn key={l.label} symbol={selected.symbol} level={l.price} price={selected.price} note={`${l.label} ${selected.label}`} label={`${l.label} ${fmt(l.price, selected.decimals)}`} />)}
+                </div>
+              )}
               <div className="t-post-chart" style={{ display: "flex", minHeight: 380 }}>
                 <div style={{ flex: 3, minWidth: 0, height: 380 }}><PriceChart symbol={selected.symbol} tf="15m" onTf={() => {}} decimals={selected.decimals} marks={marks} /></div>
                 <div style={{ flex: 1, minWidth: 250, maxHeight: 380, overflow: "auto", borderLeft: "1px solid var(--t-line)" }}>
@@ -300,6 +310,7 @@ export function SessionPanel({ go }: { go: (s: string, fn?: string) => void }) {
               </div>
             ) : <span className="t-muted">Ajoute ton compte dans JRNL pour voir tes limites ici.</span>}
           </Card>
+          <NewsCard />
           <CorrCard markets={data.markets} corr={data.corr} />
           <Card title="Annonces fortes" sub="USD · EUR · GBP">
             {upcoming.length ? upcoming.map((e) => {
@@ -445,4 +456,55 @@ function FundPill({ f }: { f: Fund | null | undefined }) {
   if (!f) return null
   const title = `Fond ${f.label} (score ${fmtSigned(f.score, 2)}, macro et positionnement, horizon de quelques semaines)\n${f.top.map((t) => `${t.vote > 0 ? "▲" : "▼"} ${t.label} : ${t.value}`).join("\n")}\nDétail : THES`
   return <span title={title}><Pill tone={f.dir === 1 ? "up" : f.dir === -1 ? "down" : undefined}>Fond {f.dir === 1 ? "▲" : f.dir === -1 ? "▼" : "="} {f.label}</Pill></span>
+}
+
+/** Jours fériés et séances raccourcies : bandeau si aujourd'hui est concerné, sinon rappel des 10 prochains jours. */
+function HolidayBar({ now }: { now: number }) {
+  const today = new Date(now).toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" })
+  const list = upcomingHolidays(today, 10)
+  if (!list.length) return null
+  const day = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" })
+  const names = (ms: string[]) => ms.map(shortLabel).join(", ")
+  const cur = list.find((h) => h.date === today)
+  const next = list.filter((h) => h.date > today).slice(0, 3)
+  return (
+    <div className="t-sans" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", padding: "6px 12px", borderBottom: "1px solid var(--t-line)", fontSize: 12, background: cur ? "rgba(255,90,95,.08)" : undefined }}>
+      {cur && <><Pill tone={cur.severity === "faible" ? "amber" : "down"}>Aujourd&apos;hui</Pill><b>{cur.text}</b><span className="t-muted">· {names(cur.markets)}</span></>}
+      {next.length > 0 && <span className="t-muted" style={{ marginLeft: cur ? 12 : 0 }}>À venir :</span>}
+      {next.map((h) => <span key={h.date} title={`${h.text} · ${names(h.markets)}`}><Pill tone={h.severity === "fermé" ? "down" : "amber"}>{day(h.date)}</Pill> <span className="t-muted">{h.text}</span></span>)}
+    </div>
+  )
+}
+
+type WatchedNews = { title: string; url: string; source: string; impact: "high" | "medium" | "low"; official: boolean; markets: string[]; keywords: string[]; at: number | null }
+/** Fil d'actualité filtré sur les marchés tradés ; mots-clés modifiables (alerte dans le navigateur). */
+function NewsCard() {
+  const { myMarkets, newsKeywords, setNewsKeywords } = useTerminal()
+  const url = `/api/terminal/data/newswatch?m=${encodeURIComponent(myMarkets.join(","))}&k=${encodeURIComponent(newsKeywords.join(","))}`
+  const { data } = useApi<{ now: number; pending: boolean; items: WatchedNews[] }>(url, 5 * 60_000)
+  const [edit, setEdit] = useState(false)
+  const ago = (t: number | null) => { if (t == null || !data) return ""; const m = Math.round((data.now - t) / 60_000); return m < 60 ? `${m} min` : `${Math.round(m / 60)} h` }
+  return (
+    <Card title="Actualités de tes marchés" right={<button className="t-btn" style={{ fontSize: 11, padding: "0 6px" }} onClick={() => setEdit((e) => !e)}>Mots-clés</button>}>
+      {edit && (
+        <div style={{ marginBottom: 8 }}>
+          <input style={{ width: "100%", background: "#050505", border: "1px solid var(--t-line2)", color: "var(--t-fg)", padding: "4px 6px", fontSize: 12, fontFamily: "var(--t-sans)" }} defaultValue={newsKeywords.join(", ")} placeholder="Powell, Lagarde, tariff…"
+            onBlur={(e) => setNewsKeywords(e.target.value.split(",").map((k) => k.trim()).filter(Boolean).slice(0, 20))} />
+          <div className="t-dim t-sans" style={{ fontSize: 11, marginTop: 3 }}>Séparés par des virgules, en anglais (la presse est en anglais). Un titre qui en contient un déclenche une alerte.</div>
+        </div>
+      )}
+      {!data ? <Loading /> : !data.items.length ? <p className="t-dim t-sans" style={{ fontSize: 12 }}>{data.pending ? "Presse mondiale en cours de chargement." : "Rien sur tes marchés depuis 24 h."}</p> : (
+        <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 300, overflowY: "auto" }}>
+          {data.items.slice(0, 12).map((n) => (
+            <a key={n.url + n.title} href={n.url} target="_blank" rel="noreferrer" className="t-sans" style={{ fontSize: 12, lineHeight: 1.35, color: "inherit", textDecoration: "none", borderLeft: `2px solid ${n.keywords.length ? "var(--t-amber)" : n.impact === "high" ? "var(--t-down)" : "var(--t-line2)"}`, paddingLeft: 7 }}>
+              <div>{n.title}</div>
+              <div className="t-dim" style={{ fontSize: 10.5, marginTop: 1 }}>
+                {ago(n.at)} · {n.source}{n.markets.length ? ` · ${n.markets.map(shortLabel).join(", ")}` : ""}{n.keywords.length ? <b className="t-amber"> · {n.keywords.join(", ")}</b> : null}
+              </div>
+            </a>
+          ))}
+        </div>
+      )}
+    </Card>
+  )
 }

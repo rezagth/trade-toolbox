@@ -69,8 +69,40 @@ export function prepWarnings(x: PrepWarnInput): string[] {
   return w
 }
 
-export type Prep = { id: string; at: number; market: PrepMarket; dir: 1 | -1; checks: Partial<Record<CriterionKey, boolean>>; stopDist: number; riskUsd: number; lots: number | null; warnings: string[] }
-export type PrepTrade = { id: string; symbol: string; side: string; openTime: string | Date; r: number | null }
+/** Contexte enregistré au moment de la checklist (ne se reconstitue pas après coup). */
+export type PrepCtx = { fund: "avec" | "contre" | "neutre" | null; vol: "calme" | "normal" | "agité" | null; linked: boolean; session: "Asie" | "Londres" | "New York" | "hors séance"; eventSoon: boolean }
+export type Prep = { id: string; at: number; market: PrepMarket; dir: 1 | -1; checks: Partial<Record<CriterionKey, boolean>>; stopDist: number; riskUsd: number; lots: number | null; warnings: string[]; ctx?: PrepCtx }
+export type PrepTrade = { id: string; symbol: string; side: string; openTime: string | Date; r: number | null; net?: number | null }
+
+/** Séance (killzones à l'heure de New York : Asie 20 h-24 h, Londres 2 h-5 h, New York 7 h-10 h). */
+export function sessionOf(ms: number): PrepCtx["session"] {
+  const h = Number(new Date(ms).toLocaleString("en-GB", { timeZone: "America/New_York", hour: "2-digit", hour12: false })) % 24
+  return h >= 20 ? "Asie" : h >= 2 && h < 5 ? "Londres" : h >= 7 && h < 10 ? "New York" : "hors séance"
+}
+
+type CtxRow = { key: string; n: number; avgR: number | null; nR: number; net: number; wins: number }
+/** Résultats des trades reliés à une checklist, par contexte : fond, volatilité, risque lié, séance, annonce proche. */
+export function ctxStats(matched: { prep: Prep; trade: PrepTrade | null }[]) {
+  const done = matched.filter((m) => m.prep.ctx && m.trade && (m.trade.r != null || m.trade.net != null))
+  const dims: [string, (c: PrepCtx) => string][] = [
+    ["Fond", (c) => (c.fund == null ? "inconnu" : c.fund === "avec" ? "avec le fond" : c.fund === "contre" ? "contre le fond" : "fond neutre")],
+    ["Volatilité", (c) => c.vol ?? "inconnue"],
+    ["Risque lié", (c) => (c.linked ? "même pari qu'une autre position" : "position seule")],
+    ["Séance", (c) => c.session],
+    ["Annonce forte", (c) => (c.eventSoon ? "dans les 30 min" : "aucune proche")],
+  ]
+  return dims.map(([dim, f]) => {
+    const g = new Map<string, CtxRow>()
+    for (const m of done) {
+      const k = f(m.prep.ctx!), row = g.get(k) ?? { key: k, n: 0, avgR: null, nR: 0, net: 0, wins: 0 }
+      row.n++; row.net += m.trade!.net ?? 0
+      if ((m.trade!.r ?? m.trade!.net ?? 0) > 0) row.wins++
+      if (m.trade!.r != null) { row.avgR = ((row.avgR ?? 0) * row.nR + m.trade!.r) / (row.nR + 1); row.nR++ }
+      g.set(k, row)
+    }
+    return { dim, rows: [...g.values()].sort((a, b) => b.n - a.n) }
+  }).filter((d) => d.rows.length)
+}
 
 export const isComplete = (p: Prep) => CRITERIA.every(([k]) => p.checks[k])
 

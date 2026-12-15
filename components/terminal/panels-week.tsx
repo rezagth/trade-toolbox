@@ -2,7 +2,8 @@
 
 import { useState } from "react"
 import type { getWeeklyPlan } from "@/lib/terminal/weekly-plan"
-import { Card, ErrorBox, fmt, fmtSigned, Loading, Pill, tone, useApi } from "./ui"
+import { AlertBtn, Card, ErrorBox, fmt, fmtSigned, Loading, Pill, tone, useApi } from "./ui"
+import { upcomingHolidays } from "@/lib/terminal/holidays"
 
 type Data = Awaited<ReturnType<typeof getWeeklyPlan>>
 type Mkt = Data["markets"][number]
@@ -65,6 +66,10 @@ function MarketPlan({ m }: { m: Mkt }) {
       tone={p.main === "haussier" ? "up" : p.main === "baissier" ? "down" : undefined}
     >
       <Ladder m={m} near={near} />
+      <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 4 }}>
+        {[...(p.bull ? [{ label: "Zone d'achat (haut)", price: p.bull.zone.top }] : []), ...(p.bear ? [{ label: "Zone de vente (bas)", price: p.bear.zone.bottom }] : []), ...p.levels]
+          .map((l) => <AlertBtn key={l.label} symbol={m.symbol} level={l.price} price={r?.close ?? p.price} note={`${l.label} ${m.label} (plan de la semaine)`} label={`${l.label} ${fmt(l.price, d)}`} />)}
+      </div>
       <div className="t-sans" style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 12, marginTop: 6 }}>
         {p.bull ? <div><span className="t-up" style={{ fontWeight: 600 }}>▲ Haussier</span> <span className="t-muted">{p.bull.text}</span>{r?.bull && <> <Pill tone={outcomeTone(r.bull)}>{r.bull}</Pill></>}</div>
           : <div className="t-dim">▲ Pas de zone d&apos;achat sous le prix.</div>}
@@ -98,6 +103,12 @@ export function WeekPanel() {
         <span className="t-dim">Plan établi le {new Date(data.builtAt).toLocaleString("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", hour: "2-digit", minute: "2-digit" })}, puis figé</span>
       </div>
       <div className="t-pad">
+        {(() => { const hs = upcomingHolidays(data.week, 6); return hs.length ? (
+          <div className="t-sans" style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 10, padding: "8px 10px", border: "1px solid rgba(255,90,95,.35)", background: "rgba(255,90,95,.06)", borderRadius: 5, fontSize: 12 }}>
+            <b className="t-down">Jours spéciaux cette semaine :</b>
+            {hs.map((h) => <span key={h.date}><Pill tone={h.severity === "fermé" ? "down" : "amber"}>{new Date(`${h.date}T12:00:00Z`).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric" })}</Pill> {h.text}</span>)}
+          </div>
+        ) : null })()}
         <div className="t-cards" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(380px, 100%), 1fr))" }}>{data.markets.map((m) => <MarketPlan key={m.symbol} m={m} />)}</div>
         <p className="t-dim t-sans" style={{ marginTop: 10, fontSize: 11 }}>Barre bleue : fourchette de la semaine en cours. Seules les annonces fortes sont listées. Niveaux et FVG calculés sur les bougies Daily des contrats à terme (Yahoo) clôturées avant la semaine. Les scénarios donnent les zones où chercher ton setup (CRT H4 puis CISD M15), pas des ordres.</p>
       </div>

@@ -18,7 +18,7 @@ export async function GET(req: Request) {
   let alerts = await prisma.priceAlert.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, take: 200 })
   let fired: string[] = []
   if (check) {
-    fired = await checkAlerts(userId)
+    fired = (await checkAlerts(userId)).map((f) => f.id)
     alerts = await prisma.priceAlert.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, take: 200 })
   }
   return NextResponse.json({ alerts, fired, kinds: ALERT_KINDS, telegram: telegramReady() })

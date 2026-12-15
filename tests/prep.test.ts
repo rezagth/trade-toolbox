@@ -51,3 +51,17 @@ describe("avertissement contre le fond", () => {
     expect(prepWarnings({ ...base, againstFund: "baissier fort" })[0]).toContain("contre le fond (baissier fort)")
   })
 })
+
+describe("contexte au moment du trade", () => {
+  it("séance à l'heure de New York et regroupement par contexte", async () => {
+    const { sessionOf, ctxStats } = await import("@/lib/terminal/prep-calc")
+    expect(sessionOf(Date.UTC(2026, 11, 15, 8, 30))).toBe("Londres") // 3 h 30 New York
+    expect(sessionOf(Date.UTC(2026, 11, 15, 14, 30))).toBe("New York") // 9 h 30
+    expect(sessionOf(Date.UTC(2026, 11, 15, 2, 0))).toBe("Asie") // 21 h
+    const mk = (fund: "avec" | "contre", r: number) => ({ prep: { id: "x", at: 0, market: "NAS100" as const, dir: -1 as const, checks: {}, stopDist: 1, riskUsd: 50, lots: 1, warnings: [], ctx: { fund, vol: "normal" as const, linked: false, session: "New York" as const, eventSoon: false } }, trade: { id: "t", symbol: "US100", side: "sell", openTime: new Date(), r, net: r * 50 } })
+    const s = ctxStats([mk("avec", 2), mk("avec", -1), mk("contre", -1)])
+    const fond = s.find((d) => d.dim === "Fond")!
+    expect(fond.rows[0]).toMatchObject({ key: "avec le fond", n: 2, avgR: 0.5, wins: 1 })
+    expect(fond.rows[1]).toMatchObject({ key: "contre le fond", n: 1, avgR: -1 })
+  })
+})

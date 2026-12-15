@@ -1,3 +1,6 @@
+import { prisma } from "@/lib/prisma"
+import { checkAlerts } from "@/lib/terminal/alerts-check"
+import { DEFAULT_KEYWORDS, watchNews, type NewsItem } from "@/lib/terminal/news-watch-calc"
 import { NextResponse } from "next/server"
 import { getSessionUserId } from "@/lib/auth"
 import { getBars, getQuotes, TIMEFRAMES, type Timeframe } from "@/lib/terminal/market"
@@ -42,7 +45,14 @@ const HANDLERS: Record<string, (q: URLSearchParams, userId: string) => Promise<u
   wplan: async (q) => getWeeklyPlan(q.get("w") ?? undefined),
   drivers: async () => driversView(),
   heavyern: async () => heavyEarningsView(),
-  sigalerts: async () => { await markTerminalOpen().catch(() => {}); return { now: Date.now(), alerts: await currentAlerts() } },
+  sigalerts: async (_q, userId) => {
+    await markTerminalOpen().catch(() => {})
+    // Alertes de prix de l'utilisateur : contrôlées à chaque passage (toutes les minutes), sans Telegram (le navigateur notifie)
+    await checkAlerts(userId, { telegram: false }).catch(() => [])
+    const recent = await prisma.priceAlert.findMany({ where: { userId, triggeredAt: { gte: new Date(Date.now() - 30 * 60_000) } }, take: 20 })
+    const price = recent.map((a) => ({ key: `price:${a.id}:${a.triggeredAt!.getTime()}`, kind: "price", at: a.triggeredAt!.getTime(), title: `🔔 ${a.symbol} : niveau ${a.value} ${a.kind === "above" ? "atteint par le haut" : a.kind === "below" ? "atteint par le bas" : "déclenché"}`, body: a.note ?? `Dernier ${a.lastValue ?? "—"}` }))
+    return { now: Date.now(), alerts: [...(await currentAlerts()), ...price] }
+  },
   bars: async (q) => {
     const tf = (TIMEFRAMES.includes(q.get("tf") as Timeframe) ? q.get("tf") : "1d") as Timeframe
     return getBars(sym(q), tf)
@@ -96,6 +106,12 @@ const HANDLERS: Record<string, (q: URLSearchParams, userId: string) => Promise<u
   cmdty: async () => getCommodities(),
   geo: async () => getGeo(),
   news: async (q) => getNews(q.get("s") || undefined),
+  newswatch: async (q) => {
+    const markets = (q.get("m") || "US500,NAS100,US30,EURUSD,GBPUSD,XAUUSD").split(",").slice(0, 12)
+    const kw = (q.get("k") ?? DEFAULT_KEYWORDS.join(",")).split(",").map((k) => k.slice(0, 40)).slice(0, 20)
+    const n = await getNews()
+    return { now: Date.now(), keywords: kw, pending: n.pressPending, items: watchNews(n.items as NewsItem[], markets, kw).slice(0, 40) }
+  },
   elec: async () => getElections(),
   calendar: async () => getCalendar(),
   // Fondamental actions
