@@ -73,3 +73,53 @@ export function exposureByCurrency(pos: { market: string; dir: 1 | -1 }[]): { cc
   }
   return [...m.entries()].map(([ccy, v]) => ({ ccy, ...v })).sort((a, b) => b.gross - a.gross)
 }
+
+export type MonthRow = {
+  month: string
+  model: { n: number; total: number; exp: number | null; hit: number | null }
+  live: { n: number; exp: number | null; gap: number | null }
+  slipR: number | null
+  fees: { gsl: number; swap: number; total: number }
+  cumR: number
+  ddR: number
+}
+
+/**
+ * Rapport mensuel (format comité de risque) : résultats du modèle, résultats réels, écart d'exécution, écart de prix
+ * à l'entrée, frais réels, cumul et pire baisse du modèle en R. `feesOf` classe les mouvements du compte (feeBreakdown).
+ */
+export function monthlyReport<TX extends { date?: string; dateUtc?: string }>(
+  model: { exitDate: string | null; r: number }[],
+  live: ClosedDeal[],
+  opens: { at: string; slipR?: number | null }[],
+  tx: TX[],
+  feesOf: (t: TX[]) => { gsl: number; swap: number },
+): MonthRow[] {
+  const months = new Set<string>()
+  const mk = (d: string | null | undefined) => (d ? d.slice(0, 7) : null)
+  for (const t of model) { const m = mk(t.exitDate); if (m) months.add(m) }
+  for (const c of live) months.add(c.closedAt.slice(0, 7))
+  for (const o of opens) months.add(o.at.slice(0, 7))
+  const mean = (v: number[]) => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : null)
+  let cum = 0, peak = 0, dd = 0
+  const sorted = [...model].filter((t) => t.exitDate).sort((a, b) => a.exitDate!.localeCompare(b.exitDate!))
+  let i = 0
+  return [...months].sort().map((month) => {
+    const mt = model.filter((t) => mk(t.exitDate) === month)
+    for (; i < sorted.length && mk(sorted[i].exitDate)! <= month; i++) { cum += sorted[i].r; peak = Math.max(peak, cum); dd = Math.max(dd, peak - cum) }
+    const lv = live.filter((c) => c.closedAt.slice(0, 7) === month)
+    const lr = lv.filter((c) => c.liveR != null), both = lv.filter((c) => c.liveR != null && c.modelR != null)
+    const sl = opens.filter((o) => o.at.slice(0, 7) === month && o.slipR != null).map((o) => o.slipR!)
+    const f = feesOf(tx.filter((t) => (t.dateUtc ?? t.date ?? "").slice(0, 7) === month))
+    const lg = mean(both.map((c) => c.liveR!)), mg = mean(both.map((c) => c.modelR!))
+    return {
+      month,
+      model: { n: mt.length, total: mt.reduce((s, t) => s + t.r, 0), exp: mean(mt.map((t) => t.r)), hit: mt.length ? mt.filter((t) => t.r > 0).length / mt.length : null },
+      live: { n: lv.length, exp: mean(lr.map((c) => c.liveR!)), gap: lg != null && mg != null ? lg - mg : null },
+      slipR: mean(sl),
+      fees: { gsl: f.gsl, swap: f.swap, total: f.gsl + f.swap },
+      cumR: cum,
+      ddR: dd,
+    }
+  })
+}

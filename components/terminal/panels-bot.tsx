@@ -4,6 +4,8 @@ import type { BotState } from "@/lib/terminal/bot"
 import { GROUP_REF } from "@/lib/terminal/bot-calc"
 import type { getCryptoPaper } from "@/lib/terminal/crypto-paper"
 import { DECISION, decisionFor } from "@/lib/terminal/exec-calc"
+import type { getMonthlyReport } from "@/lib/terminal/exec"
+import type { ShadowReport } from "@/lib/terminal/shadow"
 import { ErrorBox, fmt, fmtSigned, Kpi, Loading, tone, useApi } from "./ui"
 import { ExecSection } from "./panels-exec"
 
@@ -77,6 +79,62 @@ function CryptoPaperBox() {
             <tbody>{c.coins.map((x) => <tr key={x.key}><td className="l t-amber">{x.key}</td><td>{x.close == null ? "—" : fmt(x.close, 2)}</td><td className={`l ${x.held ? "t-up" : "t-dim"}`}>{x.held ? "détenu" : "dehors"}</td><td>{frDate(x.since)}</td></tr>)}</tbody>
           </table>
           <p className="t-dim" style={{ margin: "4px 0 0" }}>Suivi commencé le {frDate(c.start)} ; {c.basket.days} jour(s) comptés. Panier : <b className={tone(c.basket.total)}>{fmtSigned(c.basket.total * 100, 1)} %</b>, pire baisse {fmt(c.basket.maxDD * 100, 1)} %. À revoir avec le robot à la fin du test.</p>
+        </>
+      )}
+    </div>
+  )
+}
+
+type MR = Awaited<ReturnType<typeof getMonthlyReport>>
+const eur = (v: number) => `${fmtSigned(v, 2)} €`
+
+function reportText(m: MR) {
+  const L = [`Rapport du test démo — du ${frDate(m.start)} au ${frDate(m.asOf)}`, `Modèle : ${m.total.trades} trades, ${r2(m.total.exp)} par trade, total ${r2(m.total.total)}.`,
+    `Règle de décision : ${VERDICT[m.decision.verdict][0]}.`, `Réel face au modèle : ${m.live.compared ? `${r2(m.live.live)} contre ${r2(m.live.model)} par trade (écart ${r2(m.live.gap)})` : "aucun trade fermé"}.`, "",
+    "Mois | Trades modèle | R/trade | Total | Gagnants | Trades réels | Écart réel−modèle | Écart de prix | Frais | Cumul | Pire baisse"]
+  for (const r of m.rows) L.push(`${r.month} | ${r.model.n} | ${r2(r.model.exp)} | ${r2(r.model.total)} | ${pct(r.model.hit)} | ${r.live.n} | ${r2(r.live.gap)} | ${r2(r.slipR)} | ${eur(r.fees.total)} | ${r2(r.cumR)} | ${fmt(r.ddR, 1)} R`)
+  return L.join("\n")
+}
+
+/** Rapport mensuel du test démo, au format d'un comité de risque. */
+function MonthlyReportBox() {
+  const { data: m, error } = useApi<MR>("/api/terminal/data/botreport", 1_800_000)
+  if (error) return <div className="t-box t-down" style={{ margin: "8px 0" }}>Rapport mensuel : {error}</div>
+  if (!m) return null
+  return (
+    <div className="t-box" style={{ margin: "8px 0" }}>
+      <div className="t-row" style={{ justifyContent: "space-between" }}>
+        <b>Rapport mensuel du test démo</b>
+        <button className="t-btn" onClick={() => navigator.clipboard?.writeText(reportText(m))}>Copier le rapport</button>
+      </div>
+      {!m.rows.length ? <p className="t-dim">Aucun mois complet pour l&apos;instant : le premier rapport se remplira avec les premiers trades fermés.</p> : (
+        <table className="t-table" style={{ marginTop: 4 }}>
+          <thead><tr><th className="l">Mois</th><th>Trades modèle</th><th>R/trade</th><th>Total</th><th>Gagnants</th><th>Trades réels</th><th>Écart réel − modèle</th><th>Écart de prix</th><th>Frais réels</th><th>Cumul</th><th>Pire baisse</th></tr></thead>
+          <tbody>{m.rows.map((r) => <tr key={r.month}><td className="l t-amber">{r.month}</td><td>{r.model.n}</td><td className={tone(r.model.exp)}>{r2(r.model.exp)}</td><td className={tone(r.model.total)}>{r2(r.model.total)}</td><td>{pct(r.model.hit)}</td><td>{r.live.n}</td><td className={tone(r.live.gap)}>{r2(r.live.gap)}</td><td className={tone(r.slipR == null ? null : -r.slipR)}>{r2(r.slipR)}</td><td className={tone(r.fees.total)}>{eur(r.fees.total)}</td><td className={tone(r.cumR)}>{r2(r.cumR)}</td><td>{fmt(r.ddR, 1)} R</td></tr>)}</tbody>
+        </table>
+      )}
+      {m.txError && <p className="t-dim">Frais indisponibles : {m.txError}</p>}
+    </div>
+  )
+}
+
+/** Contrôle de la source de prix : mêmes règles recalculées sur les prix Capital.com, sans ordre. */
+function ShadowBox() {
+  const { data: s, error } = useApi<ShadowReport | null>("/api/terminal/data/shadow", 1_800_000)
+  if (error) return <div className="t-box t-down" style={{ margin: "8px 0" }}>Contrôle de la source de prix : {error}</div>
+  const c = s?.compare
+  const building = s?.markets.filter((m) => m.error) ?? []
+  return (
+    <div className="t-box" style={{ margin: "8px 0" }}>
+      <b>Contrôle de la source de prix</b> : le robot calcule sur les prix de Yahoo mais exécute chez Capital.com. Ici, les mêmes règles sont recalculées chaque soir sur les prix de Capital.com, sans aucun ordre, pour mesurer si les deux sources donnent les mêmes entrées.
+      {!s ? <p className="t-dim">Premier calcul au prochain passage de la tâche planifiée (environ une heure pour constituer l&apos;historique).</p> : (
+        <>
+          <p style={{ margin: "4px 0" }}>
+            Entrées depuis le {frDate(c!.from)} : <b>{c!.common}</b> communes, {c!.yahoo - c!.common} seulement avec Yahoo, {c!.capital - c!.common} seulement avec Capital.com.
+            {" "}Accord : <b className={c!.agreement == null ? "t-dim" : c!.agreement >= 0.8 ? "t-up" : c!.agreement >= 0.6 ? "t-amber" : "t-down"}>{c!.agreement == null ? "—" : pct(c!.agreement)}</b>
+            <span className="t-dim"> (au-dessus de 80 % : Yahoo suffit ; en dessous de 60 % : il faudra changer de source après le test).</span>
+          </p>
+          <p className="t-dim" style={{ margin: 0 }}>Signaux du soir du {frDate(s.asOf)} — Yahoo : {s.signalsYahoo.join(", ") || "aucun"} ; Capital.com : {s.signalsCapital.join(", ") || "aucun"}.{building.length ? ` Marchés pas encore comparés : ${building.map((m) => `${m.key} (${m.error})`).join(", ")}.` : ""} Calculé le {new Date(s.at).toLocaleString("fr-FR", { timeZone: "Europe/Paris" })}.</p>
         </>
       )}
     </div>
@@ -195,6 +253,8 @@ export function BotPanel() {
         Règles du backtest reprises telles quelles : risque de 1 % par trade (0,5 % conseillé au début en réel), stop 2 ou 3 ATR(10) touché en journée, spread et financement de nuit comptés,
         plus aucune nouvelle entrée dans un mois où les trades clôturés font −3 %. Ce suivi ne passe aucun ordre réel ; l&apos;exécution démo, en haut, passe des ordres fictifs sur le compte démo. Rien ici ne constitue un conseil en investissement.
       </p>
+      <MonthlyReportBox />
+      <ShadowBox />
       <CryptoPaperBox />
     </div>
   )

@@ -14,7 +14,7 @@ import {
 const START_KEY = "bot:v1:start"
 const SNAP = "bot:v1:snap:"
 
-type MarketData = { key: string; name: string; days: Day[]; error?: string; approx?: string }
+export type MarketData = { key: string; name: string; days: Day[]; error?: string; approx?: string }
 
 async function loadMarkets(): Promise<MarketData[]> {
   return mapLimit(MARKETS, 3, async (m) => {
@@ -44,7 +44,7 @@ function exitHint(r: Rule): string {
 }
 const MAX_DAYS: Record<Rule["kind"], number> = { rsi2: 10, ibs: 10, down: 10, tom: 15, trend: 9999, double7: 15, cumrsi: 10, tuesday: 4, nr7: 20 }
 
-function allTrades(data: MarketData[]): BotTrade[] {
+export function allTrades(data: MarketData[]): BotTrade[] {
   const out: BotTrade[] = []
   for (const br of BOT_RULES) {
     const md = data.find((d) => d.key === br.market)
@@ -111,6 +111,8 @@ async function compute() {
     forwardByGroup: byGroup(taken),
     replay: { from: replayFrom, ...summary(replay), perRule, byGroup: byGroup(replay) },
     backtest: backtestRef(),
+    // Entrées des 150 derniers jours (contrôle de la source de prix, voir shadow.ts).
+    recentEntries: trades.filter((t) => t.entryDate >= new Date(Date.now() - 150 * 86_400_000).toISOString().slice(0, 10)).map((t) => ({ market: t.market, label: t.label, entryDate: t.entryDate })),
   }
 }
 

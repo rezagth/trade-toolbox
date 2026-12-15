@@ -9,6 +9,7 @@ import { snapshotBot } from "@/lib/terminal/bot"
 import { warmBiasRows } from "@/lib/terminal/fxfund"
 import { warmViews } from "@/lib/terminal/views"
 import { runExecution } from "@/lib/terminal/exec"
+import { runShadow } from "@/lib/terminal/shadow"
 
 export const dynamic = "force-dynamic"
 export const maxDuration = 300
@@ -32,7 +33,9 @@ export async function GET(req: Request) {
     const [fired, , snap, bot, views] = await Promise.all([checkAlerts(), archiveCalendar().catch(() => null), snapshotAllBias().catch(() => null), snapshotBot().catch(() => null), warmViews().catch(() => null)])
     // Exécution du robot sur le compte démo (ne fait rien hors de la fenêtre du soir, ni deux fois le même soir).
     const exec = await runExecution().catch((e: Error) => ({ ran: false, reason: e.message }))
-    return NextResponse.json({ ok: true, fired: fired.length, telegram: telegramReady(), biasRecorded: snap?.recorded ?? null, bot, views: views && { ...views, fxBias }, exec })
+    // Contrôle de la source de prix : signaux recalculés sur les prix de Capital.com, sans ordre (après l'exécution).
+    const shadow = await runShadow().catch((e: Error) => ({ error: e.message }))
+    return NextResponse.json({ ok: true, fired: fired.length, telegram: telegramReady(), biasRecorded: snap?.recorded ?? null, bot, views: views && { ...views, fxBias }, exec, shadow })
   }
   if (task === "brief") {
     const { text, engine } = await morningBriefAi()
