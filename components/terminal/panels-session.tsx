@@ -5,7 +5,7 @@ import type { getSession, SessionMarket } from "@/lib/terminal/session"
 import { nyShifted, type Signal } from "@/lib/terminal/setup-calc"
 import { PriceChart, type ChartMarks } from "./chart"
 import { PrepModal } from "./prep-modal"
-import { ErrorBox, fmt, fmtSigned, Loading, money, tone, useApi } from "./ui"
+import { ErrorBox, Flash, fmt, fmtSigned, Loading, money, tone, useApi } from "./ui"
 
 export type SessionData = Awaited<ReturnType<typeof getSession>>
 
@@ -163,7 +163,7 @@ export function SessionPanel({ go }: { go: (s: string, fn?: string) => void }) {
               return (
                 <tr key={m.symbol} data-click="1" onClick={() => setSel(sel === m.symbol ? null : m.symbol)} style={g.all ? { outline: "1px solid var(--t-up)", outlineOffset: -1 } : sel === m.symbol ? { background: "var(--t-panel2)" } : undefined}>
                   <td className="l"><b className={g.all ? "t-up" : "t-amber"}>{m.label}</b></td>
-                  <td>{m.error ? <span className="t-down" title={m.error}>indispo.</span> : fmt(m.price, m.decimals)}</td>
+                  <td>{m.error ? <span className="t-down" title={m.error}>indispo.</span> : <Flash v={m.price} d={m.decimals} />}</td>
                   <td className={tone(m.changePct)}>{m.changePct == null ? "—" : `${fmtSigned(m.changePct)} %`}</td>
                   <Cell s={g.bias.s === "on" ? (m.bias === 1 ? "on" : "bad") : "off"}>{g.bias.txt}</Cell>
                   <Cell s={g.fvg.s}>{g.fvg.txt}</Cell>

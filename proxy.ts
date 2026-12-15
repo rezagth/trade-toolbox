@@ -7,7 +7,9 @@ function isPublicPath(pathname: string) {
     pathname.startsWith("/api/auth/") ||
     pathname === "/api/cron" || // protégé par CRON_SECRET dans la route
     pathname.startsWith("/_next/") ||
-    pathname === "/favicon.ico"
+    pathname === "/favicon.ico" ||
+    pathname === "/manifest.webmanifest" || // installation du terminal comme application
+    /^\/icon-(192|512|maskable-512)\.png$/.test(pathname)
   )
 }
 

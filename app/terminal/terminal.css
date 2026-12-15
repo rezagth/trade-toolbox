@@ -1,5 +1,6 @@
 /* Terminal : thème sombre dense, accent ambre. Classes préfixées « t- ». */
 .t-root {
+  font-variant-numeric: tabular-nums;
   --t-bg: #000;
   --t-panel: #0a0a0a;
   --t-panel2: #111;
@@ -151,3 +152,11 @@
 /* Liens vers des sources externes (communiqués des banques centrales) */
 .t-href { color: var(--t-blue); text-decoration: none; }
 .t-href:hover { text-decoration: underline; }
+
+/* Prix qui clignotent au changement */
+@keyframes t-flash-up { from { background: rgba(49, 209, 124, .45); color: #fff; } to { background: transparent; } }
+@keyframes t-flash-down { from { background: rgba(255, 82, 82, .45); color: #fff; } to { background: transparent; } }
+.t-flash-up { animation: t-flash-up .9s ease-out; border-radius: 2px; }
+.t-flash-down { animation: t-flash-down .9s ease-out; border-radius: 2px; }
+/* Mode application installée : pas de rebond de défilement */
+@media (display-mode: standalone) { html, body { overscroll-behavior: none; } }

@@ -23,7 +23,7 @@ import { BotPanel } from "./panels-bot"
 import { SessionPanel } from "./panels-session"
 import { GprPanel, RegimePanel } from "./panels-macroadv"
 import { CorrPanel, IntradayPanel, SizePanel, TechPanel, WatchPanel, WorldPanel } from "./panels-market"
-import { fmt, Pct, useApi } from "./ui"
+import { Flash, fmt, Pct, PanelMetaCtx, useApi, type PanelMeta } from "./ui"
 
 const KNOWN = [...new Set([...BOARD.flatMap((b) => b.symbols), ...Object.values(UNIVERSE).flat(), ...ETF_EXTRA])].sort()
 const LINKS: LinkColor[] = ["amber", "blue", "green", "none"]
@@ -130,6 +130,9 @@ function PanelView({ i, run }: { i: number; run: (cmd: string) => void }) {
     else setSym(p.symbol)
   }
   const nextLink = LINKS[(LINKS.indexOf(p.link) + 1) % LINKS.length]
+  const [meta, setMeta] = useState<PanelMeta | null>(null)
+  const report = useCallback((m: PanelMeta) => setMeta((o) => (o && o.at > m.at - 1000 && o.source && !m.source ? o : m)), [])
+  useEffect(() => setMeta(null), [p.fn, p.symbol])
   return (
     <section className="t-panel" data-active={active ? "1" : "0"} onMouseDown={() => setActive(i)}>
       <header className="t-ph">
@@ -144,9 +147,10 @@ function PanelView({ i, run }: { i: number; run: (cmd: string) => void }) {
         <button className="t-link" data-c={p.link} title={`Lien : ${p.link === "none" ? "aucun" : p.link} (clic pour changer)`} onClick={() => update(i, { link: nextLink })} />
         {def.symbol && <input className="t-sym" value={sym} onChange={(e) => setSym(e.target.value.toUpperCase())} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} aria-label="Symbole du panneau" />}
         <span className="t-title">{def.title}{def.equityOnly && p.symbol && !isEquity(resolveSymbol(p.symbol)) ? " · actions US uniquement" : ""}</span>
+        {meta && <span className="t-dim t-hide-sm" style={{ fontSize: 10, whiteSpace: "nowrap" }} title="Dernière mise à jour des données de ce panneau">{new Date(meta.at).toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" })}{meta.source ? ` · ${meta.source}` : ""}</span>}
         <button className="t-ico" title="Agrandir (Alt+M)" onClick={() => toggleMax(i)}>⤢</button>
       </header>
-      <div className="t-pb"><PanelBody p={p} i={i} go={go} run={run} /></div>
+      <div className="t-pb"><PanelMetaCtx.Provider value={report}><PanelBody p={p} i={i} go={go} run={run} /></PanelMetaCtx.Provider></div>
     </section>
   )
 }
@@ -159,7 +163,7 @@ function TickerStrip({ onPick }: { onPick: (s: string) => void }) {
       <div className="t-strip-in">
         {[...data, ...data].map((q, k) => (
           <button key={k} onClick={() => onPick(q.symbol)}>
-            <span className="t-amber">{q.symbol}</span> {fmt(q.price, q.decimals)} <Pct v={q.changePct} />{q.source === "demo" ? <span className="t-down"> (simulé)</span> : null}
+            <span className="t-amber">{q.symbol}</span> <Flash v={q.price} d={q.decimals} /> <Pct v={q.changePct} />{q.source === "demo" ? <span className="t-down"> (simulé)</span> : null}
           </button>
         ))}
       </div>

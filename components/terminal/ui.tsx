@@ -1,6 +1,16 @@
 "use client"
 
-import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react"
+import { createContext, Fragment, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react"
+
+/** Heure de la dernière donnée reçue et source, remontées à l'en-tête du panneau (même en-tête partout). */
+export type PanelMeta = { at: number; source: string | null }
+export const PanelMetaCtx = createContext<((m: PanelMeta) => void) | null>(null)
+const SOURCE_NAMES: Record<string, string> = { yahoo: "Yahoo", twelvedata: "Twelve Data", fred: "FRED", demo: "simulé", ff: "ForexFactory" }
+const sourceOf = (j: unknown): string | null => {
+  if (!j || typeof j !== "object" || Array.isArray(j)) return Array.isArray(j) && j[0] && typeof j[0] === "object" && "source" in j[0] ? String((j[0] as { source: unknown }).source ?? "") || null : null
+  const v = (j as { source?: unknown }).source
+  return typeof v === "string" ? SOURCE_NAMES[v] ?? v : null
+}
 
 /** Requête JSON avec rafraîchissement périodique optionnel. */
 export function useApi<T>(url: string | null, refreshMs = 0) {
@@ -8,6 +18,7 @@ export function useApi<T>(url: string | null, refreshMs = 0) {
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const seq = useRef(0)
+  const report = useContext(PanelMetaCtx)
   const load = useCallback(async () => {
     if (!url) return
     const id = ++seq.current
@@ -21,13 +32,14 @@ export function useApi<T>(url: string | null, refreshMs = 0) {
       } else {
         setData(json as T)
         setError(null)
+        report?.({ at: Date.now(), source: sourceOf(json) })
       }
     } catch (e) {
       if (id === seq.current) setError((e as Error).message)
     } finally {
       if (id === seq.current) setLoading(false)
     }
-  }, [url])
+  }, [url, report])
   useEffect(() => {
     setData(null)
     setError(null)
@@ -235,3 +247,22 @@ export const ago = (iso: string | null | undefined) => {
   return `il y a ${Math.round(m / 1440)} j`
 }
 export const parisTime = (ms: number) => new Date(ms).toLocaleString("fr-FR", { timeZone: "Europe/Paris", weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
+
+/**
+ * Prix qui clignote vert ou rouge à chaque changement (comme sur un terminal de marché).
+ * Format : 2 décimales pour les indices et l'or, 5 pour le forex (passées par `d`).
+ */
+export function Flash({ v, d = 2 }: { v: number | null | undefined; d?: number }) {
+  const prev = useRef<number | null | undefined>(v)
+  const [dir, setDir] = useState<"up" | "down" | null>(null)
+  useEffect(() => {
+    if (v != null && prev.current != null && v !== prev.current) {
+      setDir(v > prev.current ? "up" : "down")
+      const id = setTimeout(() => setDir(null), 900)
+      prev.current = v
+      return () => clearTimeout(id)
+    }
+    prev.current = v
+  }, [v])
+  return <span className={dir ? `t-flash-${dir}` : undefined}>{fmt(v, d)}</span>
+}

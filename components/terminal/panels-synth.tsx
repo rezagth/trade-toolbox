@@ -6,7 +6,7 @@ import type { getAssetBias } from "@/lib/terminal/bias"
 import { resolveSymbol } from "@/lib/terminal/symbols"
 import { useTerminal } from "@/lib/terminal/store"
 import type { Go } from "./panels-market"
-import { Dial, ErrorBox, fmt, fmtSigned, Gauge, heat, Kpi, Loading, parisTime, Pct, SourceNote, Tabs, tone, useApi } from "./ui"
+import { Dial, ErrorBox, Flash, fmt, fmtSigned, Gauge, heat, Kpi, Loading, parisTime, Pct, SourceNote, Tabs, tone, useApi } from "./ui"
 
 type R<F extends (...a: never[]) => unknown> = Awaited<ReturnType<F>>
 const D = "/api/terminal/data/"
@@ -101,7 +101,7 @@ export function MarketBriefPanel({ go }: { go: Go }) {
         {d.quotes.map((q) => (
           <div key={q.symbol} onClick={() => go(q.symbol, "GP")} style={{ background: heat(q.changePct, 2), padding: 5, cursor: "pointer" }}>
             <div className="t-muted" style={{ fontSize: 10 }}>{q.symbol}{q.source === "demo" && " · sim."}</div>
-            <b>{fmt(q.price, q.price != null && q.price < 10 ? 4 : 2)}</b> <Pct v={q.changePct} />
+            <b><Flash v={q.price} d={q.decimals ?? (q.price != null && q.price < 10 ? 5 : 2)} /></b> <Pct v={q.changePct} />
           </div>
         ))}
       </div>

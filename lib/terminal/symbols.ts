@@ -134,4 +134,4 @@ export const BOARD: { group: string; symbols: string[] }[] = [
   { group: "Crypto", symbols: ["BTCUSD", "ETHUSD", "SOLUSD"] },
 ]
 
-export const TICKER_STRIP = ["SPX", "NAS100", "US30", "GER40", "VIX", "DXY", "EURUSD", "GBPUSD", "USDJPY", "XAUUSD", "USOIL", "US10Y", "BTCUSD"]
+export const TICKER_STRIP = ["US500", "NAS100", "US30", "XAUUSD", "EURUSD", "GBPUSD", "DXY", "VIX", "US10Y", "USDJPY", "GER40", "USOIL", "BTCUSD"]

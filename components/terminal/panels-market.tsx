@@ -5,7 +5,7 @@ import type { getCorrelation, getIntraday, getTech } from "@/lib/terminal/boards
 import type { Quote } from "@/lib/terminal/market"
 import { BOARD, resolveSymbol } from "@/lib/terminal/symbols"
 import { positionSize } from "@/lib/terminal/indicators"
-import { ErrorBox, fmt, Kpi, Loading, Pct, postJson, SourceNote, Spark, Tabs, tone, useApi } from "./ui"
+import { ErrorBox, Flash, fmt, Kpi, Loading, Pct, postJson, SourceNote, Spark, Tabs, tone, useApi } from "./ui"
 
 export type Go = (symbol: string, fn?: string) => void
 type Tech = Awaited<ReturnType<typeof getTech>>
@@ -209,7 +209,7 @@ export function QuoteTable({ symbols, go, withTech = false }: { symbols: string[
             <tr key={q.symbol} data-click onClick={() => go(q.symbol, "GP")}>
               <td className="t-amber">{q.symbol}</td>
               <td className="l t-muted" style={{ maxWidth: 160, overflow: "hidden", textOverflow: "ellipsis" }}>{q.name}</td>
-              <td>{fmt(q.price, q.decimals)}</td>
+              <td><Flash v={q.price} d={q.decimals} /></td>
               <td className={tone(q.change)}>{q.change == null ? (q.source ? "" : <span className="t-dim">indisponible</span>) : fmt(q.change, q.decimals)}</td>
               <td><Pct v={q.changePct} /></td>
               <td className="t-muted">{fmt(q.high, q.decimals)}</td>
