@@ -5,7 +5,7 @@ import type { getSession, SessionMarket } from "@/lib/terminal/session"
 import { nyShifted, type Signal } from "@/lib/terminal/setup-calc"
 import { PriceChart, type ChartMarks } from "./chart"
 import { PrepModal } from "./prep-modal"
-import { ErrorBox, Flash, fmt, fmtSigned, Loading, money, tone, useApi } from "./ui"
+import { Card, ErrorBox, Flash, fmt, fmtSigned, Loading, Meter, money, Pill, Spark, tone, useApi } from "./ui"
 
 export type SessionData = Awaited<ReturnType<typeof getSession>>
 
@@ -44,14 +44,6 @@ function NotifButton() {
 }
 
 type Stage = "on" | "watch" | "off" | "bad"
-function Cell({ s, children, title }: { s: Stage; children: React.ReactNode; title?: string }) {
-  const style: React.CSSProperties = s === "on"
-    ? { background: "rgba(49,209,124,.16)", color: "var(--t-up)", fontWeight: 600 }
-    : s === "watch" ? { background: "var(--t-amber-bg)", color: "var(--t-amber)" }
-    : s === "bad" ? { color: "var(--t-down)" } : { color: "var(--t-dim)" }
-  return <td className="l" style={style} title={title}>{children}</td>
-}
-
 /** Étapes du setup pour un marché : biais, prix dans un FVG H4, CRT H4, CISD M15. */
 export function stages(m: SessionMarket) {
   const dirTxt = m.bias === 1 ? "▲ Haussier" : m.bias === -1 ? "▼ Baissier" : "Neutre"
@@ -98,16 +90,119 @@ export function marksOf(m: SessionMarket): ChartMarks | null {
   return lines.length || zone ? { lines, zone } : null
 }
 
-function SignalRow({ m, s }: { m: SessionMarket; s: Signal }) {
+const parisHM = (ms: number) => { const p = new Date(ms).toLocaleTimeString("en-GB", { timeZone: "Europe/Paris", hour12: false }).split(":").map(Number); return p[0] + p[1] / 60 + p[2] / 3600 }
+const nyH = (ms: number) => { const p = new Date(ms).toLocaleTimeString("en-GB", { timeZone: "America/New_York", hour12: false }).split(":").map(Number); return p[0] + p[1] / 60 }
+
+/**
+ * Frise de la journée (heure de Paris) : killzones Asie, Londres et New York, clôtures H4, annonces fortes,
+ * repère « maintenant ». Les séances sont définies à l'heure de New York et converties (heures d'été comprises).
+ */
+function SessionTimeline({ now, events }: { now: number; events: { at: number; currency: string; event: string }[] }) {
+  const ph = parisHM(now)
+  const start = now - ph * 3_600_000
+  const shift = ((Math.round(ph - nyH(now)) % 24) + 24) % 24 // Paris − New York (5 ou 6 h)
+  const pos = (h: number) => `${(((h % 24) + 24) % 24) / 24 * 100}%`
+  const zones = [
+    { k: "Asie", a: 20 + shift, b: 24 + shift, c: "rgba(78,164,255,.22)" },
+    { k: "Londres", a: 2 + shift, b: 5 + shift, c: "rgba(255,158,27,.22)" },
+    { k: "New York", a: 7 + shift, b: 10 + shift, c: "rgba(47,210,127,.22)" },
+  ]
+  const h4 = [17, 21, 1, 5, 9, 13].map((h) => h + shift)
+  const today = events.filter((e) => e.at >= start && e.at < start + 86_400_000)
+  return (
+    <div style={{ position: "relative", height: 40, margin: "6px 12px 2px", fontFamily: "var(--t-sans)" }}>
+      <div style={{ position: "absolute", left: 0, right: 0, top: 6, height: 18, background: "#0d1118", border: "1px solid var(--t-line)", borderRadius: 4, overflow: "hidden" }}>
+        {zones.flatMap((z) => {
+          const a = ((z.a % 24) + 24) % 24, b = a + (z.b - z.a)
+          const parts = b <= 24 ? [[a, b]] : [[a, 24], [0, b - 24]]
+          return parts.map(([x, y], j) => (
+            <div key={z.k + j} title={`${z.k} (killzone)`} style={{ position: "absolute", left: `${(x / 24) * 100}%`, width: `${((y - x) / 24) * 100}%`, top: 0, bottom: 0, background: z.c, fontSize: 10, color: "#cfd6e2", paddingLeft: 4, lineHeight: "18px", whiteSpace: "nowrap", overflow: "hidden" }}>{j === 0 ? z.k : ""}</div>
+          ))
+        })}
+        {h4.map((h) => <div key={h} title="Clôture H4" style={{ position: "absolute", left: pos(h), top: 0, bottom: 0, width: 1, background: "rgba(255,255,255,.18)" }} />)}
+        {today.map((e) => <div key={e.at + e.event} title={`${hm(e.at)} ${e.currency} ${e.event}`} style={{ position: "absolute", left: pos(parisHM(e.at)), top: 0, bottom: 0, width: 3, marginLeft: -1, background: "var(--t-down)" }} />)}
+        <div style={{ position: "absolute", left: pos(ph), top: -2, bottom: -2, width: 2, background: "var(--t-amber)", boxShadow: "0 0 6px var(--t-amber)" }} />
+      </div>
+      {[0, 3, 6, 9, 12, 15, 18, 21].map((h) => <span key={h} style={{ position: "absolute", left: pos(h), top: 26, fontSize: 9.5, color: "var(--t-dim)" }}>{String(h).padStart(2, "0")} h</span>)}
+    </div>
+  )
+}
+
+const STEP_LABELS = ["Biais", "FVG", "CRT", "CISD"] as const
+function Steps({ list }: { list: Stage[] }) {
+  return (
+    <div className="t-steps">
+      {list.map((s, i) => (
+        <span key={i} style={{ display: "contents" }}>
+          {i > 0 && <span className="t-step-line" data-on={list[i - 1] === "on" && s === "on" ? "1" : "0"} />}
+          <span className="t-step" data-s={s}><i />{STEP_LABELS[i]}</span>
+        </span>
+      ))}
+    </div>
+  )
+}
+
+/** Carte d'un marché : prix, mini-courbe du jour, étapes du setup, risque et objectifs, score du détecteur. */
+function MarketCard({ m, selected, onSelect, onPrepare }: { m: SessionMarket; selected: boolean; onSelect: () => void; onPrepare: () => void }) {
+  const g = stages(m), rp = riskPlan(m), st = m.setup
+  const tone = g.all ? (st!.dir === 1 ? "up" : "down") : st?.state === "attente" ? "amber" : undefined
+  const biasStage: Stage = m.bias ? "on" : "off"
+  const sc = m.score
+  return (
+    <div className="t-card" data-tone={tone} style={{ cursor: "pointer", outline: selected ? "1px solid var(--t-amber)" : undefined }} onClick={onSelect}>
+      <div className="t-card-h">
+        <b style={{ fontSize: 14, color: "var(--t-amber)" }}>{m.label}</b>
+        {m.bias !== 0 && <Pill tone={m.bias === 1 ? "up" : "down"}>{m.bias === 1 ? "▲ Biais haussier" : "▼ Biais baissier"}</Pill>}
+        <span style={{ flex: 1 }} />
+        <span className="t-num" style={{ fontSize: 15, fontWeight: 600 }}>{m.error ? <span className="t-down">indispo.</span> : <Flash v={m.price} d={m.decimals} />}</span>
+        <span className={`t-num ${m.changePct != null && m.changePct >= 0 ? "t-up" : "t-down"}`} style={{ fontSize: 11.5, whiteSpace: "nowrap" }}>{m.changePct == null ? "" : `${fmtSigned(m.changePct)} %`}</span>
+      </div>
+      <div className="t-card-b" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <Spark data={m.spark} w={300} h={36} fluid area />
+        <Steps list={[biasStage, g.fvg.s, g.crt.s, g.cisd.s]} />
+        <div className="t-sans" style={{ fontSize: 12, minHeight: 32 }}>
+          {st ? (
+            <>
+              <div><b className={st.dir === 1 ? "t-up" : "t-down"}>{st.dir === 1 ? "Achat" : "Vente"}</b> <span className="t-muted">· bougie 2 de {hm(st.c2.t * 1000)} · </span>
+                <span className={g.cisd.s === "on" ? "t-up" : g.cisd.s === "watch" ? "t-amber" : "t-down"}>{g.cisd.s === "on" ? `CISD clôturé ${g.cisd.txt}` : g.cisd.txt}</span></div>
+              {rp && (
+                <div style={{ display: "flex", gap: 6, marginTop: 5, flexWrap: "wrap" }}>
+                  <Pill tone="down">Stop {dist(m, rp.risk)}</Pill>
+                  {rp.rMid > 0 && <Pill>Milieu {fmt(rp.rMid, 1)} R</Pill>}
+                  <Pill tone={rp.rOpp >= 2 ? "up" : undefined}>Opposé {fmt(rp.rOpp, 1)} R</Pill>
+                  <Pill>2R {dist(m, rp.risk * 2)}</Pill>
+                  {rp.live && <span className="t-dim" style={{ fontSize: 10.5, alignSelf: "center" }}>depuis le prix actuel</span>}
+                </div>
+              )}
+            </>
+          ) : (
+            <span className="t-muted">{m.fvg ? (m.fvg.inside ? "Prix dans un FVG H4 : attends un CRT H4." : `FVG H4 le plus proche à ${dist(m, m.fvg.distPts)}.`) : m.bias ? "Pas de FVG H4 dans le sens du biais." : "Pas de biais Daily clair."}</span>
+          )}
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, borderTop: "1px solid var(--t-line)", paddingTop: 7 }}>
+          <span className="t-dim t-sans" style={{ fontSize: 11 }} title="Setups détectés sur le dernier mois de données M15 et terminés (objectif « autre côté du range », stop derrière la mèche, sortie fin de bougie 5)">
+            1 mois : {sc.n ? <>{sc.n} setups · <span className={sc.wins / sc.n >= 0.5 ? "t-up" : "t-muted"}>{fmt((sc.wins / sc.n) * 100, 0)} %</span> · <span className={tone_(sc.avgR)}>{fmtSigned(sc.avgR ?? 0)} R moy.</span></> : "aucun setup terminé"}
+          </span>
+          <span style={{ flex: 1 }} />
+          {!m.error && <button className={st ? "t-btn primary" : "t-btn"} onClick={(e) => { e.stopPropagation(); onPrepare() }}>Préparer</button>}
+        </div>
+      </div>
+    </div>
+  )
+}
+const tone_ = (v: number | null) => (v == null ? "" : v > 0 ? "t-up" : v < 0 ? "t-down" : "")
+
+function SignalRow({ m, s }: { m: SessionMarket; s: SessionMarket["recent"][number] }) {
   const when = new Date(s.c2.t * 1000).toLocaleString("fr-FR", { timeZone: "Europe/Paris", weekday: "short", day: "2-digit", hour: "2-digit", minute: "2-digit" })
   const label = s.state === "entree" ? `entrée ${fmt(s.entry!.price, m.decimals)}` : s.state === "attente" ? "en cours" : s.state === "annule" ? "annulé" : "expiré"
+  const r = s.result
   return (
     <tr>
       <td className="l">{when}</td>
-      <td className={s.dir === 1 ? "t-up" : "t-down"}>{s.dir === 1 ? "Achat" : "Vente"}</td>
-      <td className="l">{label}</td>
-      <td>{fmt(s.extreme, m.decimals)}</td>
+      <td className="l"><Pill tone={s.dir === 1 ? "up" : "down"}>{s.dir === 1 ? "Achat" : "Vente"}</Pill></td>
+      <td className="l t-muted">{label}</td>
       <td>{s.riskPts != null ? dist(m, s.riskPts) : "—"}</td>
+      <td className={r ? (r.r > 0 ? "pos" : "neg") : "t-dim"}>{r ? `${fmtSigned(r.r, 2)} R` : s.state === "entree" ? "en cours" : "—"}</td>
     </tr>
   )
 }
@@ -117,12 +212,10 @@ export function SessionPanel({ go }: { go: (s: string, fn?: string) => void }) {
   const now = useNow()
   const [sel, setSel] = useState<string | null>(null)
   const [prep, setPrep] = useState<SessionMarket | null>(null)
-  const onPrepare = (m: SessionMarket) => setPrep(m)
-  // Recharge juste après chaque clôture M15 (les données arrivent avec un peu de retard)
   const closes = nextCloses(now)
+  // Recharge juste après chaque clôture M15 (les données arrivent avec un peu de retard)
   useEffect(() => {
-    const wait = closes.m15 - Date.now() + 45_000
-    const id = setTimeout(reload, wait)
+    const id = setTimeout(reload, closes.m15 - Date.now() + 45_000)
     return () => clearTimeout(id)
   }, [closes.m15, reload])
 
@@ -130,94 +223,122 @@ export function SessionPanel({ go }: { go: (s: string, fn?: string) => void }) {
   const nt = data?.noTrade ?? { before: 600_000, after: 300_000 }
   const blocking = events.find((e) => now >= e.at - nt.before && now <= e.at + nt.after)
   const next = events.find((e) => e.at > now)
-  const selected = data?.markets.find((m) => m.symbol === sel) ?? null
+  // Par défaut : le marché le plus avancé dans son setup
+  const ranked = useMemo(() => [...(data?.markets ?? [])].sort((a, b) => rank(b) - rank(a)), [data])
+  const selected = data?.markets.find((m) => m.symbol === sel) ?? (ranked[0] && rank(ranked[0]) >= 2 ? ranked[0] : null)
   const marks = useMemo(() => (selected ? marksOf(selected) : null), [selected])
 
   if (error && !data) return <ErrorBox error={error} />
   if (!data) return <Loading text="Analyse des 6 marchés…" />
   const prop = data.prop
+  const lossCap = prop ? prop.stage.size - prop.floor : 0
+  const upcoming = events.filter((e) => e.at > now - nt.after).slice(0, 8)
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
-      <div className="t-bar" style={{ gap: 16, flexWrap: "wrap" }}>
-        <b style={{ fontSize: 15 }}>{new Date(now).toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris" })}</b>
-        <span className="t-muted">Paris</span>
-        <span>Clôture M15 <b className="t-amber">{countdown(closes.m15 - now)}</b></span>
-        <span>Clôture H4 <b className="t-amber">{countdown(closes.h4 - now)}</b> <span className="t-dim">({hm(closes.h4)})</span></span>
+    <div style={{ display: "flex", flexDirection: "column", minHeight: "100%" }}>
+      <div className="t-bar" style={{ gap: 14, flexWrap: "wrap", padding: "8px 12px" }}>
+        <span className="t-num" style={{ fontSize: 22, fontWeight: 600, letterSpacing: "-.01em" }}>{new Date(now).toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris" })}</span>
+        <span className="t-label">Paris</span>
+        <Pill tone="amber">M15 dans {countdown(closes.m15 - now)}</Pill>
+        <Pill tone="amber">H4 dans {countdown(closes.h4 - now)} · {hm(closes.h4)}</Pill>
+        <span style={{ flex: 1 }} />
         <NotifButton />
-        {next ? <span>Prochaine annonce forte : <b>{next.currency} {next.event}</b> à {hm(next.at)} <span className="t-amber">(dans {countdown(next.at - now)})</span></span> : <span className="t-muted">Aucune annonce forte USD, EUR ou GBP dans les 48 h</span>}
+        {next ? <span className="t-sans">Prochaine annonce : <b>{next.currency} {next.event}</b> <span className="t-muted">à {hm(next.at)}</span> <Pill tone={next.at - now < 3_600_000 ? "down" : undefined}>dans {countdown(next.at - now)}</Pill></span> : <span className="t-muted t-sans">Aucune annonce forte USD, EUR ou GBP dans les 48 h</span>}
       </div>
       {blocking && (
-        <div style={{ background: "#3a0b0b", color: "#ff8a8a", padding: "6px 10px", fontWeight: 700, borderBottom: "1px solid #ff5252" }}>
-          PAS DE TRADE : {blocking.currency} {blocking.event} à {hm(blocking.at)} (de 10 min avant à 5 min après)
+        <div className="t-sans" style={{ background: "linear-gradient(90deg,#4a0d10,#2a0a0c)", color: "#ffb1b3", padding: "8px 12px", fontWeight: 700, borderBottom: "1px solid var(--t-down)", letterSpacing: ".02em" }}>
+          ⛔ PAS DE TRADE : {blocking.currency} {blocking.event} à {hm(blocking.at)} (de 10 min avant à 5 min après)
         </div>
       )}
-      <div style={{ overflow: "auto", flex: selected ? "0 0 auto" : 1 }}>
-        <table className="t-table">
-          <thead>
-            <tr><th className="l">Marché</th><th>Prix</th><th>24 h</th><th className="l">Biais Daily</th><th className="l">FVG H4</th><th className="l">CRT H4</th><th className="l">CISD M15</th><th className="l">Stop et objectifs</th><th /></tr>
-          </thead>
-          <tbody>
-            {data.markets.map((m) => {
-              const g = stages(m), rp = riskPlan(m)
+      <SessionTimeline now={now} events={events} />
+      <div className="t-post-grid">
+        <div style={{ display: "flex", flexDirection: "column", gap: 12, minWidth: 0 }}>
+          <div className="t-post-cards">
+            {data.markets.map((m) => <MarketCard key={m.symbol} m={m} selected={selected?.symbol === m.symbol} onSelect={() => setSel(m.symbol)} onPrepare={() => setPrep(m)} />)}
+          </div>
+          {selected && (
+            <Card title={`${selected.label} · M15`} sub="FVG, bougies 1 et 2, CISD, stop et objectifs" right={<><button className="t-btn" onClick={() => go(selected.symbol, "GP")}>Ouvrir dans GP</button><button className="t-btn" onClick={() => setSel("__none")}>Fermer</button></>} bodyStyle={{ padding: 0 }}>
+              <div className="t-post-chart" style={{ display: "flex", minHeight: 380 }}>
+                <div style={{ flex: 3, minWidth: 0, height: 380 }}><PriceChart symbol={selected.symbol} tf="15m" onTf={() => {}} decimals={selected.decimals} marks={marks} /></div>
+                <div style={{ flex: 1, minWidth: 250, maxHeight: 380, overflow: "auto", borderLeft: "1px solid var(--t-line)" }}>
+                  <div className="t-h" style={{ margin: "8px 10px" }}>Derniers setups</div>
+                  {selected.recent.length ? (
+                    <table className="t-table zebra"><thead><tr><th className="l">Bougie 2</th><th className="l">Sens</th><th className="l">État</th><th>Risque</th><th>Résultat</th></tr></thead>
+                      <tbody>{selected.recent.map((s) => <SignalRow key={s.c2.t} m={selected} s={s} />)}</tbody></table>
+                  ) : <div className="t-muted" style={{ padding: 10 }}>Aucun setup sur le dernier mois.</div>}
+                </div>
+              </div>
+            </Card>
+          )}
+          <div className="t-dim t-sans" style={{ fontSize: 11 }}>
+            Règles fixes du backtest : le détecteur montre des candidats, tu décides. Prix des contrats à terme (Yahoo), pas des CFD de ton courtier : reporte les distances, pas les niveaux exacts.
+          </div>
+        </div>
+        <div className="t-post-side" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          <Card title="Compte" sub={prop ? `${prop.account} · ${prop.stage.name}` : undefined}>
+            {prop ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                <div><span className="t-label">Solde</span><div className="t-hero t-num">{money(prop.balance)}</div><span className={`t-num ${tone(prop.todayPnl)}`}>{money(prop.todayPnl)} aujourd&apos;hui</span></div>
+                {prop.dailyLimit != null
+                  ? <Meter label="Perte du jour utilisée" value={`${money(prop.dailyLimit - (prop.dailyRoom ?? 0))} / ${money(prop.dailyLimit)}`} pct={((prop.dailyLimit - (prop.dailyRoom ?? 0)) / prop.dailyLimit) * 100} tone={(prop.dailyRoom ?? 0) < prop.dailyLimit * 0.4 ? "down" : "up"} />
+                  : <div className="t-muted t-sans" style={{ fontSize: 11.5 }}>Pas de limite de perte journalière sur ce compte.</div>}
+                <Meter label="Marge avant le plancher" value={money(prop.marginToFloor)} pct={lossCap ? (prop.marginToFloor / lossCap) * 100 : 0} tone={prop.marginToFloor < lossCap * 0.35 ? "down" : prop.marginToFloor < lossCap * 0.6 ? "amber" : "up"} />
+                <Meter label="Trades du jour" value={`${prop.todayTrades} / ${prop.maxTradesPerDay}`} pct={(prop.todayTrades / Math.max(1, prop.maxTradesPerDay)) * 100} tone={prop.todayTrades >= prop.maxTradesPerDay ? "down" : "amber"} />
+                {prop.lossesToday >= 2 && <Pill tone="down">{prop.lossesToday} pertes aujourd&apos;hui : stop pour la journée ?</Pill>}
+              </div>
+            ) : <span className="t-muted">Ajoute ton compte dans JRNL pour voir tes limites ici.</span>}
+          </Card>
+          <Card title="Annonces fortes" sub="USD · EUR · GBP">
+            {upcoming.length ? upcoming.map((e) => {
+              const live = now >= e.at - nt.before && now <= e.at + nt.after
               return (
-                <tr key={m.symbol} data-click="1" onClick={() => setSel(sel === m.symbol ? null : m.symbol)} style={g.all ? { outline: "1px solid var(--t-up)", outlineOffset: -1 } : sel === m.symbol ? { background: "var(--t-panel2)" } : undefined}>
-                  <td className="l"><b className={g.all ? "t-up" : "t-amber"}>{m.label}</b></td>
-                  <td>{m.error ? <span className="t-down" title={m.error}>indispo.</span> : <Flash v={m.price} d={m.decimals} />}</td>
-                  <td className={tone(m.changePct)}>{m.changePct == null ? "—" : `${fmtSigned(m.changePct)} %`}</td>
-                  <Cell s={g.bias.s === "on" ? (m.bias === 1 ? "on" : "bad") : "off"}>{g.bias.txt}</Cell>
-                  <Cell s={g.fvg.s}>{g.fvg.txt}</Cell>
-                  <Cell s={g.crt.s}>{g.crt.txt}</Cell>
-                  <Cell s={g.cisd.s}>{g.cisd.txt}</Cell>
-                  <td className="l" style={{ whiteSpace: "nowrap" }}>
-                    {rp ? <>
-                      <span className="t-down">Stop {dist(m, rp.risk)}</span>
-                      <span className="t-muted">{rp.rMid > 0 ? ` · milieu ${fmt(rp.rMid, 1)} R` : " · milieu dépassé"} · opposé {fmt(rp.rOpp, 1)} R</span>
-                      {rp.live && <span className="t-dim" title="Pas encore d'entrée : distances calculées depuis le prix actuel"> *</span>}
-                    </> : <span className="t-dim">—</span>}
-                  </td>
-                  <td>{!m.error && <button className={m.setup ? "t-btn primary" : "t-btn"} onClick={(e) => { e.stopPropagation(); onPrepare(m) }} title="Checklist et taille de position">Préparer</button>}</td>
-                </tr>
+                <div key={e.at + e.event} style={{ display: "flex", gap: 8, alignItems: "baseline", padding: "4px 0", borderBottom: "1px solid var(--t-line)" }}>
+                  <span className="t-num t-muted" style={{ width: 70, flex: "none", fontSize: 11 }}>{new Date(e.at).toLocaleString("fr-FR", { timeZone: "Europe/Paris", weekday: "short", hour: "2-digit", minute: "2-digit" })}</span>
+                  <Pill tone={live ? "down" : undefined}>{e.currency}</Pill>
+                  <span className="t-sans" style={{ fontSize: 12, flex: 1 }}>{e.event}</span>
+                </div>
               )
-            })}
-          </tbody>
-        </table>
-        <div className="t-dim" style={{ padding: "4px 10px", fontSize: 11 }}>
-          Règles fixes du backtest : le détecteur montre des candidats, tu décides. Prix des contrats à terme (Yahoo), pas des CFD de ton courtier : regarde les distances, pas les niveaux exacts. Clique une ligne pour voir le graphique M15. * = pas encore d'entrée, distances depuis le prix actuel.
+            }) : <span className="t-muted">Rien dans les 48 h.</span>}
+          </Card>
+          <DayReview review={data.review} />
         </div>
       </div>
-      {selected && (
-        <div style={{ flex: 1, minHeight: 320, display: "flex", flexDirection: "column", borderTop: "1px solid var(--t-line)" }}>
-          <div className="t-bar" style={{ gap: 10 }}>
-            <b className="t-amber">{selected.label} M15</b>
-            <span className="t-muted">FVG, bougies 1 et 2, niveau CISD, stop et objectifs</span>
-            <span style={{ flex: 1 }} />
-            <button className="t-btn" onClick={() => go(selected.symbol, "GP")}>Ouvrir dans GP</button>
-            <button className="t-btn" onClick={() => setSel(null)}>Fermer</button>
-          </div>
-          <div style={{ display: "flex", flex: 1, minHeight: 0 }}>
-            <div style={{ flex: 3, minWidth: 0 }}><PriceChart symbol={selected.symbol} tf="15m" onTf={() => {}} decimals={selected.decimals} marks={marks} /></div>
-            <div style={{ flex: 1, minWidth: 240, overflow: "auto", borderLeft: "1px solid var(--t-line)" }}>
-              <div className="t-h" style={{ padding: "6px 10px" }}>Derniers setups</div>
-              {selected.recent.length ? (
-                <table className="t-table"><thead><tr><th className="l">Bougie 2</th><th>Sens</th><th className="l">État</th><th>Stop</th><th>Risque</th></tr></thead>
-                  <tbody>{selected.recent.map((s) => <SignalRow key={s.c2.t} m={selected} s={s} />)}</tbody></table>
-              ) : <div className="t-muted" style={{ padding: 10 }}>Aucun setup sur les 3 derniers mois.</div>}
-            </div>
-          </div>
-        </div>
-      )}
       {prep && <PrepModal m={prep} prop={prop} events={events} onClose={() => setPrep(null)} />}
-      <div className="t-bar" style={{ gap: 18, borderTop: "1px solid var(--t-line)", flexWrap: "wrap" }}>
-        {prop ? <>
-          <span className="t-muted">{prop.account} · {prop.stage.name}</span>
-          <span>Perte possible aujourd'hui : {prop.dailyRoom != null ? <b className={prop.dailyRoom < (prop.dailyLimit ?? 0) * 0.4 ? "t-down" : "t-up"}>{money(prop.dailyRoom)}</b> : <span className="t-dim">pas de limite journalière</span>}</span>
-          <span>Avant la perte max du compte : <b className={prop.marginToFloor < prop.stage.size * 0.02 ? "t-down" : "t-up"}>{money(prop.marginToFloor)}</b></span>
-          <span>Trades aujourd'hui : <b className={prop.todayTrades >= prop.maxTradesPerDay ? "t-down" : ""}>{prop.todayTrades} / {prop.maxTradesPerDay}</b></span>
-          <span>Résultat du jour : <b className={tone(prop.todayPnl)}>{money(prop.todayPnl)}</b></span>
-          {prop.lossesToday >= 2 && <b className="t-down">{prop.lossesToday} pertes aujourd&apos;hui</b>}
-        </> : <span className="t-muted">Aucun compte dans le journal : ajoute-le dans JRNL pour voir tes limites ici.</span>}
-      </div>
     </div>
+  )
+}
+
+/** Rang d'avancement du setup (pour ouvrir d'office le graphique du marché le plus avancé). */
+function rank(m: SessionMarket) {
+  const st = m.setup
+  if (!st) return (m.bias ? 1 : 0) + (m.fvg?.inside ? 1 : 0)
+  return st.state === "entree" ? 4 : st.state === "attente" ? 3 : 1
+}
+
+const LABEL: Record<string, string> = { NAS100: "US100", XAUUSD: "Or" }
+/** Revue des 7 derniers jours : setups pris, setups ratés, trades hors setup, checklist complète ou non. */
+function DayReview({ review }: { review: SessionData["review"] }) {
+  const items = review.items.slice(0, 12)
+  const nTrades = review.taken + review.outside
+  return (
+    <Card title="Revue" sub="7 derniers jours">
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6, marginBottom: 8 }}>
+        <div className="t-kpi"><span>Setups pris</span><b className="t-up">{review.taken}</b></div>
+        <div className="t-kpi"><span>Ratés</span><b className="t-amber">{review.missed}</b></div>
+        <div className="t-kpi"><span>Hors setup</span><b className={review.outside ? "t-down" : ""}>{review.outside}</b></div>
+      </div>
+      {nTrades > 0 && <Meter label="Trades avec checklist complète" value={`${review.withChecklist} / ${nTrades}`} pct={(review.withChecklist / nTrades) * 100} tone={review.withChecklist / nTrades >= 0.8 ? "up" : review.withChecklist / nTrades >= 0.5 ? "amber" : "down"} />}
+      <div style={{ marginTop: 8 }}>
+        {items.length ? items.map((i, k) => (
+          <div key={k} style={{ display: "flex", gap: 6, alignItems: "center", padding: "4px 0", borderBottom: "1px solid var(--t-line)", fontSize: 11.5 }} className="t-sans">
+            <span className="t-num t-muted" style={{ width: 62, flex: "none", fontSize: 10.5 }}>{new Date(i.at).toLocaleString("fr-FR", { timeZone: "Europe/Paris", weekday: "short", hour: "2-digit", minute: "2-digit" })}</span>
+            <Pill tone={i.kind === "pris" ? "up" : i.kind === "rate" ? "amber" : "down"}>{i.kind === "pris" ? "Pris" : i.kind === "rate" ? "Raté" : "Hors setup"}</Pill>
+            <span style={{ flex: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{LABEL[i.market] ?? i.market} <span className={i.dir === 1 ? "t-up" : "t-down"}>{i.dir === 1 ? "▲" : "▼"}</span>{"checklist" in i && !i.checklist && <span className="t-dim"> · sans checklist</span>}</span>
+            <span className={`t-num ${tone_("tradeR" in i ? i.tradeR : i.setupR)}`}>{"tradeR" in i ? (i.tradeR == null ? "ouvert" : `${fmtSigned(i.tradeR, 1)} R`) : i.setupR == null ? "—" : `${fmtSigned(i.setupR, 1)} R`}</span>
+          </div>
+        )) : <span className="t-muted">Aucun setup ni trade sur 7 jours.</span>}
+      </div>
+      <div className="t-dim t-sans" style={{ fontSize: 10.5, marginTop: 6 }}>Raté : R qu&apos;aurait donné le setup. Pris et hors setup : R de ton trade.</div>
+    </Card>
   )
 }

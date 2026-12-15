@@ -184,7 +184,8 @@ export type MarketState = {
   fvg: { zone: Zone; inside: boolean; distPts: number } | null
   /** Setup le plus récent encore utile (bougie 3 en cours, ou entrée dans les dernières 24 h). */
   setup: Signal | null
-  recent: Signal[]
+  recent: (Signal & { result: SignalResult | null })[]
+  score: ReturnType<typeof scoreSignals>
   nextH4Close: number
   price: number | null
 }
@@ -212,8 +213,42 @@ export function marketState(htf: Bar[], ltf: Bar[], now = Date.now() / 1000, htf
     fvg = cand[0] ?? null
   }
   const sigs = findSetups(htf, ltf, now, htfStep)
+  const score = scoreSignals(sigs, ltf, now)
   const live = sigs.filter((s) => s.state === "attente" || (s.state === "entree" && s.entry && now - s.entry.t < 24 * 3600)).at(-1) ?? null
   const nowShift = nyShifted(now)
   const nextH4Close = now + (14_400 - (((nowShift % 14_400) + 14_400) % 14_400))
-  return { bias, fvg, setup: live, recent: sigs.slice(-8).reverse(), nextH4Close, price }
+  const recent = sigs.slice(-8).reverse().map((x) => ({ ...x, result: resolveSignal(x, ltf, now) }))
+  return { bias, fvg, setup: live, recent, nextH4Close, price, score }
+}
+
+export type SignalResult = { r: number; exit: "objectif" | "stop" | "temps"; t: number }
+/**
+ * Résultat d'un setup entré, comme le backtest : objectif « autre côté du range », stop derrière la mèche 2,
+ * sortie forcée à la fin de la bougie 5. Si stop et objectif sont touchés dans la même bougie M15 : stop (prudent).
+ */
+export function resolveSignal(s: Signal, ltf: Bar[], now = Date.now() / 1000): SignalResult | null {
+  if (s.state !== "entree" || !s.entry) return null
+  const risk = Math.abs(s.entry.price - s.extreme)
+  if (!(risk > 0)) return null
+  const tp = s.targets.opposite, end = s.c3.tEnd + 2 * 14_400
+  let last: Bar | null = null
+  for (const b of ltf) {
+    if (b.t < s.entry.t) continue
+    if (b.t >= end) break
+    if (b.t + 900 > now) return null // trade encore ouvert
+    last = b
+    const stop = s.dir === 1 ? b.l <= s.extreme : b.h >= s.extreme
+    const hit = s.dir === 1 ? b.h >= tp : b.l <= tp
+    if (stop) return { r: -1, exit: "stop", t: b.t + 900 }
+    if (hit) return { r: Math.abs(tp - s.entry.price) / risk, exit: "objectif", t: b.t + 900 }
+  }
+  if (!last || last.t + 900 < end - 900) return now >= end && last ? { r: ((last.c - s.entry.price) * s.dir) / risk, exit: "temps", t: last.t + 900 } : null
+  return { r: ((last.c - s.entry.price) * s.dir) / risk, exit: "temps", t: last.t + 900 }
+}
+
+/** Score du détecteur sur une période : setups entrés et terminés, réussite, R moyen et total. */
+export function scoreSignals(signals: Signal[], ltf: Bar[], now = Date.now() / 1000) {
+  const res = signals.map((s) => resolveSignal(s, ltf, now)).filter((x): x is SignalResult => !!x)
+  const total = res.reduce((a, b) => a + b.r, 0)
+  return { n: res.length, wins: res.filter((x) => x.r > 0).length, avgR: res.length ? total / res.length : null, totalR: total, since: (ltf.length ? ltf[0].t : null) as number | null }
 }

@@ -43,3 +43,20 @@ describe("bougies et structure", () => {
     expect(st.recent.length).toBeGreaterThan(0)
   })
 })
+
+describe("score du détecteur", () => {
+  it("chaque entrée a un résultat cohérent avec le stop (−1 R) ou l'objectif", async () => {
+    const { findSetups, scoreSignals, resolveSignal } = await import("@/lib/terminal/setup-calc")
+    const bars = fx.NAS100.bars.map((b) => ({ ...b, v: 0 }))
+    const now = bars.at(-1)!.t + 900
+    const sigs = findSetups(bars, bars, now, 900)
+    const sc = scoreSignals(sigs, bars, now)
+    expect(sc.n).toBeGreaterThan(3)
+    for (const s of sigs) {
+      const r = resolveSignal(s, bars, now)
+      if (!r) continue
+      if (r.exit === "stop") expect(r.r).toBe(-1)
+      if (r.exit === "objectif") expect(r.r).toBeGreaterThan(0)
+    }
+  })
+})

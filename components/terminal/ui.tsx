@@ -87,20 +87,54 @@ export function Kpi({ label, value, sub, cls }: { label: string; value: ReactNod
   )
 }
 
-export function Spark({ data, w = 80, h = 20, color }: { data: number[]; w?: number; h?: number; color?: string }) {
-  if (data.length < 2) return <svg width={w} height={h} />
+/** Mini-courbe. `fluid` : prend toute la largeur disponible ; `area` : remplit sous la courbe. */
+export function Spark({ data, w = 80, h = 20, color, fluid, area }: { data: number[]; w?: number; h?: number; color?: string; fluid?: boolean; area?: boolean }) {
+  if (data.length < 2) return <svg width={fluid ? "100%" : w} height={h} />
   const min = Math.min(...data), max = Math.max(...data), r = max - min || 1
   const pts = data.map((v, i) => `${((i / (data.length - 1)) * w).toFixed(1)},${(h - ((v - min) / r) * (h - 2) - 1).toFixed(1)}`).join(" ")
   const c = color ?? (data[data.length - 1] >= data[0] ? "var(--t-up)" : "var(--t-down)")
   return (
-    <svg width={w} height={h} style={{ display: "block" }}>
-      <polyline points={pts} fill="none" stroke={c} strokeWidth="1.2" />
+    <svg width={fluid ? "100%" : w} height={h} viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" style={{ display: "block" }}>
+      {area && <polygon points={`0,${h} ${pts} ${w},${h}`} fill={c} opacity={0.1} />}
+      <polyline points={pts} fill="none" stroke={c} strokeWidth="1.2" vectorEffect="non-scaling-stroke" />
     </svg>
   )
 }
 
+/** Squelette animé pendant le chargement (lignes grises qui scintillent), avec le texte en petit. */
 export function Loading({ text = "Chargement…" }: { text?: string }) {
-  return <div className="t-msg">{text}</div>
+  return (
+    <div className="t-skel" role="status" aria-label={text}>
+      {[92, 76, 84, 60, 70].map((w, i) => <i key={i} style={{ width: `${w}%` }} />)}
+      <small>{text}</small>
+    </div>
+  )
+}
+
+/** Carte avec en-tête (titre, sous-titre, éléments à droite) et teinte facultative. */
+export function Card({ title, sub, right, tone, children, bodyStyle }: { title: ReactNode; sub?: ReactNode; right?: ReactNode; tone?: "up" | "down" | "amber"; children: ReactNode; bodyStyle?: React.CSSProperties }) {
+  return (
+    <div className="t-card" data-tone={tone}>
+      <div className="t-card-h"><span>{title}</span>{sub != null && <span className="t-card-sub">{sub}</span>}<span style={{ flex: 1 }} />{right}</div>
+      <div className="t-card-b" style={bodyStyle}>{children}</div>
+    </div>
+  )
+}
+
+/** Jauge avec libellé et valeur : `pct` de remplissage, couleur selon le seuil. */
+export function Meter({ label, value, pct, tone }: { label: ReactNode; value: ReactNode; pct: number; tone?: "up" | "down" | "amber" }) {
+  const c = tone === "down" ? "var(--t-down)" : tone === "up" ? "var(--t-up)" : "var(--t-amber)"
+  return (
+    <div className="t-meter">
+      <div className="t-meter-top"><span className="t-label">{label}</span><b className="t-num">{value}</b></div>
+      <Gauge pct={pct} color={c} />
+    </div>
+  )
+}
+
+/** Pastille colorée (haussier, baissier, à surveiller). */
+export function Pill({ tone, children }: { tone?: "up" | "down" | "amber"; children: ReactNode }) {
+  return <span className={`t-pill ${tone ?? ""}`}>{children}</span>
 }
 
 export function ErrorBox({ error }: { error: string }) {

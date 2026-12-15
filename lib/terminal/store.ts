@@ -37,7 +37,7 @@ const DEFAULT_PANELS: Panel[] = [
   { fn: "GP", symbol: "EURUSD", tf: "15m", link: "amber" },
 ]
 export const DEFAULT_FAVORITES: FnCode[] = ["POST", "WEEK", "MKT", "CAL", "BIAS", "FXF", "GP", "JRNL", "PROP", "BOT"]
-export const DEFAULT_MARKETS = ["EURUSD", "GBPUSD", "XAUUSD", "NAS100"]
+export const DEFAULT_MARKETS = ["US500", "NAS100", "US30", "EURUSD", "GBPUSD", "XAUUSD"]
 
 export const useTerminal = create<State>()(
   persist(
@@ -67,7 +67,7 @@ export const useTerminal = create<State>()(
     }),
     {
       name: "ttb-terminal-v1",
-      version: 3,
+      version: 4,
       // Passage à la v2 : une seule fois, la disposition de départ devient la routine ; l'historique est gardé.
       migrate: (old, v) => {
         const o = (old ?? {}) as Partial<State>
@@ -77,8 +77,12 @@ export const useTerminal = create<State>()(
           const panels = [...(o.panels ?? DEFAULT_PANELS)]
           if (!panels.some((x) => x.fn === "POST")) panels.unshift({ fn: "POST", symbol: "", tf: "1d", link: "none" })
           const favs = o.favorites ?? DEFAULT_FAVORITES
-          return { ...o, panels, active: 0, layout: 3, maximized: null, favorites: favs.includes("POST") ? favs : ["POST", ...favs] } as State
+          o.panels = panels; o.layout = 3; o.active = 0; o.maximized = null
+          o.favorites = favs.includes("POST") ? favs : ["POST", ...favs]
         }
+        // v4 : « Mes marchés » passe aux 6 marchés tradés (sauf si la liste a été personnalisée)
+        const old4 = ["EURUSD", "GBPUSD", "XAUUSD", "NAS100"]
+        if (v < 4 && (!o.myMarkets || o.myMarkets.join() === old4.join())) o.myMarkets = DEFAULT_MARKETS
         return o as State
       },
     },

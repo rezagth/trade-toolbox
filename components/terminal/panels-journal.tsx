@@ -354,20 +354,101 @@ export function JournalPanel() {
   )
 }
 
+/** Courbe du capital : axes, objectif, plancher, zone de drawdown (écart au plus haut) et remplissage. */
 function Curve({ points, base, floor, target }: { points: { t: number; equity: number }[]; base: number; floor?: number; target?: number | null }) {
-  const W = 600, H = 150
+  const W = 1000, H = 220, PADL = 0
+  if (!points.length) return <div className="t-muted" style={{ padding: 12 }}>Aucun trade clôturé sur la période.</div>
   const vals = [base, ...points.map((p) => p.equity), ...(floor ? [floor] : []), ...(target ? [target] : [])]
-  const min = Math.min(...vals), max = Math.max(...vals), r = max - min || 1
-  const y = (v: number) => H - 6 - ((v - min) / r) * (H - 12)
-  const xs = (i: number) => (i / Math.max(1, points.length)) * W
-  const path = [`0,${y(base)}`, ...points.map((p, i) => `${xs(i + 1)},${y(p.equity)}`)].join(" ")
+  const lo = Math.min(...vals), hi = Math.max(...vals), pad = (hi - lo || 1) * 0.06
+  const min = lo - pad, max = hi + pad, r = max - min
+  const y = (v: number) => H - ((v - min) / r) * H
+  const yp = (v: number) => `${(1 - (v - min) / r) * 100}%`
+  const xs = (i: number) => PADL + (i / Math.max(1, points.length)) * (W - PADL)
+  const eq = [base, ...points.map((p) => p.equity)]
+  const line = eq.map((v, i) => `${xs(i)},${y(v)}`).join(" ")
+  // Drawdown : entre le plus haut atteint et la courbe
+  let peak = -Infinity
+  const peaks = eq.map((v) => (peak = Math.max(peak, v)))
+  const dd = [...eq.map((v, i) => `${xs(i)},${y(v)}`), ...peaks.map((v, i) => `${xs(i)},${y(v)}`).reverse()].join(" ")
+  const last = eq[eq.length - 1], up = last >= base
+  const ticks = Array.from({ length: 5 }, (_, i) => min + pad + ((hi - lo) * i) / 4)
+  const dates = [0, Math.floor(points.length / 2), points.length - 1].map((i) => points[i])
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", height: 150, background: "#070707" }} preserveAspectRatio="none">
-      {target && <line x1={0} x2={W} y1={y(target)} y2={y(target)} stroke="#31d17c" strokeDasharray="4 3" />}
-      {floor && <line x1={0} x2={W} y1={y(floor)} y2={y(floor)} stroke="#ff5252" strokeDasharray="4 3" />}
-      <line x1={0} x2={W} y1={y(base)} y2={y(base)} stroke="#333" />
-      <polyline points={path} fill="none" stroke="#ff9e1b" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
-    </svg>
+    <div style={{ position: "relative", height: H, margin: "4px 64px 22px 0", background: "linear-gradient(#0b0e14, #080a0e)", border: "1px solid var(--t-line)", borderRadius: 5 }}>
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}>
+        <defs><linearGradient id="t-eq" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={up ? "#2fd27f" : "#ff5a5f"} stopOpacity=".28" /><stop offset="1" stopColor={up ? "#2fd27f" : "#ff5a5f"} stopOpacity="0" /></linearGradient></defs>
+        {ticks.map((v) => <line key={v} x1={0} x2={W} y1={y(v)} y2={y(v)} stroke="#1a202b" vectorEffect="non-scaling-stroke" />)}
+        <polygon points={`${xs(0)},${H} ${line} ${xs(eq.length - 1)},${H}`} fill="url(#t-eq)" />
+        <polygon points={dd} fill="rgba(255,90,95,.18)" />
+        {target && <line x1={0} x2={W} y1={y(target)} y2={y(target)} stroke="#2fd27f" strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />}
+        {floor && <line x1={0} x2={W} y1={y(floor)} y2={y(floor)} stroke="#ff5a5f" strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />}
+        <line x1={0} x2={W} y1={y(base)} y2={y(base)} stroke="#3a4352" vectorEffect="non-scaling-stroke" />
+        <polyline points={line} fill="none" stroke={up ? "#2fd27f" : "#ff5a5f"} strokeWidth="2" vectorEffect="non-scaling-stroke" />
+      </svg>
+      {ticks.map((v) => <span key={v} className="t-num t-dim" style={{ position: "absolute", right: -60, top: yp(v), transform: "translateY(-50%)", fontSize: 10 }}>{fmt(v, 0)}</span>)}
+      {target && <span className="t-pill up" style={{ position: "absolute", left: 8, top: yp(target), transform: "translateY(-50%)" }}>Objectif {fmt(target, 0)}</span>}
+      {floor && <span className="t-pill down" style={{ position: "absolute", left: 8, top: yp(floor), transform: "translateY(-50%)" }}>Plancher {fmt(floor, 0)}</span>}
+      <span className={`t-pill ${up ? "up" : "down"}`} style={{ position: "absolute", right: -62, top: yp(last), transform: "translateY(-50%)" }}>{fmt(last, 0)}</span>
+      {dates.map((p, i) => p && <span key={i} className="t-dim t-num" style={{ position: "absolute", bottom: -18, left: i === 0 ? 0 : i === 1 ? "50%" : undefined, right: i === 2 ? 0 : undefined, transform: i === 1 ? "translateX(-50%)" : undefined, fontSize: 10 }}>{new Date(p.t).toLocaleDateString("fr-FR", { day: "2-digit", month: "short" })}</span>)}
+    </div>
+  )
+}
+
+/** Répartition des trades par multiple de R (classes de 0,5 R). */
+function RHistogram({ rs }: { rs: number[] }) {
+  if (rs.length < 3) return <div className="t-muted t-sans">Il faut au moins 3 trades avec un stop. Saisis le stop de tes trades dans JRNL pour voir la répartition de tes R.</div>
+  const bins = new Map<number, number>()
+  for (const r of rs) { const b = Math.max(-3, Math.min(4, Math.floor(r * 2) / 2)); bins.set(b, (bins.get(b) ?? 0) + 1) }
+  const keys = Array.from({ length: 15 }, (_, i) => -3 + i * 0.5)
+  const max = Math.max(...bins.values())
+  return (
+    <div>
+      <div style={{ display: "flex", alignItems: "flex-end", gap: 3, height: 120 }}>
+        {keys.map((k) => { const n = bins.get(k) ?? 0; return (
+          <div key={k} title={`${fmtSigned(k, 1)} à ${fmtSigned(k + 0.5, 1)} R : ${n} trade(s)`} style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "flex-end", alignItems: "center", height: "100%" }}>
+            {n > 0 && <span className="t-num t-dim" style={{ fontSize: 9.5 }}>{n}</span>}
+            <div style={{ width: "100%", height: `${(n / max) * 88}%`, minHeight: n ? 2 : 0, background: k >= 0 ? "var(--t-up)" : "var(--t-down)", opacity: 0.85, borderRadius: "2px 2px 0 0" }} />
+          </div>
+        ) })}
+      </div>
+      <div style={{ display: "flex", gap: 3, borderTop: "1px solid var(--t-line2)", paddingTop: 3 }}>
+        {keys.map((k) => <span key={k} className="t-num t-dim" style={{ flex: 1, textAlign: "center", fontSize: 9 }}>{Number.isInteger(k) ? (k === -3 ? "≤−3" : k === 4 ? "≥4" : fmtSigned(k, 0)) : ""}</span>)}
+      </div>
+    </div>
+  )
+}
+
+/** Carte de chaleur jour × heure d'ouverture (Paris) : résultat net par case. */
+function HourHeat({ trades }: { trades: TradeLike[] }) {
+  const cells = new Map<string, { n: number; net: number }>()
+  const hours = new Set<number>()
+  for (const t of trades) {
+    if (!t.closeTime) continue
+    const { hour, weekday } = localParts(t.openTime)
+    if (weekday > 4) continue
+    hours.add(hour)
+    const k = `${weekday}-${hour}`, c = cells.get(k) ?? { n: 0, net: 0 }
+    c.n++; c.net += netOf(t); cells.set(k, c)
+  }
+  if (!hours.size) return <div className="t-muted">Aucun trade clôturé.</div>
+  const hs = [...hours].sort((a, b) => a - b)
+  const max = Math.max(...[...cells.values()].map((c) => Math.abs(c.net)), 1)
+  const days = ["Lun", "Mar", "Mer", "Jeu", "Ven"]
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: `36px repeat(${hs.length}, minmax(34px, 1fr))`, gap: 3 }}>
+      <span />
+      {hs.map((h) => <span key={h} className="t-num t-dim" style={{ textAlign: "center", fontSize: 10 }}>{h} h</span>)}
+      {days.map((d, wd) => (
+        <span key={d} style={{ display: "contents" }}>
+          <span className="t-sans t-muted" style={{ fontSize: 11, alignSelf: "center" }}>{d}</span>
+          {hs.map((h) => { const c = cells.get(`${wd}-${h}`); const a = c ? 0.15 + (Math.abs(c.net) / max) * 0.6 : 0; return (
+            <div key={h} title={c ? `${d} ${h} h : ${c.n} trade(s), ${fmtSigned(c.net)} $` : `${d} ${h} h : aucun trade`} style={{ height: 30, borderRadius: 3, background: c ? (c.net >= 0 ? `rgba(47,210,127,${a})` : `rgba(255,90,95,${a})`) : "#0f131a", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 10 }} className="t-num">
+              {c ? fmtSigned(c.net, 0) : ""}
+            </div>
+          ) })}
+        </span>
+      ))}
+    </div>
   )
 }
 
@@ -445,6 +526,10 @@ export function PropPanel() {
         <PrepStats />
         <div className="t-h">Courbe des résultats</div>
         <Curve points={s.curve} base={size} floor={range === "stage" ? p.floor : undefined} target={range === "stage" ? p.target : null} />
+        <div className="t-grid2" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(380px, 100%), 1fr))", marginTop: 4 }}>
+          <div><div className="t-h">Répartition des R</div><RHistogram rs={scoped.map((t) => rMultiple(t as unknown as TradeLike)).filter((r): r is number => r != null)} /></div>
+          <div><div className="t-h">Résultat par jour et heure (Paris)</div><HourHeat trades={scoped as unknown as TradeLike[]} /></div>
+        </div>
         <p className="t-dim" style={{ marginTop: 6 }}>Colonnes : trades, réussite, R moyen (trades avec stop), barre et résultat net. * = moins de 20 trades : simple indice, pas une conclusion.</p>
         <div className="t-grid2">
           <Buckets title="Par symbole" rows={s.bySymbol} />

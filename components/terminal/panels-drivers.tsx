@@ -2,12 +2,25 @@
 
 import { useState } from "react"
 import type { driversView, heavyEarningsView } from "@/lib/terminal/drivers"
-import { ErrorBox, fmt, fmtSigned, Loading, Spark, Tabs, useApi } from "./ui"
+import { Card, ErrorBox, fmt, fmtSigned, Loading, Pill, Spark, Tabs, useApi } from "./ui"
 
 type Drv = Awaited<ReturnType<typeof driversView>>
 type Ern = Awaited<ReturnType<typeof heavyEarningsView>>
 
 const corrCls = (c: number | null, usual: number) => (c == null || Math.abs(c) < 0.25 ? "t-dim" : Math.sign(c) === usual ? "t-up" : "t-amber")
+
+/** Barre de corrélation de −1 à +1, centrée sur 0 ; repère gris pour la valeur sur 60 séances. */
+function CorrBar({ c, c60, usual }: { c: number | null; c60: number | null; usual: number }) {
+  const col = c == null || Math.abs(c) < 0.25 ? "#566072" : Math.sign(c) === usual ? "var(--t-up)" : "var(--t-amber)"
+  return (
+    <div style={{ position: "relative", height: 14, background: "#0d1118", borderRadius: 3, border: "1px solid var(--t-line)" }}>
+      <div style={{ position: "absolute", left: "50%", top: 0, bottom: 0, width: 1, background: "#3a4352" }} />
+      {[-0.5, 0.5].map((v) => <div key={v} style={{ position: "absolute", left: `${(v + 1) * 50}%`, top: 0, bottom: 0, width: 1, background: "#1f2530" }} />)}
+      {c != null && <div style={{ position: "absolute", top: 2, bottom: 2, left: `${c >= 0 ? 50 : (c + 1) * 50}%`, width: `${Math.abs(c) * 50}%`, background: col, borderRadius: 2 }} />}
+      {c60 != null && <div title={`60 séances : ${fmtSigned(c60)}`} style={{ position: "absolute", top: -2, bottom: -2, left: `calc(${(c60 + 1) * 50}% - 1px)`, width: 2, background: "#cfd6e2", opacity: 0.7 }} />}
+    </div>
+  )
+}
 
 function Drivers() {
   const { data, error } = useApi<Drv>("/api/terminal/data/drivers", 30 * 60_000)
@@ -15,28 +28,34 @@ function Drivers() {
   if (!data) return <Loading text="Corrélations sur 20 séances…" />
   return (
     <div className="t-pad">
-      <div className="t-grid2">
-        {data.markets.map((m) => (
-          <div key={m.symbol} className="t-box">
-            <b className="t-amber" style={{ fontSize: 14 }}>{m.label}</b>
-            <table className="t-table" style={{ marginTop: 4 }}>
-              <thead><tr><th className="l">Moteur</th><th>20 j</th><th>60 j</th><th>3 mois</th></tr></thead>
-              <tbody>
+      <div className="t-cards" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(360px, 100%), 1fr))" }}>
+        {data.markets.map((m) => {
+          const lead = [...m.drivers].filter((d) => d.c20 != null && Math.abs(d.c20) >= 0.5).sort((a, b) => Math.abs(b.c20!) - Math.abs(a.c20!))[0]
+          return (
+            <Card key={m.symbol} title={<b className="t-amber" style={{ fontSize: 14 }}>{m.label}</b>} right={lead ? <Pill tone={Math.sign(lead.c20!) === lead.usual ? "up" : "amber"}>Guidé par : {lead.label}</Pill> : <Pill>Aucun moteur dominant</Pill>}>
+              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                 {m.drivers.map((d) => (
-                  <tr key={d.key} title={`Sens habituel : ${d.usual === 1 ? "même sens" : "sens opposé"} (${d.why})`}>
-                    <td className="l">{d.label}<div className="t-dim" style={{ fontSize: 10, whiteSpace: "normal" }}>{!d.available ? "série indisponible" : d.read?.text ?? "pas assez de données"}</div></td>
-                    <td className={corrCls(d.c20, d.usual)}><b>{d.c20 == null ? "—" : fmtSigned(d.c20)}</b></td>
-                    <td className={corrCls(d.c60, d.usual)}>{d.c60 == null ? "—" : fmtSigned(d.c60)}</td>
-                    <td>{d.history.length > 5 ? <Spark data={d.history.map((h) => h.value)} w={90} h={22} /> : "—"}</td>
-                  </tr>
+                  <div key={d.key} title={`Sens habituel : ${d.usual === 1 ? "même sens" : "sens opposé"} (${d.why})`}>
+                    <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginBottom: 4 }}>
+                      <span className="t-sans" style={{ fontWeight: 500, fontSize: 12.5 }}>{d.label}</span>
+                      <span style={{ flex: 1 }} />
+                      <b className={`t-num ${corrCls(d.c20, d.usual)}`} style={{ fontSize: 14 }}>{d.c20 == null ? "—" : fmtSigned(d.c20)}</b>
+                      <span className="t-num t-dim" style={{ fontSize: 10.5, width: 64, textAlign: "right" }}>60 j {d.c60 == null ? "—" : fmtSigned(d.c60)}</span>
+                    </div>
+                    <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+                      <div style={{ flex: 1 }}><CorrBar c={d.c20} c60={d.c60} usual={d.usual} /></div>
+                      <div style={{ width: 90, flex: "none" }}>{d.history.length > 5 ? <Spark data={d.history.map((h) => h.value)} w={90} h={22} color="#8a94a6" /> : null}</div>
+                    </div>
+                    <div className="t-dim t-sans" style={{ fontSize: 10.5, marginTop: 3 }}>{!d.available ? "Série indisponible." : d.read?.text ?? "Pas assez de données."}</div>
+                  </div>
                 ))}
-              </tbody>
-            </table>
-          </div>
-        ))}
+              </div>
+            </Card>
+          )
+        })}
       </div>
-      <p className="t-dim" style={{ marginTop: 8 }}>
-        Corrélation des variations quotidiennes, de −1 à +1. Vert : lien fort ou modéré dans le sens habituel (le moteur guide le marché) ; orange : lien inversé ; gris : faible, le moteur ne compte pas en ce moment. {data.note}
+      <p className="t-dim t-sans" style={{ marginTop: 10, fontSize: 11 }}>
+        Corrélation des variations quotidiennes sur 20 séances, de −1 (à gauche) à +1 (à droite). Trait clair : valeur sur 60 séances ; courbe grise : évolution sur 3 mois. Vert : lien fort ou modéré dans le sens habituel ; orange : lien inversé ; gris : faible, le moteur ne compte pas en ce moment. {data.note}
       </p>
     </div>
   )
@@ -49,7 +68,7 @@ function Earnings() {
   const today = new Date().toISOString().slice(0, 10)
   return (
     <div className="t-pad">
-      <table className="t-table">
+      <table className="t-table zebra">
         <thead><tr><th className="l">Société</th><th className="l">Indices</th><th className="l">Prochains résultats</th><th className="l">Derniers</th><th>Indice le lendemain</th><th>Séance normale</th><th>Publications</th></tr></thead>
         <tbody>
           {data.rows.map((r) => {
