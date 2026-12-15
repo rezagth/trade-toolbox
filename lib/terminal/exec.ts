@@ -2,8 +2,8 @@ import "server-only"
 import { prisma } from "@/lib/prisma"
 import { computeBot, getBot } from "./bot"
 import { sessionEnd } from "./bot-calc"
-import { account, brokerConfig, closePosition, market, openPosition, positions, searchEpics, updateStop, type CapMarket } from "./broker-capital"
-import { CAPITAL_EPICS, cfdStopDistance, inWindow, planExecution, positionSize, RISK_PCT, slippageR, tradeKey, type Deal, type HeldPos, type RobotPos } from "./exec-calc"
+import { account, brokerConfig, closePosition, GUARANTEED_STOP, market, openPosition, positions, searchEpics, updateStop, type CapAccount, type CapMarket } from "./broker-capital"
+import { CAPITAL_EPICS, cfdStopDistance, clampStopLevel, inWindow, minStopDistance, planExecution, positionSize, retryCandidates, RISK_PCT, slippageR, tradeKey, type Deal, type HeldPos, type RobotPos } from "./exec-calc"
 import { kvGet, kvPut } from "./kv"
 import { getQuotes } from "./market"
 
@@ -32,6 +32,45 @@ async function fxRate(from: string, to: string): Promise<number | null> {
 }
 
 const mid = (m: CapMarket) => (m.snapshot.bid + m.snapshot.offer) / 2
+
+type OpenCtx = { acct: CapAccount; getMarket: (epic: string) => Promise<CapMarket>; modelClose: Record<string, number>; at: () => string }
+
+/**
+ * Ouvre une position du robot chez le courtier, au risque de RISK_PCT % du solde, stop garanti posé.
+ * - normal (`late` faux) : même distance de stop que le modèle, transposée au prix du CFD ;
+ * - rattrapage (`late` vrai) : même NIVEAU de stop que le modèle (la sortie du robot reste la même), distance mesurée
+ *   depuis le prix actuel ; ignorée si le prix a déjà dépassé ce stop.
+ * Un stop plus serré que le minimum de Capital.com est élargi à ce minimum (la taille est calculée dessus : le risque en
+ * euros ne change pas) et c'est écrit dans le journal.
+ */
+async function openRobotPos(r: RobotPos, ctx: OpenCtx, late: boolean): Promise<{ deal?: Deal; event: ExecEvent }> {
+  const { acct, getMarket, modelClose, at } = ctx
+  const epic = CAPITAL_EPICS[r.market]
+  try {
+    if (!epic) throw new Error("marché sans correspondance chez Capital.com")
+    const m = await getMarket(epic)
+    if (m.snapshot.marketStatus && m.snapshot.marketStatus !== "TRADEABLE") return { event: { at: at(), kind: "skip", market: r.market, label: r.label, epic, text: `marché fermé (${m.snapshot.marketStatus})` } }
+    const cfd = mid(m), ratio = modelClose[r.market] > 0 ? cfd / modelClose[r.market] : 1
+    let stopDist: number
+    if (late) {
+      const level = r.stop * ratio
+      if (r.dir === 1 ? cfd <= level : cfd >= level) return { event: { at: at(), kind: "skip", market: r.market, label: r.label, epic, text: "rattrapage : le prix a déjà dépassé le stop du modèle" } }
+      stopDist = Math.abs(cfd - level)
+    } else stopDist = cfdStopDistance(r.entry, r.stop, modelClose[r.market], cfd)
+    const minDist = minStopDistance(m.dealingRules, cfd, GUARANTEED_STOP)
+    const widened = stopDist < minDist
+    if (widened) stopDist = minDist
+    const fx = await fxRate(m.instrument.currency ?? "", acct.currency)
+    if (fx == null) throw new Error(`change ${m.instrument.currency}/${acct.currency} introuvable`)
+    const sz = positionSize({ balance: acct.balance.balance, riskPct: RISK_PCT, stopDist, lotSize: m.instrument.lotSize, fx, minSize: m.dealingRules?.minDealSize?.value ?? 0.01 })
+    if (!sz || sz.tooSmall) return { event: { at: at(), kind: "skip", market: r.market, label: r.label, epic, text: `taille minimale trop risquée (${sz ? sz.minRisk.toFixed(2) : "?"} ${acct.currency} au stop)` } }
+    const o = await openPosition(epic, r.dir === 1 ? "BUY" : "SELL", sz.size, +stopDist.toPrecision(6))
+    const slip = o.level != null ? slippageR(r.dir, o.level, r.entry, Math.abs(r.entry - r.stop), ratio) : null
+    const deal: Deal = { key: r.key, dealId: o.dealId, epic, dir: r.dir, size: sz.size, fill: o.level, stopDist, entryModel: r.entry, openedAt: at(), kind: r.kind }
+    const notes = [GUARANTEED_STOP && "stop garanti", widened && "élargi au minimum de Capital.com", late && `rattrapage de l'entrée du ${r.entryDate}`].filter(Boolean).join(", ")
+    return { deal, event: { at: at(), kind: "open", market: r.market, label: r.label, epic, size: sz.size, fill: o.level, slipR: late ? null : slip, riskAcct: sz.riskAcct, text: `${r.dir === 1 ? "achat" : "vente"} ouvert, stop à ${stopDist.toPrecision(5)} points${notes ? ` (${notes})` : ""}` } }
+  } catch (e) { return { event: { at: at(), kind: "error", market: r.market, label: r.label, epic, text: `ouverture impossible : ${(e as Error).message}` } } }
+}
 
 /** Passage du soir. `force` ne contourne que la fenêtre horaire (jamais le verrou ni l'arrêt d'urgence) : réservé aux essais. */
 export async function runExecution(opts: { force?: boolean } = {}) {
@@ -83,30 +122,15 @@ export async function runExecution(opts: { force?: boolean } = {}) {
     const getMarket = async (epic: string) => { if (!mkts.has(epic)) mkts.set(epic, await market(epic)); return mkts.get(epic)! }
     for (const r of plan.open) {
       known.add(r.key)
-      const epic = CAPITAL_EPICS[r.market]
-      try {
-        if (!epic) throw new Error("marché sans correspondance chez Capital.com")
-        const m = await getMarket(epic)
-        if (m.snapshot.marketStatus && m.snapshot.marketStatus !== "TRADEABLE") { events.push({ at: at(), kind: "skip", market: r.market, label: r.label, epic, text: `marché fermé (${m.snapshot.marketStatus})` }); continue }
-        const cfd = mid(m), ratio = modelClose[r.market] > 0 ? cfd / modelClose[r.market] : 1
-        let stopDist = cfdStopDistance(r.entry, r.stop, modelClose[r.market], cfd)
-        const minDist = m.dealingRules?.minStopOrProfitDistance
-        if (minDist?.value && (!minDist.unit || minDist.unit === "POINTS") && stopDist < minDist.value) stopDist = minDist.value
-        const fx = await fxRate(m.instrument.currency ?? "", acct.currency)
-        if (fx == null) throw new Error(`change ${m.instrument.currency}/${acct.currency} introuvable`)
-        const sz = positionSize({ balance: acct.balance.balance, riskPct: RISK_PCT, stopDist, lotSize: m.instrument.lotSize, fx, minSize: m.dealingRules?.minDealSize?.value ?? 0.01 })
-        if (!sz || sz.tooSmall) { events.push({ at: at(), kind: "skip", market: r.market, label: r.label, epic, text: `taille minimale trop risquée (${sz ? sz.minRisk.toFixed(2) : "?"} ${acct.currency} au stop)` }); continue }
-        const o = await openPosition(epic, r.dir === 1 ? "BUY" : "SELL", sz.size, +stopDist.toPrecision(6))
-        const slip = o.level != null ? slippageR(r.dir, o.level, r.entry, Math.abs(r.entry - r.stop), ratio) : null
-        deals.push({ key: r.key, dealId: o.dealId, epic, dir: r.dir, size: sz.size, fill: o.level, stopDist, entryModel: r.entry, openedAt: at(), kind: r.kind })
-        events.push({ at: at(), kind: "open", market: r.market, label: r.label, epic, size: sz.size, fill: o.level, slipR: slip, riskAcct: sz.riskAcct, text: `${r.dir === 1 ? "achat" : "vente"} ouvert, stop à ${stopDist.toPrecision(5)} points` })
-      } catch (e) { events.push({ at: at(), kind: "error", market: r.market, label: r.label, epic, text: `ouverture impossible : ${(e as Error).message}` }) }
+      const res = await openRobotPos(r, { acct, getMarket, modelClose, at }, false)
+      if (res.deal) deals.push(res.deal)
+      events.push(res.event)
     }
     for (const { deal, robot: r } of plan.trail) {
       try {
         const m = await getMarket(deal.epic)
         const ratio = modelClose[r.market] > 0 ? mid(m) / modelClose[r.market] : 1
-        const level = +(r.stop * ratio).toPrecision(6)
+        const level = +clampStopLevel(deal.dir, r.stop * ratio, deal.dir === 1 ? m.snapshot.bid : m.snapshot.offer, minStopDistance(m.dealingRules, mid(m), GUARANTEED_STOP)).toPrecision(6)
         const cur = held.find((h) => h.dealId === deal.dealId)?.stopLevel
         if (cur != null && (deal.dir === 1 ? level <= cur : level >= cur)) continue
         await updateStop(deal.dealId, level)
@@ -122,6 +146,41 @@ export async function runExecution(opts: { force?: boolean } = {}) {
   await kvPut(`${K.run}${bot.asOf}`, { asOf: bot.asOf, at: new Date().toISOString(), events })
   await pushLog(events)
   return { ran: true, asOf: bot.asOf, events: events.length, errors: events.filter((e) => e.kind === "error").length }
+}
+
+/**
+ * Rattrapage, déclenché à la main depuis l'écran BOT : rouvre les positions que le robot tient encore et dont l'ouverture
+ * a été refusée par Capital.com le soir de leur entrée (par exemple stop garanti manquant). Entrée en retard assumée et
+ * écrite dans le journal ; même niveau de stop que le modèle et même risque par trade. Rien n'est ouvert deux fois.
+ */
+export async function retryFailed() {
+  const cfg = brokerConfig()
+  if (!cfg.configured) throw new Error("exécution non configurée")
+  if ((await kvGet<{ paused: boolean }>(K.paused))?.paused) throw new Error("arrêt d'urgence actif : réactive l'exécution d'abord")
+  const bot = await computeBot()
+  let deals = (await kvGet<Deal[]>(K.deals)) ?? []
+  const robot: RobotPos[] = bot.open.map((t) => ({ key: tradeKey(t), market: t.market, label: t.label, kind: t.kind, dir: t.dir, entryDate: t.entryDate, entry: t.entry, stop: t.stop }))
+  const failed = new Set<string>()
+  for (const date of new Set(robot.map((r) => r.entryDate))) {
+    const run = await kvGet<{ events: ExecEvent[] }>(`${K.run}${date}`)
+    for (const e of run?.events ?? []) if (e.kind === "error" && e.market && e.label && e.text.startsWith("ouverture impossible")) failed.add(tradeKey({ market: e.market, label: e.label, entryDate: date }))
+  }
+  const todo = retryCandidates(robot, deals, failed)
+  const events: ExecEvent[] = []
+  const at = () => new Date().toISOString()
+  if (todo.length) {
+    const acct = await account()
+    const mkts = new Map<string, CapMarket>()
+    const getMarket = async (epic: string) => { if (!mkts.has(epic)) mkts.set(epic, await market(epic)); return mkts.get(epic)! }
+    const modelClose = Object.fromEntries(bot.markets.map((m) => [m.key, m.lastClose ?? 0]))
+    for (const r of todo) {
+      const res = await openRobotPos(r, { acct, getMarket, modelClose, at }, true)
+      if (res.deal) { deals = [...deals, res.deal]; await kvPut(K.deals, deals) }
+      events.push(res.event)
+    }
+  } else events.push({ at: at(), kind: "info", text: "rattrapage : aucune position refusée que le robot tienne encore" })
+  await pushLog(events)
+  return { candidates: todo.length, opened: events.filter((e) => e.kind === "open").length, events }
 }
 
 /** État pour l'écran BOT : configuration, arrêt d'urgence, compte démo, positions du robot et du courtier, journal. */

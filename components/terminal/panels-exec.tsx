@@ -18,13 +18,15 @@ export function ExecSection() {
   const [check, setCheck] = useState<Check | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const act = async (action: "pause" | "resume" | "check" | "closeAll") => {
+  const act = async (action: "pause" | "resume" | "check" | "closeAll" | "retry") => {
     if (action === "closeAll" && !confirm("Fermer toutes les positions ouvertes par le robot sur le compte démo et activer l'arrêt d'urgence ?")) return
+    if (action === "retry" && !confirm("Ouvrir maintenant, sur le compte démo, les positions que le robot tient encore mais que Capital.com a refusées ? Entrée en retard (prix différent du modèle), même stop que le modèle, 0,25 % de risque.")) return
     setBusy(true); setMsg(null)
     try {
-      const r = await postJson<Check & { closed?: number; left?: number }>("/api/terminal/exec", { action })
+      const r = await postJson<Check & { closed?: number; left?: number; candidates?: number; opened?: number }>("/api/terminal/exec", { action })
       if (action === "check") setCheck(r)
       if (action === "closeAll") setMsg(`${r.closed ?? 0} position(s) fermée(s)${r.left ? `, ${r.left} en échec` : ""}.`)
+      if (action === "retry") setMsg(r.candidates ? `Rattrapage : ${r.opened ?? 0} position(s) ouverte(s) sur ${r.candidates} (détail dans le journal).` : "Rattrapage : aucune position refusée que le robot tienne encore.")
       reload()
     } catch (e) { setMsg((e as Error).message) } finally { setBusy(false) }
   }
@@ -40,6 +42,7 @@ export function ExecSection() {
             ? <button className="t-btn primary" disabled={busy} onClick={() => act("resume")}>Réactiver</button>
             : <button className="t-btn danger" disabled={busy} onClick={() => act("pause")}>Arrêt d&apos;urgence</button>)}
           {c.configured && <button className="t-btn" disabled={busy} onClick={() => act("check")}>Vérifier la connexion</button>}
+          {c.configured && !s.paused && s.log.some((e) => e.kind === "error" && e.text.startsWith("ouverture impossible")) && <button className="t-btn" disabled={busy} onClick={() => act("retry")}>Rattraper les ordres refusés</button>}
           {c.configured && s.deals.length > 0 && <button className="t-btn danger" disabled={busy} onClick={() => act("closeAll")}>Tout fermer</button>}
         </span>
       </div>
@@ -50,7 +53,7 @@ export function ExecSection() {
       ) : (
         <p className="t-dim" style={{ margin: "4px 0" }}>
           {s.paused ? <b className="t-down">Arrêt d&apos;urgence actif{s.pausedAt ? ` depuis le ${when(s.pausedAt)}` : ""} : aucun ordre n&apos;est passé. </b> : <b className="t-up">Active. </b>}
-          Chaque soir de séance, juste après la clôture de New York (dimanche soir pour les signaux du vendredi), le robot ouvre ses nouvelles positions avec un stop posé chez le courtier, ferme celles qu&apos;il quitte et remonte le stop suiveur. Risque : {fmt(s.riskPct, 2)} % du solde démo par trade. Jamais d&apos;entrée en retard, un seul passage par soir.
+          Chaque soir de séance, juste après la clôture de New York (dimanche soir pour les signaux du vendredi), le robot ouvre ses nouvelles positions avec un stop garanti posé chez le courtier (obligatoire en France), ferme celles qu&apos;il quitte et remonte le stop suiveur. Risque : {fmt(s.riskPct, 2)} % du solde démo par trade. Jamais d&apos;entrée en retard, un seul passage par soir.
         </p>
       )}
       {msg && <p className="t-amber">{msg}</p>}

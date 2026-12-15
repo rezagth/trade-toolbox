@@ -79,6 +79,35 @@ export function positionSize(o: { balance: number; riskPct: number; stopDist: nu
   return { size: +size.toFixed(decimals), riskAcct: size * perUnit, tooSmall: false, minRisk: o.minSize * perUnit }
 }
 
+type DistRule = { value: number; unit?: string } | undefined
+
+/** Distance d'une règle de Capital.com en points de prix (règle exprimée en points ou en pourcentage du prix). */
+export function ruleDistance(rule: DistRule, price: number) {
+  if (!rule?.value || !(rule.value > 0)) return 0
+  if (rule.unit === "PERCENTAGE") return (rule.value / 100) * price
+  return !rule.unit || rule.unit === "POINTS" ? rule.value : 0
+}
+
+/** Distance minimale du stop au prix : la règle générale, et celle du stop garanti quand il est utilisé. */
+export function minStopDistance(rules: { minStopOrProfitDistance?: DistRule; minGuaranteedStopDistance?: DistRule } | undefined, price: number, guaranteed: boolean) {
+  return Math.max(ruleDistance(rules?.minStopOrProfitDistance, price), guaranteed ? ruleDistance(rules?.minGuaranteedStopDistance, price) : 0)
+}
+
+/** Stop suiveur : niveau ramené à la distance minimale du prix actuel (sinon Capital.com refuse la modification). */
+export function clampStopLevel(dir: 1 | -1, level: number, price: number, minDist: number) {
+  return dir === 1 ? Math.min(level, price - minDist) : Math.max(level, price + minDist)
+}
+
+/**
+ * Rattrapage demandé à la main : positions que le robot tient encore, dont l'ouverture a été refusée par le courtier,
+ * et qui ne sont pas déjà ouvertes. Ce n'est PAS le fonctionnement normal (pas d'entrée en retard) : déclenché seulement
+ * par l'utilisateur, après la correction d'un refus.
+ */
+export function retryCandidates(robot: RobotPos[], deals: Deal[], failed: Set<string>) {
+  const have = new Set(deals.map((d) => d.key))
+  return robot.filter((r) => failed.has(r.key) && !have.has(r.key))
+}
+
 /** Écart entre le prix obtenu et le prix du modèle, en R (positif = défavorable). Ratio de prix pour les contrats à terme. */
 export function slippageR(dir: 1 | -1, fill: number, entryModel: number, stopDistModel: number, ratio = 1) {
   if (!(stopDistModel > 0)) return null

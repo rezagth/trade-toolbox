@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { cfdStopDistance, inWindow, planExecution, positionSize, slippageR, tradeKey, type Deal, type RobotPos } from "@/lib/terminal/exec-calc"
+import { cfdStopDistance, clampStopLevel, inWindow, minStopDistance, planExecution, positionSize, retryCandidates, ruleDistance, slippageR, tradeKey, type Deal, type RobotPos } from "@/lib/terminal/exec-calc"
 import { sessionEnd } from "@/lib/terminal/bot-calc"
 
 const pos = (market: string, entryDate: string, kind = "rsi2", dir: 1 | -1 = 1): RobotPos => ({ key: tradeKey({ market, label: "R", entryDate }), market, label: "R", kind, dir, entryDate, entry: 100, stop: 98 })
@@ -55,5 +55,27 @@ describe("fenêtre d'exécution", () => {
     const fri = sessionEnd("2026-12-11")
     expect(inWindow(fri, "2026-12-11", fri + 60 * 60_000).ok).toBe(false) // marchés fermés le week-end
     expect(inWindow(fri, "2026-12-11", fri + 50 * 3_600_000).ok).toBe(true) // dimanche 19 h à New York
+  })
+})
+
+describe("stop garanti (obligatoire en France)", () => {
+  it("lit la distance minimale en points ou en pourcentage du prix", () => {
+    expect(ruleDistance({ value: 5, unit: "POINTS" }, 20000)).toBe(5)
+    expect(ruleDistance({ value: 0.5, unit: "PERCENTAGE" }, 20000)).toBeCloseTo(100, 9)
+    expect(ruleDistance(undefined, 20000)).toBe(0)
+    const rules = { minStopOrProfitDistance: { value: 2, unit: "POINTS" }, minGuaranteedStopDistance: { value: 0.5, unit: "PERCENTAGE" } }
+    expect(minStopDistance(rules, 20000, true)).toBeCloseTo(100, 9)
+    expect(minStopDistance(rules, 20000, false)).toBe(2)
+  })
+  it("ramène le stop suiveur à la distance minimale du prix", () => {
+    expect(clampStopLevel(1, 19990, 20000, 100)).toBe(19900)
+    expect(clampStopLevel(1, 19800, 20000, 100)).toBe(19800)
+    expect(clampStopLevel(-1, 20010, 20000, 100)).toBe(20100)
+  })
+  it("rattrape seulement les ouvertures refusées que le robot tient encore, sans doublon", () => {
+    const a = pos("GBPJPY", "2026-12-14", "tuesday"), b = pos("JPXJPY", "2026-12-14", "tuesday"), c = pos("EURUSD", "2026-12-14")
+    const failed = new Set([a.key, b.key, pos("XAUUSD", "2026-12-14").key])
+    expect(retryCandidates([a, b, c], [], failed).map((r) => r.market)).toEqual(["GBPJPY", "JPXJPY"])
+    expect(retryCandidates([a, b, c], [deal(a, "D1")], failed).map((r) => r.market)).toEqual(["JPXJPY"])
   })
 })
