@@ -375,15 +375,15 @@ function Curve({ points, base, floor, target }: { points: { t: number; equity: n
   const ticks = Array.from({ length: 5 }, (_, i) => min + pad + ((hi - lo) * i) / 4)
   const dates = [0, Math.floor(points.length / 2), points.length - 1].map((i) => points[i])
   return (
-    <div style={{ position: "relative", height: H, margin: "4px 64px 22px 0", background: "linear-gradient(#0b0e14, #080a0e)", border: "1px solid var(--t-line)", borderRadius: 5 }}>
+    <div style={{ position: "relative", height: H, margin: "4px 64px 22px 0", background: "linear-gradient(#0f0f0f, #0b0b0b)", border: "1px solid var(--t-line)", borderRadius: 5 }}>
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}>
         <defs><linearGradient id="t-eq" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={up ? "#2fd27f" : "#ff5a5f"} stopOpacity=".28" /><stop offset="1" stopColor={up ? "#2fd27f" : "#ff5a5f"} stopOpacity="0" /></linearGradient></defs>
-        {ticks.map((v) => <line key={v} x1={0} x2={W} y1={y(v)} y2={y(v)} stroke="#1a202b" vectorEffect="non-scaling-stroke" />)}
+        {ticks.map((v) => <line key={v} x1={0} x2={W} y1={y(v)} y2={y(v)} stroke="#222222" vectorEffect="non-scaling-stroke" />)}
         <polygon points={`${xs(0)},${H} ${line} ${xs(eq.length - 1)},${H}`} fill="url(#t-eq)" />
         <polygon points={dd} fill="rgba(255,90,95,.18)" />
         {target && <line x1={0} x2={W} y1={y(target)} y2={y(target)} stroke="#2fd27f" strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />}
         {floor && <line x1={0} x2={W} y1={y(floor)} y2={y(floor)} stroke="#ff5a5f" strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />}
-        <line x1={0} x2={W} y1={y(base)} y2={y(base)} stroke="#3a4352" vectorEffect="non-scaling-stroke" />
+        <line x1={0} x2={W} y1={y(base)} y2={y(base)} stroke="#454545" vectorEffect="non-scaling-stroke" />
         <polyline points={line} fill="none" stroke={up ? "#2fd27f" : "#ff5a5f"} strokeWidth="2" vectorEffect="non-scaling-stroke" />
       </svg>
       {ticks.map((v) => <span key={v} className="t-num t-dim" style={{ position: "absolute", right: -60, top: yp(v), transform: "translateY(-50%)", fontSize: 10 }}>{fmt(v, 0)}</span>)}
@@ -443,7 +443,7 @@ function HourHeat({ trades }: { trades: TradeLike[] }) {
         <span key={d} style={{ display: "contents" }}>
           <span className="t-sans t-muted" style={{ fontSize: 11, alignSelf: "center" }}>{d}</span>
           {hs.map((h) => { const c = cells.get(`${wd}-${h}`); const a = c ? 0.15 + (Math.abs(c.net) / max) * 0.6 : 0; return (
-            <div key={h} title={c ? `${d} ${h} h : ${c.n} trade(s), ${fmtSigned(c.net)} $` : `${d} ${h} h : aucun trade`} style={{ height: 30, borderRadius: 3, background: c ? (c.net >= 0 ? `rgba(47,210,127,${a})` : `rgba(255,90,95,${a})`) : "#0f131a", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 10 }} className="t-num">
+            <div key={h} title={c ? `${d} ${h} h : ${c.n} trade(s), ${fmtSigned(c.net)} $` : `${d} ${h} h : aucun trade`} style={{ height: 30, borderRadius: 3, background: c ? (c.net >= 0 ? `rgba(47,210,127,${a})` : `rgba(255,90,95,${a})`) : "#141414", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 10 }} className="t-num">
               {c ? fmtSigned(c.net, 0) : ""}
             </div>
           ) })}
@@ -698,7 +698,7 @@ export function ReviewPanel() {
   )
 }
 
-const PALETTE = ["#5b9cf0", "#25b07d", "#e2a94b", "#b48cf2", "#ef6f6c", "#4cc3c9", "#d98cc4", "#9aa0a6"]
+const PALETTE = ["#5b9cf0", "#25b07d", "#e2a94b", "#b48cf2", "#ef6f6c", "#4cc3c9", "#d98cc4", "#a0a0a0"]
 
 function SetupForm({ initial, count, onClose }: { initial: Setup | null; count: number; onClose: () => void }) {
   const [s, setS] = useState({ name: initial?.name ?? "", code: initial?.code ?? "", color: initial?.color ?? PALETTE[count % PALETTE.length], description: initial?.description ?? "", checklist: (initial?.checklist ?? []).join("\n") })
@@ -855,7 +855,7 @@ function QuantBox({ trades, acc, p }: { trades: TradeLike[]; acc: AccountLike & 
               <div className="t-kpi"><span>Pas fini (200 trades)</span><b>{pct(sim.rows[0].open)}</b></div>
             </div>
             <div style={{ display: "flex", height: 10, borderRadius: 5, overflow: "hidden" }}>
-              <div style={{ width: pct(sim.rows[0].pass), background: "var(--t-up)" }} /><div style={{ width: pct(sim.rows[0].open), background: "#2a3240" }} /><div style={{ width: pct(sim.rows[0].bust), background: "var(--t-down)" }} />
+              <div style={{ width: pct(sim.rows[0].pass), background: "var(--t-up)" }} /><div style={{ width: pct(sim.rows[0].open), background: "#343434" }} /><div style={{ width: pct(sim.rows[0].bust), background: "var(--t-down)" }} />
             </div>
             {sim.zeroEdge && <div className="t-sans" style={{ fontSize: 12 }}>Si tu n&apos;avais aucun avantage (mêmes gains et pertes, moyenne ramenée à 0) : <ProbCell v={sim.zeroEdge.pass} good /> d&apos;objectif, <ProbCell v={sim.zeroEdge.bust} /> de casse. L&apos;écart entre les deux, c&apos;est ce que vaut ton avantage, s&apos;il est réel.</div>}
             <div className="t-muted" style={{ fontSize: 11.5 }}>Chaque simulation rééchantillonne tes {pnls.length} résultats en $ (la moyenne varie donc d&apos;une simulation à l&apos;autre), avec ta taille de position actuelle. Saisis le stop de tes trades dans JRNL : avec au moins 10 R, ce tableau compare les risques de 0,25 % à 2 % et indique le meilleur.</div>
@@ -877,10 +877,10 @@ function EdgeBar({ lo, hi, mean, unit }: { lo: number; hi: number; mean: number;
   const x = (v: number) => `${((v + span) / (2 * span)) * 100}%`
   return (
     <div style={{ position: "relative", height: 34 }}>
-      <div style={{ position: "absolute", left: 0, right: 0, top: 12, height: 8, background: "#0d1118", borderRadius: 4, border: "1px solid var(--t-line)" }} />
+      <div style={{ position: "absolute", left: 0, right: 0, top: 12, height: 8, background: "#121212", borderRadius: 4, border: "1px solid var(--t-line)" }} />
       <div style={{ position: "absolute", left: x(lo), width: `calc(${x(hi)} - ${x(lo)})`, top: 12, height: 8, background: lo > 0 ? "rgba(47,210,127,.5)" : hi < 0 ? "rgba(255,90,95,.5)" : "rgba(255,158,27,.45)", borderRadius: 4 }} />
-      <div style={{ position: "absolute", left: x(0), top: 6, height: 20, width: 1, background: "#cfd6e2" }} />
-      <div style={{ position: "absolute", left: x(mean), top: 9, width: 14, height: 14, marginLeft: -7, borderRadius: "50%", background: mean >= 0 ? "var(--t-up)" : "var(--t-down)", border: "2px solid #0a0c10" }} />
+      <div style={{ position: "absolute", left: x(0), top: 6, height: 20, width: 1, background: "#d8d8d8" }} />
+      <div style={{ position: "absolute", left: x(mean), top: 9, width: 14, height: 14, marginLeft: -7, borderRadius: "50%", background: mean >= 0 ? "var(--t-up)" : "var(--t-down)", border: "2px solid #0d0d0d" }} />
       <span className="t-num t-dim" style={{ position: "absolute", left: x(lo), top: -3, transform: "translateX(-50%)", fontSize: 10 }}>{fmtSigned(lo, 2)}</span>
       <span className="t-num t-dim" style={{ position: "absolute", left: x(hi), top: -3, transform: "translateX(-50%)", fontSize: 10 }}>{fmtSigned(hi, 2)}{unit}</span>
       <span className="t-dim" style={{ position: "absolute", left: x(0), top: 24, transform: "translateX(-50%)", fontSize: 9.5 }}>0</span>

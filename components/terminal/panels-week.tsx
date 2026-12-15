@@ -27,7 +27,7 @@ function Ladder({ m, near }: { m: Mkt; near: { top: number; bottom: number; side
   const lab = [...p.levels].sort((a, b) => b.price - a.price).map((l) => ({ ...l, y: y(l.price) }))
   for (let i = 1; i < lab.length; i++) if (lab[i].y - lab[i - 1].y < 13) lab[i].y = lab[i - 1].y + 13
   const zone = (z: { top: number; bottom: number }, c: string, key: string, label?: string) => (
-    <div key={key} style={{ position: "absolute", left: 0, right: 0, top: y(z.top), height: Math.max(2, y(z.bottom) - y(z.top)), background: c, borderRadius: 2 }}>{label && <span className="t-sans" style={{ position: "absolute", left: 10, top: 1, fontSize: 9.5, color: "#cfd6e2" }}>{label}</span>}</div>
+    <div key={key} style={{ position: "absolute", left: 0, right: 0, top: y(z.top), height: Math.max(2, y(z.bottom) - y(z.top)), background: c, borderRadius: 2 }}>{label && <span className="t-sans" style={{ position: "absolute", left: 10, top: 1, fontSize: 9.5, color: "#d8d8d8" }}>{label}</span>}</div>
   )
   return (
     <div style={{ position: "relative", height: H, margin: "4px 0 4px 0", display: "flex", gap: 0 }}>
@@ -40,8 +40,8 @@ function Ladder({ m, near }: { m: Mkt; near: { top: number; bottom: number; side
         {p.bear && <div style={{ position: "absolute", left: 0, right: 0, top: y(p.bear.zone.top), height: Math.max(3, y(p.bear.zone.bottom) - y(p.bear.zone.top)), border: "1px solid var(--t-down)", background: "rgba(255,90,95,.08)", borderRadius: 3 }}><span className="t-sans t-down" style={{ position: "absolute", left: 5, top: 1, fontSize: 10, fontWeight: 600 }}>Zone de vente</span></div>}
         {lab.map((l) => (
           <div key={l.label}>
-            <div style={{ position: "absolute", left: -110, right: 0, top: y(l.price), borderTop: "1px dashed #3a4352" }} />
-            <span className="t-sans" style={{ position: "absolute", right: 4, top: l.y - 7, fontSize: 10.5, color: "var(--t-muted)", whiteSpace: "nowrap", background: "rgba(16,19,26,.85)", padding: "0 3px", borderRadius: 2 }}>{l.label} <span className="t-num" style={{ color: "var(--t-fg)" }}>{fmt(l.price, d)}</span></span>
+            <div style={{ position: "absolute", left: -110, right: 0, top: y(l.price), borderTop: "1px dashed #454545" }} />
+            <span className="t-sans" style={{ position: "absolute", right: 4, top: l.y - 7, fontSize: 10.5, color: "var(--t-muted)", whiteSpace: "nowrap", background: "rgba(18,18,18,.85)", padding: "0 3px", borderRadius: 2 }}>{l.label} <span className="t-num" style={{ color: "var(--t-fg)" }}>{fmt(l.price, d)}</span></span>
           </div>
         ))}
         <div style={{ position: "absolute", left: -110, right: 0, top: y(p.price), borderTop: "2px solid var(--t-amber)" }} />

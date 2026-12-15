@@ -114,12 +114,12 @@ function SessionTimeline({ now, events }: { now: number; events: { at: number; c
   const today = events.filter((e) => e.at >= start && e.at < start + 86_400_000)
   return (
     <div style={{ position: "relative", height: 40, margin: "6px 12px 2px", fontFamily: "var(--t-sans)" }}>
-      <div style={{ position: "absolute", left: 0, right: 0, top: 6, height: 18, background: "#0d1118", border: "1px solid var(--t-line)", borderRadius: 4, overflow: "hidden" }}>
+      <div style={{ position: "absolute", left: 0, right: 0, top: 6, height: 18, background: "#121212", border: "1px solid var(--t-line)", borderRadius: 4, overflow: "hidden" }}>
         {zones.flatMap((z) => {
           const a = ((z.a % 24) + 24) % 24, b = a + (z.b - z.a)
           const parts = b <= 24 ? [[a, b]] : [[a, 24], [0, b - 24]]
           return parts.map(([x, y], j) => (
-            <div key={z.k + j} title={`${z.k} (killzone)`} style={{ position: "absolute", left: `${(x / 24) * 100}%`, width: `${((y - x) / 24) * 100}%`, top: 0, bottom: 0, background: z.c, fontSize: 10, color: "#cfd6e2", paddingLeft: 4, lineHeight: "18px", whiteSpace: "nowrap", overflow: "hidden" }}>{j === 0 ? z.k : ""}</div>
+            <div key={z.k + j} title={`${z.k} (killzone)`} style={{ position: "absolute", left: `${(x / 24) * 100}%`, width: `${((y - x) / 24) * 100}%`, top: 0, bottom: 0, background: z.c, fontSize: 10, color: "#d8d8d8", paddingLeft: 4, lineHeight: "18px", whiteSpace: "nowrap", overflow: "hidden" }}>{j === 0 ? z.k : ""}</div>
           ))
         })}
         {h4.map((h) => <div key={h} title="Clôture H4" style={{ position: "absolute", left: pos(h), top: 0, bottom: 0, width: 1, background: "rgba(255,255,255,.18)" }} />)}
@@ -419,7 +419,7 @@ function CorrCard({ markets, corr }: { markets: SessionMarket[]; corr: Corr }) {
   const syms = markets.map((m) => m.symbol).filter((s) => corr[s])
   if (syms.length < 2) return null
   const cell = (v: number | null) => {
-    if (v == null) return { background: "#0f131a", color: "var(--t-dim)" }
+    if (v == null) return { background: "#141414", color: "var(--t-dim)" }
     const a = Math.min(1, Math.abs(v)) * 0.75
     return { background: v >= 0 ? `rgba(78,164,255,${a})` : `rgba(255,158,27,${a})`, color: Math.abs(v) > 0.5 ? "#fff" : "var(--t-muted)" }
   }
