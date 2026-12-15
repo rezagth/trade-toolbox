@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { cfdStopDistance, clampStopLevel, inWindow, minStopDistance, planExecution, positionSize, retryCandidates, ruleDistance, slippageR, tradeKey, type Deal, type RobotPos } from "@/lib/terminal/exec-calc"
+import { cfdStopDistance, clampStopLevel, feeBreakdown, inWindow, minStopDistance, planExecution, positionSize, retryCandidates, ruleDistance, slippageR, tradeKey, type Deal, type RobotPos } from "@/lib/terminal/exec-calc"
 import { sessionEnd } from "@/lib/terminal/bot-calc"
 
 const pos = (market: string, entryDate: string, kind = "rsi2", dir: 1 | -1 = 1): RobotPos => ({ key: tradeKey({ market, label: "R", entryDate }), market, label: "R", kind, dir, entryDate, entry: 100, stop: 98 })
@@ -38,6 +38,9 @@ describe("taille et prix", () => {
     expect(s.riskAcct).toBeCloseTo(5434 * 0.005 * 0.92, 6)
     expect(positionSize({ balance: 10000, riskPct: 0.25, stopDist: 40, fx: 1, minSize: 0.1 })!.size).toBe(0.6)
     expect(positionSize({ balance: 1000, riskPct: 0.25, stopDist: 500, fx: 1, minSize: 1 })!.tooSmall).toBe(true)
+    // forex chez Capital.com : paliers de 100 unités (GBPJPY demandé à 109 → 100, jamais arrondi vers le haut)
+    expect(positionSize({ balance: 1000, riskPct: 0.25, stopDist: 3.94, fx: 0.0058, minSize: 100 })!.size).toBe(100)
+    expect(positionSize({ balance: 1000, riskPct: 0.25, stopDist: 0.52, fx: 1, minSize: 0.01, step: 0.5 })!.size).toBe(4.5)
   })
   it("transpose le stop au prix du CFD et mesure l'écart en R", () => {
     expect(cfdStopDistance(21000, 20900, 21000, 21210)).toBeCloseTo(101, 6)
@@ -77,5 +80,18 @@ describe("stop garanti (obligatoire en France)", () => {
     const failed = new Set([a.key, b.key, pos("XAUUSD", "2026-12-14").key])
     expect(retryCandidates([a, b, c], [], failed).map((r) => r.market)).toEqual(["GBPJPY", "JPXJPY"])
     expect(retryCandidates([a, b, c], [deal(a, "D1")], failed).map((r) => r.market)).toEqual(["JPXJPY"])
+  })
+})
+
+describe("frais réels du compte", () => {
+  it("sépare stop garanti, financement de nuit et résultats", () => {
+    const f = feeBreakdown([
+      { transactionType: "TRADE", size: "-2.30" }, { transactionType: "SWAP", size: "-0.04" },
+      { transactionType: "GUARANTEED_STOP_LOSS_FEE", size: "-0.12" }, { transactionType: "DEPOSIT", size: "1000" },
+    ])
+    expect(f.gsl).toBeCloseTo(-0.12, 9)
+    expect(f.swap).toBeCloseTo(-0.04, 9)
+    expect(f.trades).toBeCloseTo(-2.3, 9)
+    expect(f.other).toBe(1000)
   })
 })

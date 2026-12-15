@@ -66,14 +66,16 @@ export function cfdStopDistance(entryModel: number, stopModel: number, modelPric
  * Taille pour risquer `riskPct` % du solde : perte au stop = taille × distance × valeur d'un point (lotSize, en devise
  * de l'instrument) × change vers la devise du compte. Arrondie vers le bas au pas de la taille minimale.
  */
-export function positionSize(o: { balance: number; riskPct: number; stopDist: number; lotSize?: number | null; fx: number; minSize: number }) {
+export function positionSize(o: { balance: number; riskPct: number; stopDist: number; lotSize?: number | null; fx: number; minSize: number; step?: number | null }) {
   const lot = o.lotSize && o.lotSize > 0 ? o.lotSize : 1
   const riskAcct = (o.balance * o.riskPct) / 100
   const perUnit = o.stopDist * lot * o.fx
   if (!(perUnit > 0) || !(o.minSize > 0)) return null
   const raw = riskAcct / perUnit
-  const decimals = Math.max(0, Math.min(6, Math.ceil(-Math.log10(o.minSize) - 1e-9)))
-  const step = Math.pow(10, -decimals)
+  // Pas de taille : celui du courtier s'il est donné, sinon la taille minimale quand elle vaut 1 ou plus (forex : 100
+  // unités), sinon sa dernière décimale (0,01 → pas de 0,01). Toujours arrondi vers le bas : jamais plus que le risque voulu.
+  const step = o.step && o.step > 0 ? o.step : o.minSize >= 1 ? o.minSize : Math.pow(10, -Math.max(0, Math.min(6, Math.ceil(-Math.log10(o.minSize) - 1e-9))))
+  const decimals = Math.max(0, Math.min(6, Math.ceil(-Math.log10(step) - 1e-9)))
   const size = Math.floor(raw / step + 1e-9) * step
   if (size < o.minSize) return { size: 0, riskAcct, tooSmall: true, minRisk: o.minSize * perUnit }
   return { size: +size.toFixed(decimals), riskAcct: size * perUnit, tooSmall: false, minRisk: o.minSize * perUnit }
@@ -123,4 +125,25 @@ export function inWindow(asOfSessionEnd: number, asOf: string, now: number) {
   const from = asOfSessionEnd + (friday ? 49 * 3_600_000 : 55 * 60_000)
   const to = asOfSessionEnd + (friday ? 57 : 8) * 3_600_000
   return { ok: now >= from && now <= to, from, to }
+}
+
+/**
+ * Regroupe les mouvements du compte par nature : frais de stop garanti, financement de nuit, résultats des trades, autres.
+ * Montants dans la devise du compte (négatif = payé). Les libellés de Capital.com ne sont pas documentés : classement par
+ * mots-clés, la nature d'origine est gardée pour contrôle.
+ */
+export function feeBreakdown(tx: { transactionType?: string; note?: string; size?: string | number }[]) {
+  const out = { gsl: 0, swap: 0, trades: 0, other: 0, n: tx.length, types: {} as Record<string, number> }
+  for (const t of tx) {
+    const v = Number(t.size)
+    if (!Number.isFinite(v)) continue
+    const k = `${t.transactionType ?? ""} ${t.note ?? ""}`.toLowerCase()
+    out.types[t.transactionType ?? "?"] = (out.types[t.transactionType ?? "?"] ?? 0) + v
+    if (/guarant|gsl/.test(k)) out.gsl += v
+    else if (/swap|overnight|rollover|financ/.test(k)) out.swap += v
+    else if (/deposit|withdraw|transfer|adjust/.test(k)) out.other += v
+    else if (/trade|deal|position/.test(k)) out.trades += v
+    else out.other += v
+  }
+  return out
 }

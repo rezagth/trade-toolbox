@@ -97,7 +97,7 @@ export type CapAccount = { accountId: string; accountName?: string; currency: st
 export type CapPosition = { position: { dealId: string; direction: "BUY" | "SELL"; size: number; level: number; stopLevel?: number; currency?: string; createdDateUTC?: string; upl?: number }; market: { epic: string; instrumentName?: string; bid?: number; offer?: number } }
 export type CapMarket = {
   instrument: { epic: string; name?: string; currency?: string; lotSize?: number }
-  dealingRules?: { minDealSize?: { value: number; unit?: string }; maxDealSize?: { value: number }; minStopOrProfitDistance?: { value: number; unit?: string }; minGuaranteedStopDistance?: { value: number; unit?: string } }
+  dealingRules?: { minDealSize?: { value: number; unit?: string }; maxDealSize?: { value: number }; minStopOrProfitDistance?: { value: number; unit?: string }; minGuaranteedStopDistance?: { value: number; unit?: string }; minSizeIncrement?: { value: number; unit?: string } }
   snapshot: { bid: number; offer: number; marketStatus?: string }
 }
 
@@ -130,7 +130,7 @@ export async function openPosition(epic: string, direction: "BUY" | "SELL", size
   const c = await confirm(dealReference)
   const dealId = c.affectedDeals?.find((d) => d.status === "OPENED")?.dealId ?? c.affectedDeals?.[0]?.dealId ?? c.dealId
   if (c.dealStatus !== "ACCEPTED" || !dealId) throw new Error(`ordre refusé${c.reason ? ` (${c.reason})` : ""}`)
-  return { dealId, level: c.level ?? null, dealReference }
+  return { dealId, level: c.level ?? null, size: c.size ?? null, dealReference }
 }
 
 export async function closePosition(dealId: string) {
@@ -141,3 +141,11 @@ export async function closePosition(dealId: string) {
 
 /** Déplace le stop (jamais `trailingStop` : interdit avec un stop garanti, le robot remonte lui-même son stop chaque soir). */
 export const updateStop = (dealId: string, stopLevel: number) => capital<{ dealReference: string }>("PUT", `/positions/${encodeURIComponent(dealId)}`, { guaranteedStop: GUARANTEED_STOP, stopLevel })
+
+export type CapTransaction = { date?: string; dateUtc?: string; instrumentName?: string; transactionType?: string; note?: string; reference?: string; size?: string | number; currency?: string; status?: string }
+
+/** Historique des mouvements du compte (frais de stop garanti, nuits, résultats), en lecture seule. */
+export async function transactions(fromIso: string, toIso: string) {
+  const q = `from=${encodeURIComponent(fromIso.slice(0, 19))}&to=${encodeURIComponent(toIso.slice(0, 19))}`
+  return (await capital<{ transactions?: CapTransaction[] }>("GET", `/history/transactions?${q}`)).transactions ?? []
+}

@@ -2,7 +2,7 @@ import "server-only"
 import { kvGet, kvList, kvPut } from "./kv"
 import { mapLimit, memo, yahooHourlyRaw } from "./market"
 import {
-  BOT_RULES, MARKETS, RULE_NAMES, applyMonthStop, ruleLabel, runRule, sessionEnd, summary, toDaily,
+  BOT_RULES, MARKETS, RULE_NAMES, applyMonthStop, byGroup, ruleLabel, runRule, sessionEnd, summary, toDaily,
   type Day, type Rule, type Trade,
 } from "./bot-calc"
 
@@ -108,7 +108,8 @@ async function compute() {
     skipped: forward.filter((t) => t.skipped).length,
     month: { month, realizedR: monthReal, paused: monthReal <= -3 },
     forward: summary(taken),
-    replay: { from: replayFrom, ...summary(replay), perRule },
+    forwardByGroup: byGroup(taken),
+    replay: { from: replayFrom, ...summary(replay), perRule, byGroup: byGroup(replay) },
     backtest: backtestRef(),
   }
 }

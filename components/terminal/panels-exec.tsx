@@ -66,6 +66,16 @@ export function ExecSection() {
           <span title="Prix obtenu face au prix du modèle, en R : positif = moins bon que le backtest">Écart de prix moyen <b className={tone(s.slippage.avgR == null ? null : -s.slippage.avgR)}>{s.slippage.avgR == null ? "—" : `${fmtSigned(s.slippage.avgR, 3)} R`}</b> <span className="t-dim">({s.slippage.n} ordre(s))</span></span>
         </div>
       )}
+      {s.fees && (
+        <div className="t-row" style={{ gap: 16, margin: "4px 0" }} title={`Mouvements du compte depuis le ${when(s.fees.from)} : ${Object.entries(s.fees.types).map(([k, v]) => `${k} ${fmtSigned(v, 2)}`).join(" · ") || "aucun"}`}>
+          <span className="t-dim">Frais réels depuis la première ouverture :</span>
+          <span>Stop garanti <b className={tone(s.fees.gsl)}>{fmtSigned(s.fees.gsl, 2)}</b></span>
+          <span>Nuits <b className={tone(s.fees.swap)}>{fmtSigned(s.fees.swap, 2)}</b></span>
+          <span>Résultats des trades <b className={tone(s.fees.trades)}>{fmtSigned(s.fees.trades, 2)}</b></span>
+          <span className="t-dim">({s.fees.n} mouvement(s))</span>
+        </div>
+      )}
+      {s.feesError && <p className="t-dim">Frais réels indisponibles : {s.feesError}</p>}
       {s.broker && s.broker.positions.length > 0 && (
         <table className="t-table"><thead><tr><th className="l">Marché</th><th className="l">Sens</th><th>Taille</th><th>Entrée</th><th>Résultat latent</th><th className="l">Origine</th></tr></thead><tbody>
           {s.broker.positions.map((p) => <tr key={p.dealId}><td className="l t-amber">{p.epic}</td><td className={`l ${p.dir === 1 ? "t-up" : "t-down"}`}>{p.dir === 1 ? "Achat" : "Vente"}</td><td>{p.size}</td><td>{p.level}</td><td className={tone(p.upl)}>{p.upl == null ? "—" : fmtSigned(p.upl, 2)}</td><td className="l t-dim">{p.robot ? "robot" : "manuelle"}</td></tr>)}

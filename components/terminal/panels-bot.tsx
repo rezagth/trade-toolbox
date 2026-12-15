@@ -1,6 +1,7 @@
 "use client"
 
 import type { BotState } from "@/lib/terminal/bot"
+import { GROUP_REF } from "@/lib/terminal/bot-calc"
 import { ErrorBox, fmt, fmtSigned, Kpi, Loading, tone, useApi } from "./ui"
 import { ExecSection } from "./panels-exec"
 
@@ -71,6 +72,27 @@ export function BotPanel() {
           Signal d&apos;alarme à surveiller : une espérance négative après 100 trades, ou des gagnants nettement sous 60 %.
         </div>
       )}
+
+      <div className="t-h">Forex contre indices et métaux (la question à trancher à la fin du test)</div>
+      <table className="t-table">
+        <thead><tr><th className="l">Groupe</th><th>Trades</th><th>Gagnants</th><th>Espérance</th><th>Total</th><th>Rejeu : espérance</th><th>Backtest 2010-18 (jamais vu)</th><th>Backtest 2019-26</th></tr></thead>
+        <tbody>
+          {(["forex", "autres"] as const).map((g) => {
+            const f = d.forwardByGroup[g], r = d.replay.byGroup[g], ref = GROUP_REF[g]
+            return (
+              <tr key={g}>
+                <td className="l"><b className="t-amber">{ref.label}</b></td>
+                <td>{f.trades}</td><td>{pct(f.hit)}</td><td className={tone(f.exp)}>{r2(f.exp)}</td><td className={tone(f.total)}>{r2(f.total)}</td>
+                <td className={tone(r.exp)}>{r2(r.exp)}</td><td className={tone(ref.unseen)}>{r2(ref.unseen)}</td><td className={tone(ref.recent)}>{r2(ref.recent)}</td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+      <p className="t-dim">
+        Sur 2010-2018, années que leur sélection n&apos;avait jamais vues, les règles forex perdaient et les autres gagnaient ; sur 2019-2026, période où les règles ont été choisies, les deux gagnent.
+        Si le forex reste nettement sous les autres pendant le test, le robot réduit (sans forex) est le choix le plus sûr : même rendement par unité de risque sur 17 ans, pire baisse deux fois plus petite.
+      </p>
 
       <div className="t-h">Signaux de ce soir ({frDate(d.asOf)}) : entrée à la clôture</div>
       {d.signals.length ? <TradeRows rows={d.signals} kind="signal" /> : <div className="t-msg">Aucun nouveau signal ce soir.</div>}

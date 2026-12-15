@@ -315,6 +315,24 @@ export function applyMonthStop<X extends Trade>(trades: X[], lim = 3): (X & { sk
   })
 }
 
+/**
+ * Les 13 règles forex et les 22 autres (indices, or, argent, Brent), suivies à part : recalculées sur 2010-2018, années
+ * jamais vues par leur sélection, les règles forex perdaient (−0,03 R/trade) et les autres gagnaient (+0,05 R/trade)
+ * (recherche v12, backtest-smc/results/v12/conclusions.txt). Le test dira si le forex mérite sa place.
+ */
+export const FX_MARKETS = new Set(["GBPUSD", "EURUSD", "USDJPY", "EURJPY", "GBPJPY", "CHFJPY", "EURGBP"])
+export const GROUP_REF = {
+  forex: { label: "Forex (13 règles)", unseen: -0.031, recent: 0.097 },
+  autres: { label: "Indices, or, argent, Brent (22 règles)", unseen: 0.05, recent: 0.093 },
+} as const
+
+export function byGroup(trades: Trade[]) {
+  return {
+    forex: summary(trades.filter((t) => FX_MARKETS.has(t.market))),
+    autres: summary(trades.filter((t) => !FX_MARKETS.has(t.market))),
+  }
+}
+
 export function summary(trades: Trade[]) {
   const done = trades.filter((t) => !t.open)
   const months = new Map<string, number>()

@@ -2,8 +2,8 @@ import "server-only"
 import { prisma } from "@/lib/prisma"
 import { computeBot, getBot } from "./bot"
 import { sessionEnd } from "./bot-calc"
-import { account, brokerConfig, closePosition, GUARANTEED_STOP, market, openPosition, positions, searchEpics, updateStop, type CapAccount, type CapMarket } from "./broker-capital"
-import { CAPITAL_EPICS, cfdStopDistance, clampStopLevel, inWindow, minStopDistance, planExecution, positionSize, retryCandidates, RISK_PCT, slippageR, tradeKey, type Deal, type HeldPos, type RobotPos } from "./exec-calc"
+import { account, brokerConfig, closePosition, GUARANTEED_STOP, market, openPosition, positions, searchEpics, transactions, updateStop, type CapAccount, type CapMarket } from "./broker-capital"
+import { CAPITAL_EPICS, cfdStopDistance, clampStopLevel, feeBreakdown, inWindow, minStopDistance, planExecution, positionSize, retryCandidates, RISK_PCT, slippageR, tradeKey, type Deal, type HeldPos, type RobotPos } from "./exec-calc"
 import { kvGet, kvPut } from "./kv"
 import { getQuotes } from "./market"
 
@@ -62,13 +62,15 @@ async function openRobotPos(r: RobotPos, ctx: OpenCtx, late: boolean): Promise<{
     if (widened) stopDist = minDist
     const fx = await fxRate(m.instrument.currency ?? "", acct.currency)
     if (fx == null) throw new Error(`change ${m.instrument.currency}/${acct.currency} introuvable`)
-    const sz = positionSize({ balance: acct.balance.balance, riskPct: RISK_PCT, stopDist, lotSize: m.instrument.lotSize, fx, minSize: m.dealingRules?.minDealSize?.value ?? 0.01 })
+    const sz = positionSize({ balance: acct.balance.balance, riskPct: RISK_PCT, stopDist, lotSize: m.instrument.lotSize, fx, minSize: m.dealingRules?.minDealSize?.value ?? 0.01, step: m.dealingRules?.minSizeIncrement?.value })
     if (!sz || sz.tooSmall) return { event: { at: at(), kind: "skip", market: r.market, label: r.label, epic, text: `taille minimale trop risquée (${sz ? sz.minRisk.toFixed(2) : "?"} ${acct.currency} au stop)` } }
     const o = await openPosition(epic, r.dir === 1 ? "BUY" : "SELL", sz.size, +stopDist.toPrecision(6))
     const slip = o.level != null ? slippageR(r.dir, o.level, r.entry, Math.abs(r.entry - r.stop), ratio) : null
-    const deal: Deal = { key: r.key, dealId: o.dealId, epic, dir: r.dir, size: sz.size, fill: o.level, stopDist, entryModel: r.entry, openedAt: at(), kind: r.kind }
+    const size = o.size && o.size > 0 ? o.size : sz.size // taille réellement ouverte par le courtier
+    const riskAcct = sz.riskAcct * (size / sz.size)
+    const deal: Deal = { key: r.key, dealId: o.dealId, epic, dir: r.dir, size, fill: o.level, stopDist, entryModel: r.entry, openedAt: at(), kind: r.kind }
     const notes = [GUARANTEED_STOP && "stop garanti", widened && "élargi au minimum de Capital.com", late && `rattrapage de l'entrée du ${r.entryDate}`].filter(Boolean).join(", ")
-    return { deal, event: { at: at(), kind: "open", market: r.market, label: r.label, epic, size: sz.size, fill: o.level, slipR: late ? null : slip, riskAcct: sz.riskAcct, text: `${r.dir === 1 ? "achat" : "vente"} ouvert, stop à ${stopDist.toPrecision(5)} points${notes ? ` (${notes})` : ""}` } }
+    return { deal, event: { at: at(), kind: "open", market: r.market, label: r.label, epic, size, fill: o.level, slipR: late ? null : slip, riskAcct, text: `${r.dir === 1 ? "achat" : "vente"} ouvert, stop à ${stopDist.toPrecision(5)} points${notes ? ` (${notes})` : ""}` } }
   } catch (e) { return { event: { at: at(), kind: "error", market: r.market, label: r.label, epic, text: `ouverture impossible : ${(e as Error).message}` } } }
 }
 
@@ -196,9 +198,16 @@ export async function getExecStatus() {
       broker = { balance: a.balance.balance, available: a.balance.available, currency: a.currency, positions: p.map((x) => ({ dealId: x.position.dealId, epic: x.market.epic, dir: x.position.direction === "BUY" ? 1 : -1, size: x.position.size, level: x.position.level, upl: x.position.upl ?? null, robot: ids.has(x.position.dealId) })) }
     } catch (e) { brokerError = (e as Error).message }
   }
+  // Frais réels depuis la première ouverture du robot (lecture seule ; une erreur ici n'empêche pas l'affichage)
+  let fees: (ReturnType<typeof feeBreakdown> & { from: string }) | null = null
+  let feesError: string | null = null
+  const first = (log ?? []).filter((e) => e.kind === "open").map((e) => e.at).sort()[0]
+  if (cfg.configured && first) {
+    try { fees = { from: first, ...feeBreakdown(await transactions(new Date(Date.parse(first) - 3_600_000).toISOString(), new Date().toISOString())) } } catch (e) { feesError = (e as Error).message }
+  }
   const opens = (log ?? []).filter((e) => e.kind === "open" && e.slipR != null)
   const slip = opens.length ? opens.reduce((s, e) => s + e.slipR!, 0) / opens.length : null
-  return { config: cfg, paused: !!paused?.paused, pausedAt: paused?.at ?? null, riskPct: RISK_PCT, deals: deals ?? [], broker, brokerError, log: (log ?? []).slice(0, 60), slippage: { avgR: slip, n: opens.length }, epics: CAPITAL_EPICS }
+  return { config: cfg, paused: !!paused?.paused, pausedAt: paused?.at ?? null, riskPct: RISK_PCT, deals: deals ?? [], broker, brokerError, log: (log ?? []).slice(0, 60), slippage: { avgR: slip, n: opens.length }, epics: CAPITAL_EPICS, fees, feesError }
 }
 
 export async function setPaused(paused: boolean) {
