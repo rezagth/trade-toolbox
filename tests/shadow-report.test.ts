@@ -12,10 +12,22 @@ describe("contrôle de la source de prix", () => {
     expect(mergeDays([d("a", 1), d("b", 1), d("c", 1)], [d("b", 2), d("d", 2)]).map((x) => x.c)).toEqual([1, 2, 2])
   })
   it("mesure l'accord des entrées", () => {
-    const t = (market: string, entryDate: string) => ({ market, label: "R", entryDate })
+    const t = (market: string, entryDate: string, dir: 1 | -1 = 1) => ({ market, label: "R", entryDate, dir })
     const c = compareEntries([t("A", "2026-10-01"), t("B", "2026-10-02"), t("C", "2026-01-01")], [t("A", "2026-10-01"), t("D", "2026-10-03")], "2026-09-01")
     expect(c).toMatchObject({ yahoo: 2, capital: 2, common: 1 })
     expect(c.agreement).toBeCloseTo(1 / 3)
+  })
+  it("ne compte pas un achat et une vente comme le même signal", () => {
+    const t = (dir: 1 | -1) => ({ market: "A", label: "R", entryDate: "2026-10-01", dir })
+    const c = compareEntries([t(1)], [t(-1)], "2026-09-01")
+    expect(c).toMatchObject({ yahoo: 1, capital: 1, common: 0, agreement: 0 })
+  })
+  it("mesure les écarts médians d'entrée et de stop sur les signaux communs", () => {
+    const a = [{ market: "A", label: "R", entryDate: "2026-10-01", dir: 1 as const, entry: 100, stop: 90 }]
+    const b = [{ market: "A", label: "R", entryDate: "2026-10-01", dir: 1 as const, entry: 101, stop: 89 }]
+    const c = compareEntries(a, b, "2026-09-01")
+    expect(c.medianEntryGapPct).toBeCloseTo(1)
+    expect(c.medianStopGapPct).toBeCloseTo(1)
   })
 })
 

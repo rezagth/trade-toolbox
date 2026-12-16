@@ -13,7 +13,7 @@ export const CAPITAL_EPICS: Record<string, string> = {
 export const RISK_PCT = 0.25 // % du solde risqué par trade sur le compte démo
 
 export type RobotPos = { key: string; market: string; label: string; kind: string; dir: 1 | -1; entryDate: string; entry: number; stop: number }
-export type Deal = { key: string; dealId: string; epic: string; dir: 1 | -1; size: number; fill: number | null; stopDist: number; entryModel: number; openedAt: string; kind: string }
+export type Deal = { key: string; dealId: string; epic: string; dir: 1 | -1; size: number; fill: number | null; stopDist: number; entryModel: number; openedAt: string; kind: string; riskAcct?: number }
 export type HeldPos = { dealId: string; epic: string; dir: 1 | -1; size: number; level: number; stopLevel?: number | null }
 
 export type Plan = {

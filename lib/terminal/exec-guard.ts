@@ -74,6 +74,12 @@ export function exposureByCurrency(pos: { market: string; dir: 1 | -1 }[]): { cc
   return [...m.entries()].map(([ccy, v]) => ({ ccy, ...v })).sort((a, b) => b.gross - a.gross)
 }
 
+/** Budget de risque initial mémorisé par position. Les anciennes positions sans cette donnée restent explicitement inconnues. */
+export function initialRiskExposure(deals: { riskAcct?: number | null }[]) {
+  const known = deals.filter((d) => typeof d.riskAcct === "number" && Number.isFinite(d.riskAcct) && d.riskAcct >= 0)
+  return { total: known.reduce((sum, d) => sum + d.riskAcct!, 0), positions: deals.length, known: known.length, unknown: deals.length - known.length }
+}
+
 export type MonthRow = {
   month: string
   model: { n: number; total: number; exp: number | null; hit: number | null }

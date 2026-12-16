@@ -112,7 +112,7 @@ async function compute() {
     replay: { from: replayFrom, ...summary(replay), perRule, byGroup: byGroup(replay) },
     backtest: backtestRef(),
     // Entrées des 150 derniers jours (contrôle de la source de prix, voir shadow.ts).
-    recentEntries: trades.filter((t) => t.entryDate >= new Date(Date.now() - 150 * 86_400_000).toISOString().slice(0, 10)).map((t) => ({ market: t.market, label: t.label, entryDate: t.entryDate })),
+    recentEntries: trades.filter((t) => t.entryDate >= new Date(Date.now() - 150 * 86_400_000).toISOString().slice(0, 10)).map((t) => ({ market: t.market, label: t.label, entryDate: t.entryDate, dir: t.dir, entry: t.entry, stop: t.stop })),
   }
 }
 

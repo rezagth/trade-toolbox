@@ -4,7 +4,7 @@ import { computeBot, getBot } from "./bot"
 import { sessionEnd } from "./bot-calc"
 import { account, brokerConfig, closePosition, GUARANTEED_STOP, market, openPosition, positions, searchEpics, transactions, updateStop, type CapAccount, type CapMarket, type CapPosition, type CapTransaction } from "./broker-capital"
 import { CAPITAL_EPICS, cfdStopDistance, clampStopLevel, decisionFor, drawdownR, feeBreakdown, HALT_R, inWindow, minStopDistance, planExecution, positionSize, retryCandidates, RISK_PCT, slippageR, tradeKey, type Deal, type HeldPos, type RobotPos } from "./exec-calc"
-import { exposureByCurrency, liveR, liveVsModel, monthlyReport, priceCheck, reconcile, type ClosedDeal, type Issue } from "./exec-guard"
+import { exposureByCurrency, initialRiskExposure, liveR, liveVsModel, monthlyReport, priceCheck, reconcile, type ClosedDeal, type Issue } from "./exec-guard"
 import { kvGet, kvPut } from "./kv"
 import { sendTelegram } from "./notify"
 import { getQuotes } from "./market"
@@ -76,7 +76,7 @@ async function openRobotPos(r: RobotPos, ctx: OpenCtx, late: boolean): Promise<{
     const slip = o.level != null ? slippageR(r.dir, o.level, r.entry, Math.abs(r.entry - r.stop), ratio) : null
     const size = o.size && o.size > 0 ? o.size : sz.size // taille réellement ouverte par le courtier
     const riskAcct = sz.riskAcct * (size / sz.size)
-    const deal: Deal = { key: r.key, dealId: o.dealId, epic, dir: r.dir, size, fill: o.level, stopDist, entryModel: r.entry, openedAt: at(), kind: r.kind }
+    const deal: Deal = { key: r.key, dealId: o.dealId, epic, dir: r.dir, size, fill: o.level, stopDist, entryModel: r.entry, openedAt: at(), kind: r.kind, riskAcct }
     const notes = [GUARANTEED_STOP && "stop garanti", widened && "élargi au minimum de Capital.com", late && `rattrapage de l'entrée du ${r.entryDate}`].filter(Boolean).join(", ")
     return { deal, event: { at: at(), kind: "open", market: r.market, label: r.label, epic, size, fill: o.level, slipR: late ? null : slip, riskAcct, text: `${r.dir === 1 ? "achat" : "vente"} ouvert, stop à ${stopDist.toPrecision(5)} points${notes ? ` (${notes})` : ""}` } }
   } catch (e) { return { event: { at: at(), kind: "error", market: r.market, label: r.label, epic, text: `ouverture impossible : ${(e as Error).message}` } } }
@@ -177,7 +177,7 @@ export async function runExecution(opts: { force?: boolean } = {}) {
       for (const i of issues) {
         // Taille : le courtier fait foi ; le robot corrige son enregistrement (ex. taille arrondie au pas du marché).
         const sz = i.text.match(/^taille ([\d.]+) chez le courtier/)
-        if (sz && i.key) { deals = deals.map((d) => (d.key === i.key ? { ...d, size: Number(sz[1]) } : d)); events.push({ at: at(), kind: "info", epic: i.epic, text: `contrôle : taille enregistrée alignée sur celle du courtier (${sz[1]})` }); continue }
+        if (sz && i.key) { deals = deals.map((d) => (d.key === i.key ? { ...d, size: Number(sz[1]), riskAcct: d.riskAcct == null || !(d.size > 0) ? d.riskAcct : d.riskAcct * Number(sz[1]) / d.size } : d)); events.push({ at: at(), kind: "info", epic: i.epic, text: `contrôle : taille enregistrée alignée sur celle du courtier (${sz[1]})` }); continue }
         if (i.fix) {
           try { await updateStop(i.fix.dealId, i.fix.stopLevel); events.push({ at: at(), kind: "trail", epic: i.epic, text: `contrôle : stop manquant reposé à ${i.fix.stopLevel}` }); continue }
           catch (e) { events.push({ at: at(), kind: "error", epic: i.epic, text: `contrôle : ${i.text}, et le stop n'a pas pu être reposé (${(e as Error).message})` }); continue }
@@ -261,7 +261,8 @@ export async function getExecStatus() {
   }
   const opens = (log ?? []).filter((e) => e.kind === "open" && e.slipR != null)
   const slip = opens.length ? opens.reduce((s, e) => s + e.slipR!, 0) / opens.length : null
-  return { config: cfg, paused: !!paused?.paused, pausedAt: paused?.at ?? null, riskPct: RISK_PCT, deals: deals ?? [], broker, brokerError, log: (log ?? []).slice(0, 60), slippage: { avgR: slip, n: opens.length }, epics: CAPITAL_EPICS, fees, feesError, issues, heartbeat: heartbeat(bot?.asOf ?? null, lastRun, !!paused?.paused), exposure: exposureByCurrency((deals ?? []).map((d) => ({ market: d.key.split("|")[0], dir: d.dir }))), live: { ...liveVsModel(closed ?? []), recent: (closed ?? []).slice(0, 20) }, halt: halt?.active ? halt : null, haltR: HALT_R, ddR, peak: peakRec?.equity ?? null }
+  const openRisk = initialRiskExposure(deals ?? [])
+  return { config: cfg, paused: !!paused?.paused, pausedAt: paused?.at ?? null, riskPct: RISK_PCT, deals: deals ?? [], broker, brokerError, log: (log ?? []).slice(0, 60), slippage: { avgR: slip, n: opens.length }, epics: CAPITAL_EPICS, fees, feesError, issues, heartbeat: heartbeat(bot?.asOf ?? null, lastRun, !!paused?.paused), openRisk, exposure: exposureByCurrency((deals ?? []).map((d) => ({ market: d.key.split("|")[0], dir: d.dir }))), live: { ...liveVsModel(closed ?? []), recent: (closed ?? []).slice(0, 20) }, halt: halt?.active ? halt : null, haltR: HALT_R, ddR, peak: peakRec?.equity ?? null }
 }
 
 /** Rapport mensuel du test démo (résultats modèle et réels, frais, écart d'exécution) et verdict de la règle de décision. */

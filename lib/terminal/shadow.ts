@@ -68,8 +68,8 @@ export async function runShadow(): Promise<{ built: string[]; updated: number; r
     asOf: bot.asOf,
     markets: data.map((d) => ({ key: d.key, days: d.days.length, last: d.days.at(-1)?.date ?? null, error: d.error ?? (d.days.length < 220 ? `historique court (${d.days.length} jours)` : null) })),
     compare: compareEntries(bot.recentEntries.filter((t) => markets.has(t.market)), cap, from),
-    signalsYahoo: bot.signals.filter((t) => markets.has(t.market)).map((t) => `${t.market}|${t.label}`),
-    signalsCapital: cap.filter((t) => t.open && t.entryDate === bot.asOf).map((t) => `${t.market}|${t.label}`),
+    signalsYahoo: bot.signals.filter((t) => markets.has(t.market)).map((t) => `${t.market}|${t.label}|${t.dir === 1 ? "achat" : "vente"}`),
+    signalsCapital: cap.filter((t) => t.open && t.entryDate === bot.asOf).map((t) => `${t.market}|${t.label}|${t.dir === 1 ? "achat" : "vente"}`),
   }
   await kvPut(K.report, report)
   return { built, updated, ready: ok.length }

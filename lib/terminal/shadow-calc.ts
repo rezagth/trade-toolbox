@@ -28,10 +28,31 @@ export function mergeDays(old: Day[], fresh: Day[]): Day[] {
 }
 
 /** Accord des entrées entre deux calculs sur une même période : part des entrées communes (marché, règle, date). */
-export function compareEntries(a: { market: string; label: string; entryDate: string }[], b: { market: string; label: string; entryDate: string }[], from: string) {
-  const key = (t: { market: string; label: string; entryDate: string }) => `${t.market}|${t.label}|${t.entryDate}`
-  const A = new Set(a.filter((t) => t.entryDate >= from).map(key)), B = new Set(b.filter((t) => t.entryDate >= from).map(key))
-  const both = [...A].filter((k) => B.has(k))
-  const union = new Set([...A, ...B]).size
-  return { from, yahoo: A.size, capital: B.size, common: both.length, agreement: union ? both.length / union : null, onlyYahoo: [...A].filter((k) => !B.has(k)).slice(-20), onlyCapital: [...B].filter((k) => !A.has(k)).slice(-20) }
+export function compareEntries(
+  a: { market: string; label: string; entryDate: string; dir: 1 | -1; entry?: number; stop?: number }[],
+  b: { market: string; label: string; entryDate: string; dir: 1 | -1; entry?: number; stop?: number }[],
+  from: string,
+) {
+  const key = (t: { market: string; label: string; entryDate: string; dir: 1 | -1 }) => `${t.market}|${t.label}|${t.entryDate}|${t.dir}`
+  const aa = a.filter((t) => t.entryDate >= from), bb = b.filter((t) => t.entryDate >= from)
+  const A = new Set(aa.map(key)), B = new Set(bb.map(key))
+  const both = [...A].filter((k) => B.has(k)), union = new Set([...A, ...B]).size
+  const bByKey = new Map(bb.map((t) => [key(t), t]))
+  const entryGaps: number[] = [], stopGaps: number[] = []
+  for (const t of aa) {
+    const other = bByKey.get(key(t))
+    if (!other || !(t.entry && t.entry > 0)) continue
+    if (other.entry != null) entryGaps.push(Math.abs(other.entry / t.entry - 1) * 100)
+    if (t.stop != null && other.stop != null) stopGaps.push(Math.abs(other.stop - t.stop) / t.entry * 100)
+  }
+  const median = (x: number[]) => {
+    if (!x.length) return null
+    const sorted = [...x].sort((u, v) => u - v), mid = Math.floor(sorted.length / 2)
+    return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
+  }
+  return {
+    from, yahoo: A.size, capital: B.size, common: both.length, agreement: union ? both.length / union : null,
+    medianEntryGapPct: median(entryGaps), medianStopGapPct: median(stopGaps),
+    onlyYahoo: [...A].filter((k) => !B.has(k)).slice(-20), onlyCapital: [...B].filter((k) => !A.has(k)).slice(-20),
+  }
 }

@@ -134,6 +134,7 @@ function ShadowBox() {
             {" "}Accord : <b className={c!.agreement == null ? "t-dim" : c!.agreement >= 0.8 ? "t-up" : c!.agreement >= 0.6 ? "t-amber" : "t-down"}>{c!.agreement == null ? "—" : pct(c!.agreement)}</b>
             <span className="t-dim"> (au-dessus de 80 % : Yahoo suffit ; en dessous de 60 % : il faudra changer de source après le test).</span>
           </p>
+          <p className="t-dim" style={{ margin: 0 }}>Écart absolu médian sur les signaux communs : entrée {c!.medianEntryGapPct == null ? "—" : `${fmt(c!.medianEntryGapPct, 3)} %`} ; stop {c!.medianStopGapPct == null ? "—" : `${fmt(c!.medianStopGapPct, 3)} %`}.</p>
           <p className="t-dim" style={{ margin: 0 }}>Signaux du soir du {frDate(s.asOf)} — Yahoo : {s.signalsYahoo.join(", ") || "aucun"} ; Capital.com : {s.signalsCapital.join(", ") || "aucun"}.{building.length ? ` Marchés pas encore comparés : ${building.map((m) => `${m.key} (${m.error})`).join(", ")}.` : ""} Calculé le {new Date(s.at).toLocaleString("fr-FR", { timeZone: "Europe/Paris" })}.</p>
         </>
       )}
