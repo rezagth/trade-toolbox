@@ -4,7 +4,7 @@ import { computeBot, getBot } from "./bot"
 import { sessionEnd } from "./bot-calc"
 import { account, brokerConfig, closePosition, GUARANTEED_STOP, market, openPosition, positions, searchEpics, transactions, updateStop, type CapAccount, type CapMarket, type CapPosition, type CapTransaction } from "./broker-capital"
 import { CAPITAL_EPICS, cfdStopDistance, clampStopLevel, decisionFor, drawdownR, feeBreakdown, HALT_R, inWindow, minStopDistance, planExecution, positionSize, retryCandidates, RISK_PCT, slippageR, tradeKey, type Deal, type HeldPos, type RobotPos } from "./exec-calc"
-import { exposureByCurrency, initialRiskExposure, liveR, liveVsModel, monthlyReport, priceCheck, reconcile, type ClosedDeal, type Issue } from "./exec-guard"
+import { backfillInitialRisk, exposureByCurrency, initialRiskExposure, liveR, liveVsModel, monthlyReport, priceCheck, reconcile, type ClosedDeal, type Issue } from "./exec-guard"
 import { kvGet, kvPut } from "./kv"
 import { sendTelegram } from "./notify"
 import { getQuotes } from "./market"
@@ -261,7 +261,7 @@ export async function getExecStatus() {
   }
   const opens = (log ?? []).filter((e) => e.kind === "open" && e.slipR != null)
   const slip = opens.length ? opens.reduce((s, e) => s + e.slipR!, 0) / opens.length : null
-  const openRisk = initialRiskExposure(deals ?? [])
+  const openRisk = initialRiskExposure(backfillInitialRisk(deals ?? [], log ?? []))
   return { config: cfg, paused: !!paused?.paused, pausedAt: paused?.at ?? null, riskPct: RISK_PCT, deals: deals ?? [], broker, brokerError, log: (log ?? []).slice(0, 60), slippage: { avgR: slip, n: opens.length }, epics: CAPITAL_EPICS, fees, feesError, issues, heartbeat: heartbeat(bot?.asOf ?? null, lastRun, !!paused?.paused), openRisk, exposure: exposureByCurrency((deals ?? []).map((d) => ({ market: d.key.split("|")[0], dir: d.dir }))), live: { ...liveVsModel(closed ?? []), recent: (closed ?? []).slice(0, 20) }, halt: halt?.active ? halt : null, haltR: HALT_R, ddR, peak: peakRec?.equity ?? null }
 }
 

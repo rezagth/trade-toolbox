@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { exposureByCurrency, initialRiskExposure, liveR, liveVsModel, priceCheck, reconcile, type ClosedDeal } from "@/lib/terminal/exec-guard"
+import { backfillInitialRisk, exposureByCurrency, initialRiskExposure, liveR, liveVsModel, priceCheck, reconcile, type ClosedDeal } from "@/lib/terminal/exec-guard"
 import type { Deal, HeldPos } from "@/lib/terminal/exec-calc"
 
 const deal = (o: Partial<Deal> = {}): Deal => ({ key: "GBPJPY|R|2026-12-14", dealId: "d1", epic: "GBPJPY", dir: 1, size: 100, fill: 200, stopDist: 4, entryModel: 200, openedAt: "", kind: "rsi2", ...o })
@@ -24,6 +24,11 @@ describe("rapprochement modèle / courtier", () => {
 describe("budget de risque initial", () => {
   it("additionne le risque connu et signale les anciennes positions sans valeur", () => {
     expect(initialRiskExposure([{ riskAcct: 2.5 }, { riskAcct: 1.75 }, {}])).toEqual({ total: 4.25, positions: 3, known: 2, unknown: 1 })
+  })
+  it("récupère le risque d'une ancienne position dans le journal d'ouverture", () => {
+    const d = deal({ openedAt: "2026-12-15T08:45:00.000Z" })
+    const events = [{ kind: "open", at: "2026-12-15T08:45:00.200Z", market: "GBPJPY", label: "R", size: 100, riskAcct: 2.5 }]
+    expect(backfillInitialRisk([d], events)[0].riskAcct).toBe(2.5)
   })
 })
 

@@ -80,6 +80,23 @@ export function initialRiskExposure(deals: { riskAcct?: number | null }[]) {
   return { total: known.reduce((sum, d) => sum + d.riskAcct!, 0), positions: deals.length, known: known.length, unknown: deals.length - known.length }
 }
 
+/** Récupère le budget des anciennes positions depuis leur événement d'ouverture, quand la fiche ne le stockait pas encore. */
+export function backfillInitialRisk<T extends { key: string; size: number; openedAt: string; riskAcct?: number }>(
+  deals: T[], events: { kind: string; at: string; market?: string; label?: string; size?: number; riskAcct?: number }[],
+): T[] {
+  const opens = events.filter((e) => e.kind === "open" && Number.isFinite(e.riskAcct) && e.riskAcct! >= 0)
+  return deals.map((d) => {
+    if (d.riskAcct != null) return d
+    const [market, label] = d.key.split("|")
+    const openedAt = Date.parse(d.openedAt)
+    if (!Number.isFinite(openedAt)) return d
+    const match = opens
+      .filter((e) => e.market === market && e.label === label && e.size === d.size && Math.abs(Date.parse(e.at) - openedAt) <= 5 * 60_000)
+      .sort((a, b) => Math.abs(Date.parse(a.at) - openedAt) - Math.abs(Date.parse(b.at) - openedAt))[0]
+    return match ? { ...d, riskAcct: match.riskAcct } : d
+  })
+}
+
 export type MonthRow = {
   month: string
   model: { n: number; total: number; exp: number | null; hit: number | null }
