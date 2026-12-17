@@ -59,7 +59,7 @@ function HistoryTab() {
   const [fam, setFam] = useState("toutes")
   const [q, setQ] = useState("")
   const [okOnly, setOkOnly] = useState(false)
-  const [rep, setRep] = useState("v15")
+  const [rep, setRep] = useState("v16")
   const fams = useMemo(() => [...new Set((data?.variants ?? []).map((x) => x.fam))].sort(), [data])
   if (error) return <ErrorBox error={error} />
   if (!data) return <Loading text="Historique de recherche…" />
@@ -69,13 +69,13 @@ function HistoryTab() {
   return (
     <>
       <div className="t-kpis">
-        <Kpi label="Variantes testées" value={data.variants.length} sub="v12, v13, v14 (règles fixées avant les résultats)" />
+        <Kpi label="Variantes testées" value={data.variants.length} sub="v12 à v16 (règles fixées avant les résultats)" />
         <Kpi label="Retenues sur la conception" value={data.variants.filter((x) => x.ok).length} sub="gagnantes sur les deux moitiés" />
         <Kpi label="Candidats ouverts sur 2018-2026" value={data.candidates.length} />
         <Kpi label="Passent le filtre anti-chance" value={data.candidates.filter((c) => c.strict).length} cls={data.candidates.some((c) => c.strict) ? "t-up" : "t-down"} sub="Sharpe dégonflé ≥ 0,95" />
         <Kpi label={`Robot, ${data.robot.period}`} value={`${fmt(data.robot.r_month, 2)} R / mois`} sub={`${fmtSigned(data.robot.r_trade, 3)} R / trade · pire baisse ${fmt(data.robot.max_dd, 1)} R`} />
       </div>
-      <p className="t-dim" style={{ marginTop: 6 }}>{data.robot.note} Conclusion de l&apos;audit v15 : aucune stratégie retenue ne bat le robot, et 2018-2026 a déjà été regardé ; un nouveau résultat sur ces années reste exploratoire.</p>
+      <p className="t-dim" style={{ marginTop: 6 }}>{data.robot.note} Conclusion des recherches v12 à v16 (audit v15 compris) : aucune stratégie retenue ne bat le robot, et 2018-2026 a déjà été regardé ; un nouveau résultat sur ces années reste exploratoire.</p>
 
       <div className="t-h">Candidats (classés par R par mois à risque égal au robot)</div>
       <table className="t-table">
@@ -114,7 +114,7 @@ function HistoryTab() {
       {rows.length > 300 && <p className="t-dim">300 premières lignes affichées ; affine les filtres.</p>}
 
       <div className="t-h">Rapports</div>
-      <Tabs value={rep} options={Object.keys(data.reports).map((k) => [k, k === "v15" ? "Audit v15" : k] as [string, string])} onChange={setRep} />
+      <Tabs value={rep} options={Object.keys(data.reports).map((k) => [k, k === "v15" ? "Audit v15" : k === "v16" ? "v16 ICT intraday" : k] as [string, string])} onChange={setRep} />
       <div className="t-box t-md" style={{ marginTop: 6 }}><Markdown text={data.reports[rep] ?? ""} /></div>
     </>
   )
