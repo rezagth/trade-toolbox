@@ -244,7 +244,7 @@ export type TechSummary = {
   price: number
   changePct: number | null
   score: number
-  rating: "Achat fort" | "Achat" | "Neutre" | "Vente" | "Vente forte"
+  rating: "Haussier fort" | "Haussier" | "Neutre" | "Baissier" | "Baissier fort"
   trend: "Haussière" | "Baissière" | "Sans tendance"
   signals: Signal[]
   setups: Setup[]
@@ -269,7 +269,7 @@ export type TechSummary = {
   perf: { d5: number | null; m1: number | null; m3: number | null; m6: number | null; y1: number | null }
 }
 
-const ratingOf = (s: number): TechSummary["rating"] => (s >= 0.5 ? "Achat fort" : s >= 0.15 ? "Achat" : s > -0.15 ? "Neutre" : s > -0.5 ? "Vente" : "Vente forte")
+const ratingOf = (s: number): TechSummary["rating"] => (s >= 0.5 ? "Haussier fort" : s >= 0.15 ? "Haussier" : s > -0.15 ? "Neutre" : s > -0.5 ? "Baissier" : "Baissier fort")
 const f2 = (v: number | null, d = 2) => (v == null ? "—" : v.toFixed(d))
 
 /**

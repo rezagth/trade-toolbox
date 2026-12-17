@@ -178,7 +178,7 @@ export function HelpPanel({ run }: { run: (cmd: string) => void }) {
   return (
     <div className="t-pad">
       <div className="t-h">Ligne de commande</div>
-      <p>Tape un symbole, une fonction, ou les deux, puis Entrée : <code className="t-amber">EURUSD GP 15M</code>, <code className="t-amber">XAUUSD THES</code>, <code className="t-amber">GBPUSD FXF</code>, <code className="t-amber">NAS100 GP 1H</code>, <code className="t-amber">JRNL</code>, <code className="t-amber">BOT</code>. La commande s&apos;applique au panneau actif (bordure orange).</p>
+      <p>Comme sur Bloomberg : un symbole seul (<code className="t-amber">NAS100</code>) ouvre sa fiche et le menu de ses fonctions ; un symbole suivi d&apos;une fonction l&apos;ouvre directement : <code className="t-amber">EURUSD GP 15M</code>, <code className="t-amber">XAUUSD QNT</code>, <code className="t-amber">NAS100 HRA</code>, <code className="t-amber">GBPUSD FXF</code>, <code className="t-amber">AAPL FA</code>. Une fonction seule : <code className="t-amber">WB</code>, <code className="t-amber">WIRP</code>, <code className="t-amber">BOT</code>. Les touches de secteur (FX, IDX, EQ, CMD, GOVT, ECO, N, TECH, BIAS, QNT, PORT) ouvrent le menu d&apos;une classe d&apos;actifs. La commande s&apos;applique au panneau actif (bordure orange).</p>
       <div className="t-h">Raccourcis</div>
       <table className="t-table"><tbody>
         <tr><td className="l">/ ou Ctrl+K</td><td className="l">Aller à la ligne de commande</td></tr>
@@ -199,7 +199,7 @@ export function HelpPanel({ run }: { run: (cmd: string) => void }) {
           <details key={g}><summary className="t-h" style={{ cursor: "pointer" }}>{g} ▸</summary>{table}</details>
         ) : <div key={g}><div className="t-h">{g}</div>{table}</div>
       })}
-      <p className="t-dim">Les anciens codes fusionnés restent utilisables : ECO, INFL, LAB, GROW, HOUS (USEC), CRED, LIQ, GLIQ, REC (USFIN), RISK, VOL, BRDT (SENT), SURP (ESI), SETP.</p>
+      <p className="t-dim">Raccourcis vers un onglet : INFL, LAB, GROW, HOUS (USEC) ; LIQ, GLIQ, REC (USFIN) ; RISK, VOL, BRDT (SENT). Anciens codes : ECO ouvre USEC, SURP ouvre ESI, POST ouvre la fiche instrument. Le terminal mesure et décrit ; il ne donne ni entrée, ni stop, ni objectif.</p>
     </div>
   )
 }

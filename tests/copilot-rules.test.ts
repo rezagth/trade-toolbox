@@ -7,10 +7,10 @@ const tech = (over: Partial<NonNullable<TechInput["summary"]>> = {}): TechInput 
   symbol: "EURUSD",
   decimals: 5,
   demo: false,
-  weekly: { rating: "Achat", trend: "Haussière" },
+  weekly: { rating: "Haussier", trend: "Haussière" },
   pivot: { P: 1.05, R1: 1.055, S1: 1.045, R2: 1.06, S2: 1.04 },
   summary: {
-    price: 1.05, changePct: 0.1, score: 0.5, rating: "Achat", trend: "Haussière", signals: [], setups: [{ name: "Pullback sur MM20 en tendance", detail: "", side: "long" }],
+    price: 1.05, changePct: 0.1, score: 0.5, rating: "Haussier", trend: "Haussière", signals: [], setups: [{ name: "Pullback sur MM20 en tendance", detail: "", side: "long" }],
     levels: { atr: 0.008, atrPct: 0.76, high52: 1.12, low52: 1.0, fromHigh52Pct: -6, sma20: 1.048, sma50: 1.04, sma200: 1.03, swingHigh: 1.062, swingLow: 1.04, stopLong: 1.038, stopShort: 1.064 },
     rsi: 55, adx: 28, volRatio: null, rs3m: null, perf: { d5: 1, m1: 2, m3: 3, m6: 4, y1: 5 },
     ...over,

@@ -12,11 +12,45 @@ const sourceOf = (j: unknown): string | null => {
   return typeof v === "string" ? SOURCE_NAMES[v] ?? v : null
 }
 
-/** Requête JSON avec rafraîchissement périodique optionnel. */
+/**
+ * Cache du navigateur partagé par tous les panneaux : un écran déjà vu s'affiche tout de suite avec ses dernières données,
+ * puis se met à jour en arrière-plan (« stale-while-revalidate »). Gardé en mémoire le temps de la session.
+ */
+const apiCache = new Map<string, { at: number; data: unknown }>()
+const apiInflight = new Map<string, Promise<unknown>>()
+const CACHE_MAX = 200
+
+async function fetchApi(url: string): Promise<unknown> {
+  const running = apiInflight.get(url)
+  if (running) return running
+  const p = (async () => {
+    const res = await fetch(url, { cache: "no-store" })
+    const json = await res.json().catch(() => ({ error: `HTTP ${res.status}` }))
+    if (!res.ok || (json && typeof json === "object" && "error" in json && !Array.isArray(json) && Object.keys(json).length === 1)) {
+      throw new Error((json as { error?: string }).error ?? `HTTP ${res.status}`)
+    }
+    apiCache.set(url, { at: Date.now(), data: json })
+    if (apiCache.size > CACHE_MAX) apiCache.delete(apiCache.keys().next().value as string)
+    return json
+  })().finally(() => apiInflight.delete(url))
+  apiInflight.set(url, p)
+  return p
+}
+
+/** Précharge une adresse dans le cache (sans erreur visible) : utilisé pendant les temps morts. */
+export function prefetchApi(url: string, maxAgeMs = 5 * 60_000): Promise<void> {
+  const hit = apiCache.get(url)
+  if (hit && Date.now() - hit.at < maxAgeMs) return Promise.resolve()
+  return fetchApi(url).then(() => {}, () => {})
+}
+
+/** Requête JSON avec cache partagé et rafraîchissement périodique optionnel. `stale` : données du cache en cours de mise à jour. */
 export function useApi<T>(url: string | null, refreshMs = 0) {
-  const [data, setData] = useState<T | null>(null)
+  const cachedNow = url ? (apiCache.get(url)?.data as T | undefined) ?? null : null
+  const [data, setData] = useState<T | null>(cachedNow)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
+  const [stale, setStale] = useState(false)
   const seq = useRef(0)
   const report = useContext(PanelMetaCtx)
   const load = useCallback(async () => {
@@ -24,31 +58,31 @@ export function useApi<T>(url: string | null, refreshMs = 0) {
     const id = ++seq.current
     setLoading(true)
     try {
-      const res = await fetch(url, { cache: "no-store" })
-      const json = await res.json().catch(() => ({ error: `HTTP ${res.status}` }))
+      const json = await fetchApi(url)
       if (id !== seq.current) return
-      if (!res.ok || (json && typeof json === "object" && "error" in json && !Array.isArray(json) && Object.keys(json).length === 1)) {
-        setError((json as { error?: string }).error ?? `HTTP ${res.status}`)
-      } else {
-        setData(json as T)
-        setError(null)
-        report?.({ at: Date.now(), source: sourceOf(json) })
-      }
+      setData(json as T)
+      setError(null)
+      setStale(false)
+      report?.({ at: Date.now(), source: sourceOf(json) })
     } catch (e) {
-      if (id === seq.current) setError((e as Error).message)
+      if (id === seq.current) { setError((e as Error).message); setStale(false) }
     } finally {
       if (id === seq.current) setLoading(false)
     }
   }, [url, report])
   useEffect(() => {
-    setData(null)
+    const hit = url ? apiCache.get(url) : undefined
+    setData((hit?.data as T | undefined) ?? null)
+    setStale(!!hit)
     setError(null)
+    if (hit) report?.({ at: hit.at, source: sourceOf(hit.data) })
     load()
     if (!refreshMs) return
     const t = setInterval(() => { if (document.visibilityState === "visible") load() }, refreshMs)
     return () => clearInterval(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load, refreshMs])
-  return { data, error, loading, reload: load, setData }
+  return { data, error: data && error ? null : error, staleError: data ? error : null, loading, stale, reload: load, setData }
 }
 
 export async function postJson<T = unknown>(url: string, body: unknown, method = "POST"): Promise<T> {
@@ -101,12 +135,14 @@ export function Spark({ data, w = 80, h = 20, color, fluid, area }: { data: numb
   )
 }
 
-/** Squelette animé pendant le chargement (lignes grises qui scintillent), avec le texte en petit. */
+/** Squelette animé pendant le chargement ; au-delà de 3 secondes, le temps écoulé s'affiche (écrans calculés à la demande). */
 export function Loading({ text = "Chargement…" }: { text?: string }) {
+  const [sec, setSec] = useState(0)
+  useEffect(() => { const t0 = Date.now(); const t = setInterval(() => setSec(Math.floor((Date.now() - t0) / 1000)), 1000); return () => clearInterval(t) }, [])
   return (
     <div className="t-skel" role="status" aria-label={text}>
       {[92, 76, 84, 60, 70].map((w, i) => <i key={i} style={{ width: `${w}%` }} />)}
-      <small>{text}</small>
+      <small>{text}{sec >= 3 ? ` · calcul en cours, ${sec} s` : ""}{sec >= 15 ? " (premier calcul de la journée : les suivants seront instantanés)" : ""}</small>
     </div>
   )
 }

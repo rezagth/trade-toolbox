@@ -27,10 +27,11 @@ import { getBiasBoard, getCurrencyProfile, getEventReactions, getRateSpread, get
 
 export const dynamic = "force-dynamic"
 import { assetBiasView, marketBriefView } from "@/lib/terminal/views"
-import { getSession } from "@/lib/terminal/session"
+import { getOverview } from "@/lib/terminal/overview"
+import { getQuantStats, getRegression } from "@/lib/terminal/quant-stats"
+import { getWorldBonds } from "@/lib/terminal/bonds"
 import { getWeeklyPlan } from "@/lib/terminal/weekly-plan"
 import { driversView, heavyEarningsView } from "@/lib/terminal/drivers"
-import { currentAlerts, markTerminalOpen } from "@/lib/terminal/setup-alerts"
 
 export const maxDuration = 300
 
@@ -42,17 +43,19 @@ const num = (q: URLSearchParams, k: string) => { const v = q.get(k); const n = v
  */
 const HANDLERS: Record<string, (q: URLSearchParams, userId: string) => Promise<unknown>> = {
   quotes: async (q) => getQuotes((q.get("s") ?? "").split(",")),
-  session: async (_q, userId) => getSession(userId),
+  ov: async (q) => getOverview(sym(q)),
+  qnt: async (q) => getQuantStats(sym(q)),
+  hra: async (q) => getRegression(sym(q), q.get("f") ?? "DXY", num(q, "w") ?? 60),
+  wb: async () => getWorldBonds(),
   wplan: async (q) => getWeeklyPlan(q.get("w") ?? undefined),
   drivers: async () => driversView(),
   heavyern: async () => heavyEarningsView(),
   sigalerts: async (_q, userId) => {
-    await markTerminalOpen().catch(() => {})
     // Alertes de prix de l'utilisateur : contrôlées à chaque passage (toutes les minutes), sans Telegram (le navigateur notifie)
     await checkAlerts(userId, { telegram: false }).catch(() => [])
     const recent = await prisma.priceAlert.findMany({ where: { userId, triggeredAt: { gte: new Date(Date.now() - 30 * 60_000) } }, take: 20 })
     const price = recent.map((a) => ({ key: `price:${a.id}:${a.triggeredAt!.getTime()}`, kind: "price", at: a.triggeredAt!.getTime(), title: `🔔 ${a.symbol} : niveau ${a.value} ${a.kind === "above" ? "atteint par le haut" : a.kind === "below" ? "atteint par le bas" : "déclenché"}`, body: a.note ?? `Dernier ${a.lastValue ?? "—"}` }))
-    return { now: Date.now(), alerts: [...(await currentAlerts()), ...price] }
+    return { now: Date.now(), alerts: price }
   },
   bars: async (q) => {
     const tf = (TIMEFRAMES.includes(q.get("tf") as Timeframe) ? q.get("tf") : "1d") as Timeframe

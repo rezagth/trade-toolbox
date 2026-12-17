@@ -11,7 +11,7 @@ export type Go = (symbol: string, fn?: string) => void
 type Tech = Awaited<ReturnType<typeof getTech>>
 type Intra = Awaited<ReturnType<typeof getIntraday>>
 
-const RATING_CLS: Record<string, string> = { "Achat fort": "t-up", Achat: "t-up", Neutre: "t-muted", Vente: "t-down", "Vente forte": "t-down" }
+const RATING_CLS: Record<string, string> = { "Haussier fort": "t-up", Haussier: "t-up", Neutre: "t-muted", Baissier: "t-down", "Baissier fort": "t-down" }
 
 export function TechPanel({ symbol }: { symbol: string }) {
   const { data, error } = useApi<Tech>(`/api/terminal/data/tech?s=${encodeURIComponent(symbol)}`, 120_000)
@@ -30,8 +30,8 @@ export function TechPanel({ symbol }: { symbol: string }) {
             <div className="t-muted">{data.name}</div>
           </div>
           <div style={{ textAlign: "right" }}>
-            <div className={`t-big ${RATING_CLS[s.rating]}`}>{s.rating}</div>
-            <div className="t-muted">Jour : tendance {s.trend.toLowerCase()} · Hebdo : <span className={RATING_CLS[data.weekly?.rating ?? "Neutre"]}>{data.weekly?.rating ?? "—"}</span></div>
+            <div className="t-label">Structure technique</div>
+            <div className="t-muted">Daily : <span className={RATING_CLS[s.rating]}>{s.trend.toLowerCase()}</span> · Hebdo : <span className={RATING_CLS[data.weekly?.rating ?? "Neutre"]}>{data.weekly?.trend?.toLowerCase() ?? "—"}</span></div>
           </div>
         </div>
         <div className="t-kpis" style={{ marginTop: 8 }}>
@@ -44,11 +44,11 @@ export function TechPanel({ symbol }: { symbol: string }) {
         </div>
         <div className="t-grid2" style={{ marginTop: 10 }}>
           <div>
-            <div className="t-h">Signaux ({s.signals.filter((x) => x.vote > 0).length} haussiers / {s.signals.filter((x) => x.vote < 0).length} baissiers)</div>
+            <div className="t-h">Indicateurs</div>
             <table className="t-table">
               <tbody>
                 {s.signals.map((x) => (
-                  <tr key={x.label}><td className="l">{x.label}</td><td>{x.value}</td><td className={x.vote > 0 ? "t-up" : x.vote < 0 ? "t-down" : "t-muted"}>{x.vote > 0 ? "▲" : x.vote < 0 ? "▼" : "■"}</td></tr>
+                  <tr key={x.label}><td className="l">{x.label}</td><td>{x.value}</td></tr>
                 ))}
               </tbody>
             </table>
@@ -59,21 +59,12 @@ export function TechPanel({ symbol }: { symbol: string }) {
             </div>
           </div>
           <div>
-            <div className="t-h">Setups détectés</div>
-            {s.setups.length ? s.setups.map((x) => (
-              <div key={x.name} className="t-box" style={{ marginBottom: 4 }}>
-                <span className={`t-pill ${x.side === "long" ? "t-up" : "t-down"}`}>{x.side === "long" ? "achat" : "vente"}</span> <b>{x.name}</b>
-                <div className="t-muted">{x.detail}</div>
-              </div>
-            )) : <div className="t-muted">Aucun setup de swing net aujourd&apos;hui.</div>}
             <div className="t-h">Niveaux</div>
             <table className="t-table">
               <tbody>
                 <tr><td className="l">Plus haut / bas 52 semaines</td><td>{fmt(L.high52, d)} / {fmt(L.low52, d)}</td></tr>
                 <tr><td className="l">Plus haut / bas 20 séances</td><td>{fmt(L.swingHigh, d)} / {fmt(L.swingLow, d)}</td></tr>
                 <tr><td className="l">MM20 · MM50 · MM200</td><td>{fmt(L.sma20, d)} · {fmt(L.sma50, d)} · {fmt(L.sma200, d)}</td></tr>
-                <tr><td className="l">Stop d&apos;achat suggéré (1,5 ATR / swing)</td><td className="t-down">{fmt(L.stopLong, d)}</td></tr>
-                <tr><td className="l">Stop de vente suggéré</td><td className="t-down">{fmt(L.stopShort, d)}</td></tr>
                 <tr><td className="l">Profil de volume 3 mois : POC</td><td className="t-amber">{fmt(data.profile.poc, d)}</td></tr>
                 <tr><td className="l">Zone de valeur (VAL – VAH)</td><td>{fmt(data.profile.val, d)} – {fmt(data.profile.vah, d)}</td></tr>
               </tbody>

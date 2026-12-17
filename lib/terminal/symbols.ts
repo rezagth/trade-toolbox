@@ -35,12 +35,29 @@ const KNOWN: Record<string, Omit<SymbolInfo, "symbol">> = {
   US5Y: { name: "Taux US 5 ans", cls: "taux", yahoo: "^FVX", base: 4.1, decimals: 3 },
   US30Y: { name: "Taux US 30 ans", cls: "taux", yahoo: "^TYX", base: 4.6, decimals: 3 },
   US3M: { name: "Taux US 3 mois", cls: "taux", yahoo: "^IRX", base: 4.4, decimals: 3 },
+  STOXX50: { name: "Euro Stoxx 50", cls: "indice", yahoo: "^STOXX50E", base: 5000, decimals: 2 },
+  CH20: { name: "SMI (Suisse)", cls: "indice", yahoo: "^SSMI", base: 12000, decimals: 2 },
+  HK50: { name: "Hang Seng", cls: "indice", yahoo: "^HSI", base: 20000, decimals: 2 },
+  AUS200: { name: "ASX 200", cls: "indice", yahoo: "^AXJO", base: 8200, decimals: 2 },
+  US2Y: { name: "Taux US 2 ans (contrat sur rendement)", cls: "taux", yahoo: "2YY=F", base: 4.2, decimals: 3 },
+  ZT: { name: "T-Note 2 ans (à terme)", cls: "taux", yahoo: "ZT=F", base: 103, decimals: 4 },
+  ZF: { name: "T-Note 5 ans (à terme)", cls: "taux", yahoo: "ZF=F", base: 107, decimals: 4 },
+  ZN: { name: "T-Note 10 ans (à terme)", cls: "taux", yahoo: "ZN=F", base: 110, decimals: 4 },
+  ZB: { name: "T-Bond 30 ans (à terme)", cls: "taux", yahoo: "ZB=F", base: 117, decimals: 4 },
   XAUUSD: { name: "Or", cls: "matiere", yahoo: "GC=F", twelve: "XAU/USD", base: 2650, decimals: 2 },
   XAGUSD: { name: "Argent", cls: "matiere", yahoo: "SI=F", twelve: "XAG/USD", base: 31, decimals: 3 },
   USOIL: { name: "Pétrole WTI", cls: "matiere", yahoo: "CL=F", twelve: "WTI/USD", base: 70, decimals: 2 },
   UKOIL: { name: "Pétrole Brent", cls: "matiere", yahoo: "BZ=F", base: 74, decimals: 2 },
   NATGAS: { name: "Gaz naturel", cls: "matiere", yahoo: "NG=F", base: 3.2, decimals: 3 },
   COPPER: { name: "Cuivre", cls: "matiere", yahoo: "HG=F", base: 4.2, decimals: 4 },
+  PLATINUM: { name: "Platine", cls: "matiere", yahoo: "PL=F", base: 950, decimals: 2 },
+  PALLADIUM: { name: "Palladium", cls: "matiere", yahoo: "PA=F", base: 1000, decimals: 2 },
+  WHEAT: { name: "Blé (Chicago)", cls: "matiere", yahoo: "ZW=F", base: 550, decimals: 2 },
+  CORN: { name: "Maïs", cls: "matiere", yahoo: "ZC=F", base: 430, decimals: 2 },
+  SOYBEAN: { name: "Soja", cls: "matiere", yahoo: "ZS=F", base: 1000, decimals: 2 },
+  COFFEE: { name: "Café arabica", cls: "matiere", yahoo: "KC=F", base: 300, decimals: 2 },
+  SUGAR: { name: "Sucre n° 11", cls: "matiere", yahoo: "SB=F", base: 20, decimals: 2 },
+  COCOA: { name: "Cacao", cls: "matiere", yahoo: "CC=F", base: 8000, decimals: 0 },
   BTCUSD: { name: "Bitcoin", cls: "crypto", yahoo: "BTC-USD", twelve: "BTC/USD", base: 98000, decimals: 2 },
   ETHUSD: { name: "Ether", cls: "crypto", yahoo: "ETH-USD", twelve: "ETH/USD", base: 3600, decimals: 2 },
   SOLUSD: { name: "Solana", cls: "crypto", yahoo: "SOL-USD", twelve: "SOL/USD", base: 210, decimals: 2 },
@@ -86,7 +103,7 @@ export function sectorOf(symbol: string): string | null {
 const ALIASES: Record<string, string> = {
   SP500: "SPX", GSPC: "SPX", NDX: "NAS100", NQ: "NAS100", USTEC: "NAS100", DJI: "US30", DOW: "US30",
   DAX: "GER40", DE40: "GER40", CAC: "FRA40", CAC40: "FRA40", FTSE: "UK100", NIKKEI: "JP225", GOLD: "XAUUSD", OR: "XAUUSD",
-  SILVER: "XAGUSD", WTI: "USOIL", OIL: "USOIL", BRENT: "UKOIL", BTC: "BTCUSD", ETH: "ETHUSD", SOL: "SOLUSD", TNX: "US10Y",
+  SILVER: "XAGUSD", WTI: "USOIL", OIL: "USOIL", BRENT: "UKOIL", BTC: "BTCUSD", ETH: "ETHUSD", SOL: "SOLUSD", TNX: "US10Y", SX5E: "STOXX50", ESTX50: "STOXX50", SMI: "CH20", HSI: "HK50", ASX: "AUS200", XPTUSD: "PLATINUM", XPDUSD: "PALLADIUM", BLE: "WHEAT", MAIS: "CORN", SOJA: "SOYBEAN", CAFE: "COFFEE", SUCRE: "SUGAR", CACAO: "COCOA",
 }
 
 function hash(s: string) {
@@ -127,10 +144,10 @@ export const isEquity = (i: SymbolInfo | null) => !!i && (i.cls === "action" || 
 
 /** Tableau croisé façon WEI : ce que le bandeau et le tableau multi-actifs affichent. */
 export const BOARD: { group: string; symbols: string[] }[] = [
-  { group: "Indices", symbols: ["SPX", "NAS100", "US30", "RUT", "GER40", "FRA40", "UK100", "JP225"] },
+  { group: "Indices", symbols: ["SPX", "NAS100", "US30", "RUT", "GER40", "FRA40", "UK100", "STOXX50", "JP225", "HK50"] },
   { group: "Forex", symbols: ["DXY", "EURUSD", "GBPUSD", "USDJPY", "USDCHF", "AUDUSD", "USDCAD", "EURGBP"] },
-  { group: "Taux et volatilité", symbols: ["US3M", "US5Y", "US10Y", "US30Y", "VIX"] },
-  { group: "Matières premières", symbols: ["XAUUSD", "XAGUSD", "USOIL", "UKOIL", "NATGAS", "COPPER"] },
+  { group: "Taux et volatilité", symbols: ["US3M", "US2Y", "US5Y", "US10Y", "US30Y", "VIX"] },
+  { group: "Matières premières", symbols: ["XAUUSD", "XAGUSD", "PLATINUM", "USOIL", "UKOIL", "NATGAS", "COPPER", "WHEAT", "CORN", "COFFEE"] },
   { group: "Crypto", symbols: ["BTCUSD", "ETHUSD", "SOLUSD"] },
 ]
 

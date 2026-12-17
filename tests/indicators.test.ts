@@ -78,7 +78,7 @@ describe("synthèse et outils", () => {
     const s = techSummary(up, Array.from({ length: 260 }, (_, i) => 100 + i * 0.05))!
     expect(s.trend).toBe("Haussière")
     expect(s.score).toBeGreaterThan(0)
-    expect(["Achat", "Achat fort"]).toContain(s.rating)
+    expect(["Haussier", "Haussier fort"]).toContain(s.rating)
     expect(s.rs3m!).toBeGreaterThan(0)
   })
   it("note une tendance baissière à la vente", () => {

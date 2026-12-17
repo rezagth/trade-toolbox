@@ -1,9 +1,9 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { FN, FUNCTIONS, groupsInOrder, parseCommand, suggest, type FnCode } from "@/lib/terminal/functions"
+import { FN, FUNCTIONS, groupsInOrder, parseCommand, SECTORS, suggest, type FnCode } from "@/lib/terminal/functions"
 import { useTerminal, type LinkColor, type Panel } from "@/lib/terminal/store"
-import { BOARD, ETF_EXTRA, isEquity, resolveSymbol, TICKER_STRIP, UNIVERSE } from "@/lib/terminal/symbols"
+import { isEquity, resolveSymbol, TICKER_STRIP } from "@/lib/terminal/symbols"
 import type { Quote } from "@/lib/terminal/market"
 import { PriceChart } from "./chart"
 import { AiPanel, AlertsPanel, HelpPanel } from "./panels-ai"
@@ -20,14 +20,17 @@ import { BiasHub, ThesisJournal, ThesisPanel } from "./panels-bias"
 import { HourPanel, ScanPanel } from "./panels-tech"
 import { MarketSentimentPanel, SurprisesPanel, UsEconomyPanel, UsFinancePanel } from "./panels-us"
 import { BotPanel } from "./panels-bot"
-import { SessionPanel } from "./panels-session"
+import { MenuPanel, OverviewPanel } from "./panels-overview"
+import { WorldBondsPanel } from "./panels-bonds"
+import { BacktestPanel, QuantStatsPanel, RegressionPanel } from "./panels-quant"
 import { WeekPanel } from "./panels-week"
 import { DriversPanel } from "./panels-drivers"
 import { GprPanel, RegimePanel } from "./panels-macroadv"
 import { CorrPanel, IntradayPanel, SizePanel, TechPanel, WatchPanel, WorldPanel } from "./panels-market"
-import { Flash, fmt, Pct, PanelMetaCtx, useApi, type PanelMeta } from "./ui"
+import { Flash, Pct, PanelMetaCtx, prefetchApi, useApi, type PanelMeta } from "./ui"
+import { FnPicker, gridTemplate, KNOWN_SYMBOLS, PanelBoundary, SourcesDot, Splitters, SymbolInput } from "./chrome"
 
-const KNOWN = [...new Set([...BOARD.flatMap((b) => b.symbols), ...Object.values(UNIVERSE).flat(), ...ETF_EXTRA])].sort()
+const KNOWN = KNOWN_SYMBOLS
 const LINKS: LinkColor[] = ["amber", "blue", "green", "none"]
 
 function PanelBody({ p, i, go, run }: { p: Panel; i: number; go: (s: string, fn?: string) => void; run: (cmd: string) => void }) {
@@ -48,12 +51,16 @@ function PanelBody({ p, i, go, run }: { p: Panel; i: number; go: (s: string, fn?
     case "WEI": return <WorldPanel go={go} />
     case "W": return <WatchPanel go={go} current={s} />
     case "CORR": return <CorrPanel go={go} />
-    case "ECO": return <UsEconomyPanel initial="overview" />
     case "GC": return <CurvePanel />
     case "COT": return <CotPanel go={go} />
     case "RISK": return <MarketSentimentPanel initial="risk" />
     case "CAL": return <CalendarPanel />
-    case "POST": return <SessionPanel go={go} />
+    case "OV": return <OverviewPanel symbol={s} go={go} />
+    case "MENU": return <MenuPanel group={p.arg ?? "Vue d'ensemble"} run={run} go={go} />
+    case "WB": return <WorldBondsPanel go={go} />
+    case "QNT": return <QuantStatsPanel symbol={s} />
+    case "HRA": return <RegressionPanel symbol={s} />
+    case "BTST": return <BacktestPanel go={go} />
     case "WEEK": return <WeekPanel />
     case "DRV": return <DriversPanel />
     case "MKT": return <MarketBriefPanel go={go} />
@@ -71,7 +78,6 @@ function PanelBody({ p, i, go, run }: { p: Panel; i: number; go: (s: string, fn?
     case "CRED": return <UsFinancePanel initial="credit" />
     case "LIQ": return <UsFinancePanel initial="liq" />
     case "REC": return <UsFinancePanel initial="rec" />
-    case "SURP": return <SurprisesPanel go={go} initial="us" />
     case "VOL": return <MarketSentimentPanel initial="vol" />
     case "SENT": return <MarketSentimentPanel />
     case "BRDT": return <MarketSentimentPanel initial="breadth" />
@@ -120,41 +126,34 @@ function PanelBody({ p, i, go, run }: { p: Panel; i: number; go: (s: string, fn?
 function PanelView({ i, run }: { i: number; run: (cmd: string) => void }) {
   const p = useTerminal((s) => s.panels[i])
   const active = useTerminal((s) => s.active === i)
-  const { setActive, update, toggleMax } = useTerminal.getState()
-  const [sym, setSym] = useState(p.symbol)
-  useEffect(() => setSym(p.symbol), [p.symbol])
+  const { setActive, update, toggleMax, goBack, goForward } = useTerminal.getState()
   const def = FN[p.fn] ?? FN.HELP
   const go = useCallback((s: string, fn?: string) => {
     const f = (fn && FN[fn as FnCode] ? fn : p.fn) as FnCode
-    update(i, { symbol: s, fn: FN[f].symbol ? f : "GP" })
+    update(i, { symbol: s, fn: FN[f].symbol ? f : "OV" })
   }, [i, p.fn, update])
-  const commit = () => {
-    const r = resolveSymbol(sym)
-    if (r) update(i, { symbol: r.symbol })
-    else setSym(p.symbol)
-  }
   const nextLink = LINKS[(LINKS.indexOf(p.link) + 1) % LINKS.length]
   const [meta, setMeta] = useState<PanelMeta | null>(null)
   const report = useCallback((m: PanelMeta) => setMeta((o) => (o && o.at > m.at - 1000 && o.source && !m.source ? o : m)), [])
   useEffect(() => setMeta(null), [p.fn, p.symbol])
+  const title = p.fn === "MENU" ? `Menu · ${p.arg ?? ""}` : def.title
   return (
     <section className="t-panel" data-active={active ? "1" : "0"} onMouseDown={() => setActive(i)}>
       <header className="t-ph">
-        <select className="t-fn" value={p.fn} onChange={(e) => update(i, { fn: e.target.value as FnCode })} title={def.title} style={{ appearance: "none", cursor: "pointer" }}>
-          {def.hidden && <option value={p.fn}>{p.fn} · {def.title}</option>}
-          {groupsInOrder().map((g) => (
-            <optgroup key={g} label={g}>
-              {FUNCTIONS.filter((f) => f.group === g && !f.hidden).map((f) => <option key={f.code} value={f.code}>{f.code} · {f.title}</option>)}
-            </optgroup>
-          ))}
-        </select>
-        <button className="t-link" data-c={p.link} title={`Lien : ${p.link === "none" ? "aucun" : p.link} (clic pour changer)`} onClick={() => update(i, { link: nextLink })} />
-        {def.symbol && <input className="t-sym" value={sym} onChange={(e) => setSym(e.target.value.toUpperCase())} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} aria-label="Symbole du panneau" />}
-        <span className="t-title">{def.title}{def.equityOnly && p.symbol && !isEquity(resolveSymbol(p.symbol)) ? " · actions US uniquement" : ""}</span>
-        {meta && <span className="t-dim t-hide-sm" style={{ fontSize: 10, whiteSpace: "nowrap" }} title="Dernière mise à jour des données de ce panneau">{new Date(meta.at).toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" })}{meta.source ? ` · ${meta.source}` : ""}</span>}
+        <FnPicker value={p.fn} onPick={(fn) => update(i, { fn, ...(FN[fn].symbol && !p.symbol ? { symbol: "EURUSD" } : {}) })} />
+        <button className="t-link" data-c={p.link} title={`Lien : ${p.link === "none" ? "aucun" : p.link} (clic pour changer) · les panneaux de même couleur suivent le même symbole`} onClick={() => update(i, { link: nextLink })} />
+        {def.symbol && <SymbolInput value={p.symbol} onCommit={(s) => update(i, { symbol: s })} />}
+        <span className="t-title" title={def.help}>{title}{def.equityOnly && p.symbol && !isEquity(resolveSymbol(p.symbol)) ? " · actions US uniquement" : ""}</span>
+        {meta && <span className="t-meta t-hide-sm" title="Dernière mise à jour des données de ce panneau">{new Date(meta.at).toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" })}{meta.source ? ` · ${meta.source}` : ""}</span>}
+        <button className="t-ico" title="Écran précédent (Alt+←)" disabled={!p.back?.length} onClick={() => goBack(i)}>◀</button>
+        <button className="t-ico" title="Écran suivant (Alt+→)" disabled={!p.fwd?.length} onClick={() => goForward(i)}>▶</button>
         <button className="t-ico" title="Agrandir (Alt+M)" onClick={() => toggleMax(i)}>⤢</button>
       </header>
-      <div className="t-pb"><PanelMetaCtx.Provider value={report}><PanelBody p={p} i={i} go={go} run={run} /></PanelMetaCtx.Provider></div>
+      <div className="t-pb">
+        <PanelMetaCtx.Provider value={report}>
+          <PanelBoundary key={`${p.fn}:${p.symbol}:${p.arg ?? ""}`} label={p.fn}><PanelBody p={p} i={i} go={go} run={run} /></PanelBoundary>
+        </PanelMetaCtx.Provider>
+      </div>
     </section>
   )
 }
@@ -175,20 +174,34 @@ function TickerStrip({ onPick }: { onPick: (s: string) => void }) {
   )
 }
 
-/** Barre de favoris : clic = ouvrir dans le panneau actif, clic droit = retirer, ＋ = ajouter l'écran du panneau actif. */
-function FavoritesBar({ run }: { run: (cmd: string) => void }) {
+/**
+ * Barre de navigation unique : touches de secteur (comme les touches jaunes d'un clavier Bloomberg) puis favoris.
+ * Secteur : ouvre le menu de la classe d'actifs. Favori : clic = ouvrir, clic droit = retirer, ＋ = ajouter l'écran actif.
+ */
+function NavBar({ run }: { run: (cmd: string) => void }) {
+  const update = useTerminal((s) => s.update)
+  const cur = useTerminal((s) => s.panels[s.active])
   const favorites = useTerminal((s) => s.favorites)
-  const current = useTerminal((s) => s.panels[s.active]?.fn)
   const setFavorites = useTerminal((s) => s.setFavorites)
   return (
-    <div className="t-favs" aria-label="Favoris">
-      {favorites.filter((f) => FN[f]).map((f) => (
-        <button key={f} className="t-btn" data-on={f === current ? "1" : "0"} title={`${FN[f].title} · clic droit : retirer des favoris`} onClick={() => run(f)} onContextMenu={(e) => { e.preventDefault(); setFavorites(favorites.filter((x) => x !== f)) }}>
-          <b>{f}</b><span className="t-hide-sm">{FN[f].title}</span>
-        </button>
-      ))}
-      {current && !favorites.includes(current) && <button className="t-btn t-fav-add" title="Ajouter l'écran du panneau actif aux favoris" onClick={() => setFavorites([...favorites, current])}>＋ {current}</button>}
-    </div>
+    <nav className="t-nav" aria-label="Classes d'actifs et favoris">
+      <div className="t-sectors">
+        {SECTORS.map((k) => (
+          <button key={k.key} className="t-key" data-on={cur?.fn === "MENU" && cur.arg === k.group ? "1" : "0"} title={`Menu ${k.group}`}
+            onClick={() => update(useTerminal.getState().active, { fn: "MENU", arg: k.group })}>
+            <b>{k.key}</b><span className="t-hide-sm">{k.label}</span>
+          </button>
+        ))}
+      </div>
+      <div className="t-favs" aria-label="Favoris">
+        {favorites.filter((f) => FN[f]).map((f) => (
+          <button key={f} className="t-btn" data-on={f === cur?.fn ? "1" : "0"} title={`${FN[f].title} · clic droit : retirer des favoris`} onClick={() => run(f)} onContextMenu={(e) => { e.preventDefault(); setFavorites(favorites.filter((x) => x !== f)) }}>
+            <b>{f}</b>
+          </button>
+        ))}
+        {cur && cur.fn !== "MENU" && !favorites.includes(cur.fn) && <button className="t-btn t-fav-add" title="Ajouter l'écran du panneau actif aux favoris" onClick={() => setFavorites([...favorites, cur.fn])}>＋ {cur.fn}</button>}
+      </div>
+    </nav>
   )
 }
 
@@ -198,7 +211,7 @@ const SESSIONS: { name: string; tz: string; open: number; close: number }[] = [
   { name: "New York", tz: "America/New_York", open: 9 * 60 + 30, close: 16 * 60 },
 ]
 
-function StatusBar() {
+function StatusBar({ run }: { run: (cmd: string) => void }) {
   const [now, setNow] = useState<Date | null>(null)
   useEffect(() => { setNow(new Date()); const t = setInterval(() => setNow(new Date()), 15_000); return () => clearInterval(t) }, [])
   if (!now) return <div className="t-status" />
@@ -213,7 +226,8 @@ function StatusBar() {
     <footer className="t-status">
       <span>Paris <b>{t("Europe/Paris")}</b></span>
       {SESSIONS.map((s) => <span key={s.name} className="t-hide-sm"><span className="t-dot" data-on={isOpen(s) ? "1" : "0"} />{s.name} <b>{t(s.tz)}</b></span>)}
-      <span style={{ marginLeft: "auto" }} className="t-hide-sm">HELP : aide · / : commande · Alt+1-4 : panneau · Alt+M : agrandir · clic droit sur un favori : retirer</span>
+      <SourcesDot onOpen={() => run("STAT")} />
+      <span style={{ marginLeft: "auto" }} className="t-hide-sm">/ commande · Alt+1-4 panneau · Alt+← → historique · Alt+M agrandir · HELP aide</span>
     </footer>
   )
 }
@@ -313,8 +327,27 @@ function useSetupWatcher(push: (m: string) => void) {
   }, [push])
 }
 
+/**
+ * Préchargement pendant les temps morts : les écrans lents les plus utilisés sont demandés un par un après l'ouverture,
+ * pour qu'ils s'affichent sans attente (le serveur garde aussi le résultat en cache).
+ */
+const PREFETCH = ["mkt", "calendar", "wb", "wirp", "cb", "csm", "bias", "fxf?s=EURUSD", "ov?s=EURUSD", "ov?s=NAS100", "ov?s=XAUUSD"]
+function usePrefetch() {
+  useEffect(() => {
+    let stop = false
+    const idle = (fn: () => void) => ("requestIdleCallback" in window ? (window as Window & { requestIdleCallback: (f: () => void) => void }).requestIdleCallback(fn) : setTimeout(fn, 1500))
+    const t = setTimeout(() => idle(async () => {
+      const st = useTerminal.getState()
+      const mine = st.panels.filter((p) => p.symbol).map((p) => `ov?s=${p.symbol}`)
+      for (const u of [...new Set([...PREFETCH, ...mine])]) { if (stop) return; await prefetchApi(`/api/terminal/data/${u}`) }
+    }), 4000)
+    return () => { stop = true; clearTimeout(t) }
+  }, [])
+}
+
 export function TerminalApp() {
-  const { panels, active, layout, maximized, history } = useTerminal()
+  const { panels, active, layout, maximized, history, split } = useTerminal()
+  const gridRef = useRef<HTMLElement>(null)
   const { update, setActive, setLayout, toggleMax, pushHistory, reset } = useTerminal.getState()
   const [hydrated, setHydrated] = useState(false)
   const [cmd, setCmd] = useState("")
@@ -330,6 +363,7 @@ export function TerminalApp() {
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 8000)
   }, [])
   useAlertWatcher(push)
+  usePrefetch()
   useSetupWatcher(push)
 
   const run = useCallback((raw: string) => {
@@ -338,7 +372,8 @@ export function TerminalApp() {
     const st = useTerminal.getState()
     const p = st.panels[st.active]
     let fn = c.fn ?? p.fn
-    if (!c.fn && c.symbol && !FN[p.fn].symbol) fn = "GP"
+    // Un symbole seul garde l'écran du panneau s'il s'applique à un symbole, sinon ouvre la fiche instrument (ticker <GO>)
+    if (!c.fn && c.symbol && !FN[p.fn].symbol) fn = "OV"
     if (c.symbol && FN[fn].equityOnly && !isEquity(resolveSymbol(c.symbol))) push(`${FN[fn].code} : réservé aux actions US.`)
     update(st.active, { fn, ...(c.symbol ? { symbol: c.symbol } : FN[fn].symbol && !p.symbol ? { symbol: "EURUSD" } : {}), ...(c.tf ? { tf: c.tf } : {}) })
     pushHistory(raw.trim().toUpperCase())
@@ -353,6 +388,7 @@ export function TerminalApp() {
       if ((e.key === "k" && (e.metaKey || e.ctrlKey)) || (e.key === "/" && !typing)) { e.preventDefault(); inputRef.current?.focus(); return }
       if (e.altKey && /^Digit[1-4]$/.test(e.code)) { e.preventDefault(); setActive(+e.code.slice(5) - 1); return }
       if (e.altKey && e.code === "KeyM") { e.preventDefault(); toggleMax(useTerminal.getState().active) }
+      if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight") && !typing) { e.preventDefault(); const st = useTerminal.getState(); (e.key === "ArrowLeft" ? st.goBack : st.goForward)(st.active) }
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
@@ -369,7 +405,7 @@ export function TerminalApp() {
           <input
             ref={inputRef}
             value={cmd}
-            placeholder={`Commande pour le panneau ${active + 1} : EURUSD GP 15M, XAUUSD THES, JRNL, BOT, HELP…`}
+            placeholder={`Panneau ${active + 1} : un symbole (NAS100) ouvre sa fiche · NAS100 GP 15M · XAUUSD QNT · WB · BOT · HELP`}
             onChange={(e) => { setCmd(e.target.value.replace(/^\/+/, "")); setSel(-1) }}
             onFocus={() => setFocus(true)}
             onBlur={() => setTimeout(() => setFocus(false), 150)}
@@ -405,12 +441,13 @@ export function TerminalApp() {
           <button className="t-btn" onClick={async () => { await fetch("/api/auth/logout", { method: "POST" }); location.href = "/login" }} title="Se déconnecter">Déconnexion</button>
         </div>
       </div>
-      <TickerStrip onPick={(s) => update(useTerminal.getState().active, { symbol: s, fn: FN[panels[active].fn].symbol ? panels[active].fn : "GP" })} />
-      <FavoritesBar run={run} />
-      <main className="t-grid" data-l={count}>
+      <TickerStrip onPick={(s) => update(useTerminal.getState().active, { symbol: s, fn: FN[panels[active].fn].symbol ? panels[active].fn : "OV" })} />
+      <NavBar run={run} />
+      <main ref={gridRef} className="t-grid" data-l={count} style={{ ["--t-gt" as string]: gridTemplate(count, split) }}>
         {shown.map((i) => <PanelView key={i} i={i} run={run} />)}
+        {maximized == null && <Splitters layout={count} gridRef={gridRef} />}
       </main>
-      <StatusBar />
+      <StatusBar run={run} />
       <div className="t-toast">{toasts.map((t) => <div key={t.id}>{t.text}</div>)}</div>
     </div>
   )

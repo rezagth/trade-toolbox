@@ -441,3 +441,41 @@ export async function yahooHourlyRaw(ticker: string): Promise<Bar[]> {
   for (const b of recent) m.set(b.t, b)
   return [...m.values()].sort((a, z) => a.t - z.t)
 }
+
+/**
+ * Historique journalier long (10 ans) pour les statistiques quant : Yahoo (gardé 6 h en mémoire et en base),
+ * sinon les 2 ans du graphique. Le dernier jour est remplacé par le dernier cours connu.
+ */
+export async function dailyHistory(input: string): Promise<{ bars: Bar[]; source: Source | null; error?: string }> {
+  const info = resolveSymbol(input)
+  if (!info) return { bars: [], source: null, error: "Symbole invalide" }
+  return memo(`d10y:${info.symbol}`, (r: { source: Source | null }) => (r.source ? 6 * 3_600_000 : 60_000), async () => {
+    const dbKey = `term:d10y:${info.symbol}`
+    const errors: string[] = []
+    try {
+      if (Date.now() < yahooCooldownUntil) throw new Error("Yahoo : limite de requêtes")
+      const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(info.yahoo)}?interval=1d&range=10y&includePrePost=false`
+      const res = await yahooSlot(() => fetch(url, { headers: { "User-Agent": UA, Accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(20000) }))
+      if (res.status === 429) { yahooCooldownUntil = Date.now() + 30_000; throw new Error("Yahoo : limite de requêtes (429)") }
+      if (!res.ok) throw new Error(`Yahoo : HTTP ${res.status}`)
+      const r = ((await res.json()) as YahooChart).chart?.result?.[0]
+      const q = r?.indicators?.quote?.[0] ?? {}
+      const bars: Bar[] = []
+      r?.timestamp?.forEach((t, i) => {
+        const o = q.open?.[i], h = q.high?.[i], l = q.low?.[i], c = q.close?.[i]
+        if (o != null && h != null && l != null && c != null && c > 0) bars.push({ t, o: +o.toPrecision(7), h: +h.toPrecision(7), l: +l.toPrecision(7), c: +c.toPrecision(7), v: 0 })
+      })
+      if (bars.length > 300) {
+        const out = { bars, source: "yahoo" as Source }
+        setCached(dbKey, out, 6 * 3_600_000).catch(() => {})
+        return out
+      }
+      throw new Error("Yahoo : historique journalier incomplet")
+    } catch (e) { errors.push((e as Error).message) }
+    const cachedOut = await getCached<{ bars: Bar[]; source: Source }>(dbKey)
+    if (cachedOut?.bars?.length) return cachedOut
+    const short = await getBars(info.symbol, "1d")
+    if (short.bars.length) return { bars: short.bars, source: short.source, error: `Historique long indisponible (${errors.join(" · ")}) : 2 ans seulement` }
+    return { bars: [], source: null, error: errors.join(" · ") || short.error }
+  })
+}

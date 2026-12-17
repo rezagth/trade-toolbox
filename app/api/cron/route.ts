@@ -10,7 +10,6 @@ import { warmBiasRows } from "@/lib/terminal/fxfund"
 import { warmViews } from "@/lib/terminal/views"
 import { runExecution } from "@/lib/terminal/exec"
 import { runShadow } from "@/lib/terminal/shadow"
-import { runSetupAlerts } from "@/lib/terminal/setup-alerts"
 
 export const dynamic = "force-dynamic"
 export const maxDuration = 300
@@ -24,7 +23,7 @@ function authorized(req: Request) {
   return got.length === want.length && timingSafeEqual(got, want)
 }
 
-/** Tâches planifiées : ?task=alerts (alertes de cours vers Telegram) ?task=brief (brief du matin vers Telegram) ou ?task=setup (alertes du setup, toutes les 5 minutes). */
+/** Tâches planifiées : ?task=alerts (alertes de cours vers Telegram) ?task=brief (brief du matin vers Telegram) ; ?task=setup est retirée (plus de signaux de setup) et répond sans rien faire. */
 export async function GET(req: Request) {
   if (!authorized(req)) return NextResponse.json({ error: "Non autorisé" }, { status: 401 })
   const task = new URL(req.url).searchParams.get("task") ?? "alerts"
@@ -38,11 +37,8 @@ export async function GET(req: Request) {
     const shadow = await runShadow().catch((e: Error) => ({ error: e.message }))
     return NextResponse.json({ ok: true, fired: fired.length, telegram: telegramReady(), biasRecorded: snap?.recorded ?? null, bot, views: views && { ...views, fxBias }, exec, shadow })
   }
-  // Alertes du setup et des annonces fortes, toutes les 5 minutes (cron-job.org) : rapide, rien d'autre.
-  if (task === "setup") {
-    const r = await runSetupAlerts()
-    return NextResponse.json({ ok: true, ...r })
-  }
+  // Ancienne tâche des alertes de setup (cron-job.org) : retirée avec les signaux ; répond sans erreur pour ne pas alerter le planificateur.
+  if (task === "setup") return NextResponse.json({ ok: true, retired: "Les alertes de setup ont été retirées : cette tâche peut être supprimée du planificateur." })
   if (task === "brief") {
     const { text, engine } = await morningBriefAi()
     const r = await sendTelegram(text)
