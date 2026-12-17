@@ -258,7 +258,7 @@ function JobDetail({ id, promoted, reload }: { id: string; promoted: Promoted[];
     return (
       <div className="t-err" style={{ marginTop: 8 }}>
         {job.error}
-        {!job.error?.includes("workflow") && <div><button className="t-btn" style={{ marginTop: 6 }} onClick={async () => { try { await postJson(API, { action: "retry", id }); again(); reload() } catch (e) { setMsg((e as Error).message) } }}>Relancer</button></div>}
+        {<div><button className="t-btn" style={{ marginTop: 6 }} onClick={async () => { try { await postJson(API, { action: "retry", id }); again(); reload() } catch (e) { setMsg((e as Error).message) } }}>Relancer</button></div>}
         {msg && <div>{msg}</div>}
       </div>
     )

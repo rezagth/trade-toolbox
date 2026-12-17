@@ -74,11 +74,15 @@ export async function createJob(q: LabRequest): Promise<Job> {
   return job
 }
 
-/** Relance un test resté en erreur de lancement (jeton ajouté entre-temps, GitHub indisponible…). */
+/**
+ * Relance un test en erreur (lancement refusé, machine GitHub en échec, données absentes…) : même demande, même total
+ * d'essais (une panne n'est pas un nouvel essai). Un test terminé ne se relance pas.
+ */
 export async function retryJob(id: string): Promise<Job> {
   const job = await kvGet<Job>(`${JOB}${id}`)
   if (!job) throw new Error("Test introuvable")
-  if (job.status !== "error" || job.dispatched) throw new Error("Seul un test qui n'a pas pu être lancé peut être relancé")
+  const lost = (job.status === "queued" || job.status === "running") && Date.now() - Date.parse(job.updatedAt ?? job.createdAt) > 40 * 60_000
+  if (job.status !== "error" && !lost) throw new Error("Seul un test en erreur peut être relancé")
   const dErr = await dispatch(id)
   const next: Job = { ...job, dispatched: !dErr, dispatchError: dErr, status: dErr ? "error" : "queued", error: dErr, updatedAt: new Date().toISOString() }
   await kvPut(`${JOB}${id}`, next)
