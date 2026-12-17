@@ -18,3 +18,9 @@ node_modules/
 *.db-journal
 *.tsbuildinfo
 .env*
+
+# Paquet de données du labo (à téléverser dans une release GitHub, jamais dans le dépôt)
+lab-data-*.tar.gz
+lab/data/
+lab/__pycache__/
+lab/engine/__pycache__/

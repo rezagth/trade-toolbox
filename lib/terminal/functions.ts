@@ -13,7 +13,7 @@ export type FnCode =
   | "NEWS" | "GEO" | "GPR" | "ELEC"
   | "GP" | "TA" | "DAY" | "SCAN" | "HOUR" | "SEAS"
   | "BIAS" | "THES" | "THJ" | "WEEK" | "COT"
-  | "QNT" | "HRA" | "CORR" | "DRV" | "EVTS" | "BTST" | "BOT" | "RSIM"
+  | "QNT" | "HRA" | "CORR" | "DRV" | "EVTS" | "LAB" | "BTST" | "BOT" | "RSIM"
   | "JRNL" | "PROP" | "PSY" | "REV" | "SETP" | "SIZE" | "ALRT" | "SMT" | "LIQM" | "ICT"
   | "AI" | "STAT" | "HELP"
 
@@ -98,6 +98,7 @@ export const FUNCTIONS: FnDef[] = [
   { code: "CORR", title: "Corrélations", group: "Quant et algo", symbol: false, help: "Matrice de corrélation des rendements journaliers" },
   { code: "DRV", title: "Moteurs des marchés", group: "Quant et algo", symbol: false, help: "Corrélation de tes marchés avec leurs moteurs (écarts de taux, dollar, taux réels, VIX, géopolitique) et résultats des poids lourds" },
   { code: "EVTS", title: "Étude d'événements", group: "Quant et algo", symbol: true, help: "Réaction de l'actif aux décisions de la Fed et à l'emploi américain, plus grosses séances" },
+  { code: "LAB", title: "Labo de backtest", group: "Quant et algo", symbol: false, help: "Ton historique de recherche (678 variantes, candidats, rapports) et de nouveaux tests lancés sur GitHub Actions avec ton moteur Python : grille de réglages, filtre anti-chance, ouverture unique de 2018-2026, suivi sans argent dans BOT" },
   { code: "BTST", title: "Backtests", group: "Quant et algo", symbol: false, help: "Résultats des backtests de tes stratégies par marché et par période (contrôle, sélection, validation)" },
   { code: "BOT", title: "Robot algorithmique", group: "Quant et algo", symbol: false, help: "35 règles de retour à la moyenne sur 14 marchés, calculées chaque soir : positions, résultats comparés au backtest, exécution sur le compte démo" },
   { code: "RSIM", title: "Simulateur Monte-Carlo", group: "Quant et algo", symbol: false, help: "Réussite, R, risque par trade : probabilité de passer ou de casser le compte" },
@@ -157,7 +158,7 @@ export function functionsFor(cls: string | null | undefined): FnDef[] {
 export const FN: Record<FnCode, FnDef> = Object.fromEntries(FUNCTIONS.map((f) => [f.code, f])) as Record<FnCode, FnDef>
 
 const NOISE = new Set(["US", "EQUITY", "CURNCY", "INDEX", "COMDTY", "GO", "<GO>"])
-const ALIASES: Record<string, FnCode> = { DRIVERS: "DRV", MOTEURS: "DRV", SEMAINE: "WEEK", WPLAN: "WEEK", SEANCE: "OV", POST: "OV", FICHEINSTR: "OV", DESCRIPTION: "OV", BONDS: "WB", OBLIG: "WB", OBLIGATIONS: "WB", WORLDBONDS: "WB", TAUX: "WB", RATES: "WB", QUANT: "QNT", STATS: "QNT", HVOL: "QNT", HVT: "QNT", REGRESSION: "HRA", BETA: "HRA", BACKTEST: "BTST", BT: "BTST", ALGO: "BOT", ECO: "USEC", SURP: "ESI", MENUS: "MENU", SECTEURS: "MENU", ROBOT: "BOT", SWING: "BOT", PAPER: "BOT", CHART: "GP", G: "GP", GIP: "GP", JOURNAL: "JRNL", J: "JRNL", SETUP: "SETP", TRACKER: "SMT", SIM: "RSIM", SIMU: "RSIM", CHEAT: "ICT", SMC: "ICT", LIQMAP: "LIQM", SETUPS: "SETP", PLAYBOOK: "SETP", ATLAS: "JRNL", MACRO: "USEC", SCREEN: "EQS", SCREENER: "EQS", ALERT: "ALRT", ALERTS: "ALRT", IA: "AI", BRIEF: "AI", "?": "HELP", AIDE: "HELP", WATCH: "W", MON: "W", YC: "GC", SECTORS: "SECT", INTRADAY: "DAY", INSIDERS: "INS", PEERS: "RV", COMP: "RV",
+const ALIASES: Record<string, FnCode> = { DRIVERS: "DRV", MOTEURS: "DRV", SEMAINE: "WEEK", WPLAN: "WEEK", SEANCE: "OV", POST: "OV", FICHEINSTR: "OV", DESCRIPTION: "OV", BONDS: "WB", OBLIG: "WB", OBLIGATIONS: "WB", WORLDBONDS: "WB", TAUX: "WB", RATES: "WB", QUANT: "QNT", STATS: "QNT", HVOL: "QNT", HVT: "QNT", REGRESSION: "HRA", BETA: "HRA", BACKTEST: "LAB", BT: "BTST", LABO: "LAB", RECHERCHE: "LAB", RESEARCH: "LAB", ALGO: "BOT", ECO: "USEC", SURP: "ESI", MENUS: "MENU", SECTEURS: "MENU", ROBOT: "BOT", SWING: "BOT", PAPER: "BOT", CHART: "GP", G: "GP", GIP: "GP", JOURNAL: "JRNL", J: "JRNL", SETUP: "SETP", TRACKER: "SMT", SIM: "RSIM", SIMU: "RSIM", CHEAT: "ICT", SMC: "ICT", LIQMAP: "LIQM", SETUPS: "SETP", PLAYBOOK: "SETP", ATLAS: "JRNL", MACRO: "USEC", SCREEN: "EQS", SCREENER: "EQS", ALERT: "ALRT", ALERTS: "ALRT", IA: "AI", BRIEF: "AI", "?": "HELP", AIDE: "HELP", WATCH: "W", MON: "W", YC: "GC", SECTORS: "SECT", INTRADAY: "DAY", INSIDERS: "INS", PEERS: "RV", COMP: "RV",
   STATUS: "STAT", SOURCES: "STAT", MORNING: "MKT", MATIN: "MKT", HEAT: "IMAP", HEATMAP: "IMAP", WORLD: "ECOW", MONDE: "ECOW", WECO: "ECOW", BC: "CB", FED: "CB",
   CPI: "INFL", INFLATION: "INFL", JOBS: "LAB", NFP: "LAB", EMPLOI: "LAB", GDP: "GROW", PIB: "GROW", HOUSING: "HOUS", CREDIT: "CRED",
   LIQUIDITY: "LIQ", RECESSION: "REC", FEAR: "SENT", FG: "SENT", BREADTH: "BRDT", RISKON: "SENT", SENTIMENT: "SENT", BRDTH: "BRDT", FX: "FXF", FXFUND: "FXF", STRENGTH: "CSM",

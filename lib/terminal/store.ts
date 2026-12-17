@@ -64,7 +64,7 @@ export const DEFAULT_WORKSPACES: Workspace[] = [
   { name: "Matin", layout: 4, panels: [P("MKT"), P("WEEK"), P("CAL"), P("DRV")] },
   { name: "Macro", layout: 4, panels: [P("WB"), P("WIRP"), P("CB"), P("ECOW")] },
   { name: "Analyse", layout: 4, panels: [P("OV", "NAS100", "1d", "amber"), P("GP", "NAS100", "4h", "amber"), P("THES", "NAS100", "1d", "amber"), P("GP", "NAS100", "15m", "amber")] },
-  { name: "Quant", layout: 4, panels: [P("QNT", "XAUUSD", "1d", "blue"), P("HRA", "XAUUSD", "1d", "blue"), P("BOT"), P("BTST")] },
+  { name: "Quant", layout: 4, panels: [P("QNT", "XAUUSD", "1d", "blue"), P("HRA", "XAUUSD", "1d", "blue"), P("BOT"), P("LAB")] },
   { name: "Revue", layout: 2, panels: [P("PROP"), P("JRNL"), P("PSY"), P("CAL")] },
 ]
 export const DEFAULT_MARKETS = ["US500", "NAS100", "US30", "EURUSD", "GBPUSD", "XAUUSD"]

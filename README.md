@@ -51,6 +51,7 @@ L'adresse `/` ouvre directement le terminal : les anciennes pages (tableau de bo
 | `EIA_API_KEY` | Stocks hebdomadaires de pétrole et de gaz (clé gratuite EIA, facultatif) |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Alertes et brief du matin sur téléphone (bot créé avec @BotFather, facultatif) |
 | `CRON_SECRET` | Protège `/api/cron` (16 caractères minimum). `?task=setup` (ancienne alerte de setup) ne fait plus rien : la tâche peut être retirée de cron-job.org. Le même secret, avec `APP_URL`, va dans les secrets GitHub Actions : le workflow `terminal-cron` vérifie les alertes toutes les 15 minutes, relève le biais du jour et envoie le brief à 7 h 15 (rédigé par Claude si `ANTHROPIC_API_KEY` est renseignée, sinon par règles) |
+| `LAB_GITHUB_TOKEN` | Labo de backtest (`LAB`) : jeton GitHub *fine-grained* limité à ce dépôt, permission Actions en lecture et écriture, pour lancer le workflow `lab-backtest` (voir `lab/README.md`). Facultatifs : `LAB_GITHUB_REPO`, `LAB_GITHUB_REF` |
 | `MARKET_DATA_DEMO` | `1` pour le mode démonstration (développement uniquement) |
 
 ## Développement

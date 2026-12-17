@@ -30,6 +30,7 @@ import { assetBiasView, marketBriefView } from "@/lib/terminal/views"
 import { getOverview } from "@/lib/terminal/overview"
 import { getQuantStats, getRegression } from "@/lib/terminal/quant-stats"
 import { getWorldBonds } from "@/lib/terminal/bonds"
+import { researchHistory } from "@/lib/terminal/lab/jobs"
 import { getWeeklyPlan } from "@/lib/terminal/weekly-plan"
 import { driversView, heavyEarningsView } from "@/lib/terminal/drivers"
 
@@ -47,6 +48,7 @@ const HANDLERS: Record<string, (q: URLSearchParams, userId: string) => Promise<u
   qnt: async (q) => getQuantStats(sym(q)),
   hra: async (q) => getRegression(sym(q), q.get("f") ?? "DXY", num(q, "w") ?? 60),
   wb: async () => getWorldBonds(),
+  research: async () => researchHistory(),
   wplan: async (q) => getWeeklyPlan(q.get("w") ?? undefined),
   drivers: async () => driversView(),
   heavyern: async () => heavyEarningsView(),

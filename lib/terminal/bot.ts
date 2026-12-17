@@ -58,6 +58,25 @@ export function allTrades(data: MarketData[]): BotTrade[] {
   return out.sort((a, b) => a.entryDate.localeCompare(b.entryDate))
 }
 
+/**
+ * Règles promues depuis le labo (écran LAB) : suivies en test sans argent, à part. Elles ne rejoignent JAMAIS les signaux,
+ * les positions ni l'exécution du robot (exec.ts ne lit que `open` et `signals`) ; ajouter une règle au robot reste une
+ * décision manuelle, dans le code.
+ */
+type LabPromoted = { id: string; market: string; rule: Rule; at: string; note: string; jobId: string }
+async function labRules(data: MarketData[]) {
+  const list = (await kvGet<LabPromoted[]>("lab:promoted").catch(() => null)) ?? []
+  return list.map((p) => {
+    const md = data.find((d) => d.key === p.market)
+    const m = MARKETS.find((x) => x.key === p.market)
+    if (!md || md.error || !m) return { ...p, name: m?.name ?? p.market, label: ruleLabel(p.rule), error: md?.error ?? "marché indisponible", open: [], forward: summary([]), replay: summary([]), replayFrom: null as string | null }
+    const all = runRule(md.days, p.rule, m.sp, m.fin, RULE_NAMES[p.rule.kind], p.market)
+    const since = p.at.slice(0, 10)
+    const fwd = all.filter((t) => t.entryDate >= since)
+    return { ...p, name: m.name, label: ruleLabel(p.rule), error: null, open: fwd.filter((t) => t.open), forward: summary(fwd), replay: summary(all), replayFrom: all[0]?.entryDate ?? null }
+  })
+}
+
 /** Valeurs du backtest (2019–2026, 35 règles) pour la comparaison. */
 function backtestRef() {
   const trades = BOT_RULES.reduce((s, r) => s + r.trades, 0)
@@ -111,6 +130,7 @@ async function compute() {
     forwardByGroup: byGroup(taken),
     replay: { from: replayFrom, ...summary(replay), perRule, byGroup: byGroup(replay) },
     backtest: backtestRef(),
+    lab: await labRules(data),
     // Entrées des 150 derniers jours (contrôle de la source de prix, voir shadow.ts).
     recentEntries: trades.filter((t) => t.entryDate >= new Date(Date.now() - 150 * 86_400_000).toISOString().slice(0, 10)).map((t) => ({ market: t.market, label: t.label, entryDate: t.entryDate, dir: t.dir, entry: t.entry, stop: t.stop })),
   }

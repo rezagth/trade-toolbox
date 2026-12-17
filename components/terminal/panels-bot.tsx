@@ -192,6 +192,8 @@ export function BotPanel() {
         Si le forex reste nettement sous les autres pendant le test, le robot réduit (sans forex) est le choix le plus sûr : même rendement par unité de risque sur 17 ans, pire baisse deux fois plus petite.
       </p>
 
+      <LabRules rows={d.lab} />
+
       <div className="t-h">Signaux de ce soir ({frDate(d.asOf)}) : entrée à la clôture</div>
       {d.signals.length ? <TradeRows rows={d.signals} kind="signal" /> : <div className="t-msg">Aucun nouveau signal ce soir.</div>}
 
@@ -258,5 +260,28 @@ export function BotPanel() {
       <ShadowBox />
       <CryptoPaperBox />
     </div>
+  )
+}
+
+/** Règles promues depuis le labo : test sans argent à part, jamais exécutées ni mêlées aux 35 règles. */
+function LabRules({ rows }: { rows: BotState["lab"] }) {
+  if (!rows?.length) return null
+  return (
+    <>
+      <div className="t-h">Règles du labo en test sans argent ({rows.length})</div>
+      <p className="t-dim">Promues depuis LAB. Elles sont suivies à part : elles ne s&apos;ajoutent ni aux signaux, ni aux positions, ni à l&apos;exécution du robot. Le rejeu porte sur l&apos;historique disponible ; le test réel commence à la date de promotion.</p>
+      <table className="t-table">
+        <thead><tr><th className="l">Marché</th><th className="l">Règle</th><th>Depuis</th><th>Trades</th><th>Espérance</th><th>Total</th><th>Ouvertes</th><th>Rejeu : trades</th><th>Rejeu : espérance</th></tr></thead>
+        <tbody>
+          {rows.map((x) => (
+            <tr key={x.id}>
+              <td className="l t-amber">{x.name}</td><td className="l">{x.label}{x.error ? <span className="t-down"> · {x.error}</span> : null}</td><td>{frDate(x.at.slice(0, 10))}</td>
+              <td>{x.forward.trades}</td><td className={tone(x.forward.exp)}>{r2(x.forward.exp)}</td><td className={tone(x.forward.total)}>{r2(x.forward.total)}</td><td>{x.open.length}</td>
+              <td>{x.replay.trades}</td><td className={tone(x.replay.exp)}>{r2(x.replay.exp)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
   )
 }

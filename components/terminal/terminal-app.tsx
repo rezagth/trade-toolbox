@@ -23,6 +23,7 @@ import { BotPanel } from "./panels-bot"
 import { MenuPanel, OverviewPanel } from "./panels-overview"
 import { WorldBondsPanel } from "./panels-bonds"
 import { BacktestPanel, QuantStatsPanel, RegressionPanel } from "./panels-quant"
+import { LabPanel } from "./panels-lab"
 import { WeekPanel } from "./panels-week"
 import { DriversPanel } from "./panels-drivers"
 import { GprPanel, RegimePanel } from "./panels-macroadv"
@@ -61,6 +62,7 @@ function PanelBody({ p, i, go, run }: { p: Panel; i: number; go: (s: string, fn?
     case "QNT": return <QuantStatsPanel symbol={s} />
     case "HRA": return <RegressionPanel symbol={s} />
     case "BTST": return <BacktestPanel go={go} />
+    case "LAB": return <LabPanel />
     case "WEEK": return <WeekPanel />
     case "DRV": return <DriversPanel />
     case "MKT": return <MarketBriefPanel go={go} />
