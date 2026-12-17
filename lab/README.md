@@ -15,7 +15,7 @@ résultat revient dans le terminal. Aucun serveur à payer.
 |---|---|
 | `engine/research_v12.py`, `engine/data_v12.py` | Copie **inchangée** du moteur de `backtest-smc` (recherche v12) |
 | `run.py` | Point d'entrée : lit une demande JSON, renvoie les résultats JSON |
-| `requirements.txt` | Versions figées (celles de `backtest-smc/.venv`, Python 3.9) |
+| `requirements.txt` | Versions figées (celles de `backtest-smc/.venv`) ; le workflow utilise Python 3.12 (3.9 n'existe plus sur les machines GitHub), mêmes résultats vérifiés |
 | `lab-workflow.yml` | Le workflow lancé par le terminal : à placer dans `.github/workflows/lab.yml` (étape 0 ci-dessous) |
 | `../lib/terminal/lab/` | Catalogue des stratégies, file des tests, historique de recherche (`research.json`) |
 
@@ -51,7 +51,7 @@ Seul écart connu : XLE a été retéléchargé le 15/12/2026, d'où 0,590 au li
 
 ```bash
 cd lab && tar -xzf ../lab-data-v12.tar.gz      # crée lab/data/v12
-python3.9 -m venv .venv && .venv/bin/pip install -r requirements.txt
+python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt
 echo '{"strategy":"rsi2","universe":"robot","grid":[{"th":5,"sides":"long","k":2}]}' > /tmp/job.json
 .venv/bin/python run.py /tmp/job.json /tmp/result.json
 ```
