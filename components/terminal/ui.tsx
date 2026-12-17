@@ -193,7 +193,8 @@ export function Gauge({ pct, color }: { pct: number; color?: string }) {
 /** Rendu Markdown minimal et sûr (titres, listes, gras, italique, code) : aucun HTML injecté. */
 export function Markdown({ text }: { text: string }) {
   const inline = (s: string, k: string): ReactNode[] =>
-    s.split(/(\*\*[^*]+\*\*|`[^`]+`|_[^_]+_|\*[^*]+\*)/g).map((part, i) => {
+    // italique : _texte_ seulement hors d'un mot (un nom de fichier comme candidats_oos_corrige.csv reste intact)
+    s.split(/(\*\*[^*]+\*\*|`[^`]+`|(?<![\w])_[^_\s][^_]*_(?![\w])|\*[^*\s][^*]*\*)/g).map((part, i) => {
       if (/^\*\*[^*]+\*\*$/.test(part)) return <strong key={k + i}>{part.slice(2, -2)}</strong>
       if (/^`[^`]+`$/.test(part)) return <code key={k + i}>{part.slice(1, -1)}</code>
       if (/^(_[^_]+_|\*[^*]+\*)$/.test(part)) return <em key={k + i}>{part.slice(1, -1)}</em>
@@ -201,12 +202,27 @@ export function Markdown({ text }: { text: string }) {
     })
   const blocks: ReactNode[] = []
   let list: string[] = []
+  let table: string[][] = []
+  const cells = (t: string) => t.replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim())
   const flush = (key: string) => {
     if (list.length) blocks.push(<ul key={key}>{list.map((l, i) => <li key={i}>{inline(l, `${key}-${i}-`)}</li>)}</ul>)
     list = []
+    if (table.length) {
+      const [head, ...rows] = table
+      blocks.push(
+        <table key={`${key}t`} className="t-table" style={{ margin: "6px 0", width: "auto" }}>
+          <thead><tr>{head.map((c, j) => <th key={j} className={j ? undefined : "l"}>{inline(c, `${key}h${j}`)}</th>)}</tr></thead>
+          <tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} className={j ? undefined : "l"}>{inline(c, `${key}c${i}-${j}`)}</td>)}</tr>)}</tbody>
+        </table>,
+      )
+      table = []
+    }
   }
   text.split("\n").forEach((line, i) => {
     const t = line.trim()
+    // tableau : lignes « | a | b | » consécutives ; la ligne de séparation |---| est ignorée
+    if (/^\|.*\|$/.test(t)) { if (!/^\|[\s:|-]+\|$/.test(t)) table.push(cells(t)); return }
+    if (table.length) flush(`t${i}`)
     if (/^[-*•]\s+/.test(t) || /^\d+[.)]\s+/.test(t)) { list.push(t.replace(/^([-*•]|\d+[.)])\s+/, "")); return }
     flush(`l${i}`)
     if (!t) return
