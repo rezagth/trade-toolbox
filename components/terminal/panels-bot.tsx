@@ -3,7 +3,8 @@
 import type { BotState } from "@/lib/terminal/bot"
 import { GROUP_REF } from "@/lib/terminal/bot-calc"
 import type { getCryptoPaper } from "@/lib/terminal/crypto-paper"
-import { DECISION, decisionFor } from "@/lib/terminal/exec-calc"
+import { DECISION, decisionFor, RISK_PCT } from "@/lib/terminal/exec-calc"
+import type { StocksPaperState } from "@/lib/terminal/stocks-paper"
 import type { getMonthlyReport } from "@/lib/terminal/exec"
 import type { ShadowReport } from "@/lib/terminal/shadow"
 import { ErrorBox, fmt, fmtSigned, Kpi, Loading, tone, useApi } from "./ui"
@@ -194,6 +195,8 @@ export function BotPanel() {
 
       <LabRules rows={d.lab} />
 
+      <StocksPaper robot={d} />
+
       <div className="t-h">Signaux de ce soir ({frDate(d.asOf)}) : entrée à la clôture</div>
       {d.signals.length ? <TradeRows rows={d.signals} kind="signal" /> : <div className="t-msg">Aucun nouveau signal ce soir.</div>}
 
@@ -282,6 +285,62 @@ function LabRules({ rows }: { rows: BotState["lab"] }) {
           ))}
         </tbody>
       </table>
+    </>
+  )
+}
+
+type ST = StocksPaperState["open"][number]
+const pc2 = (v: number | null | undefined) => (v == null ? "—" : `${fmtSigned(v, 2)} %`)
+
+/**
+ * Test sans argent n° 2 : IBS sur 99 grosses actions US, à côté du robot. Beaucoup de petits trades corrélés : le
+ * tableau montre aussi les positions ouvertes en même temps et la pire journée, convertis en % du compte.
+ */
+function StocksPaper({ robot }: { robot: BotState }) {
+  const { data: s, error } = useApi<StocksPaperState>("/api/terminal/data/stockspaper", 600_000)
+  const head = <div className="t-h">Test sans argent n° 2 : IBS sur 99 actions US (en plus du robot)</div>
+  if (error) return <>{head}<ErrorBox error={error} /></>
+  if (!s) return <>{head}<Loading text="Chargement de 99 historiques d'actions (la première fois, jusqu'à une minute)…" /></>
+  const f = s.forward, r = s.replay
+  const robotPm = robot.forward.perMonth, stockPm = f.perMonth
+  const both = robotPm != null || stockPm != null ? (robotPm ?? 0) + (stockPm ?? 0) : null
+  const bothPct = robotPm != null || stockPm != null ? (robotPm ?? 0) * RISK_PCT + (stockPm ?? 0) * s.riskPct : null
+  const row = (t: ST, closed: boolean) => (
+    <tr key={`${t.market}-${t.entryDate}`}>
+      <td className="l t-amber">{t.market}</td><td>{frDate(t.entryDate)}</td><td>{px(t.entry)}</td><td>{px(t.stop)}</td>
+      {closed ? <><td>{frDate(t.exitDate)}</td><td className={tone(t.r)}>{r2(t.r)}</td></> : <><td className={tone(t.r)}>{r2(t.r)}</td><td className="t-muted">{t.nights} j</td></>}
+    </tr>
+  )
+  return (
+    <>
+      {head}
+      <div className="t-box" style={{ marginBottom: 8 }}>
+        Règle (recherche v12) : achat à la clôture quand elle est dans les 10 % bas de la bougie du jour (IBS &lt; 0,1), stop 2 ATR, sortie à la clôture qui dépasse le plus haut de la veille, 10 jours au plus.
+        Même code que le robot ; frais : 0,10 % par trade et financement de nuit. Test commencé le <b>{frDate(s.start?.date)}</b> ; dernier jour clôturé : <b>{frDate(s.asOf)}</b> ; {s.universe.ok} actions sur {s.universe.total} chargées.
+        {" "}Aucun ordre n&apos;est passé. Risque proposé : <b>{fmt(s.riskPct, 2)} % par trade</b> (contre {fmt(RISK_PCT, 2)} % pour le robot), parce que les positions sont nombreuses et toutes sur Wall Street.
+      </div>
+      <div className="t-kpis">
+        <Kpi label="Trades clôturés depuis le début" value={f.trades} sub={`repère ≈ ${s.ref.tradesPerMonth} par mois`} />
+        <Kpi label="Espérance par trade" value={r2(f.exp)} cls={tone(f.exp)} sub={`repère ${s.ref.period} : ${r2(s.ref.exp)}`} />
+        <Kpi label="R par mois" value={r2(f.perMonth)} cls={tone(f.perMonth)} sub={`repère ≈ ${fmt(s.ref.rPerMonth, 1)} R · à ${fmt(s.riskPct, 2)} % : ${pc2(f.pctPerMonth)}`} />
+        <Kpi label="Positions ouvertes" value={s.openRisk.positions} sub={`risque engagé ${fmt(s.openRisk.pct, 2)} % du compte`} />
+        <Kpi label="Pire journée" value={r2(f.worstDayR)} cls="t-down" sub={`${pc2(f.worstDayPct)} du compte${f.worstDate ? ` · ${frDate(f.worstDate)}` : ""}`} />
+        <Kpi label="Robot + actions, par mois" value={both == null ? "—" : r2(both)} cls={tone(both)} sub={bothPct == null ? "en attente de trades clos" : `${pc2(bothPct)} du compte (objectif : 5 R)`} />
+      </div>
+      <table className="t-table" style={{ marginTop: 8 }}>
+        <thead><tr><th className="l">Rejeu sur l&apos;historique chargé (≈ 2 ans, même code)</th><th>Trades</th><th>Gagnants</th><th>Espérance</th><th>R / mois</th><th>% / mois</th><th>Pire baisse</th><th>Positions simultanées (max / moy.)</th><th>Pire journée</th></tr></thead>
+        <tbody><tr>
+          <td className="l t-muted">depuis le {frDate(r.from)}</td><td>{r.trades}</td><td>{pct(r.hit)}</td><td className={tone(r.exp)}>{r2(r.exp)}</td>
+          <td className={tone(r.perMonth)}>{r2(r.perMonth)}</td><td className={tone(r.pctPerMonth)}>{pc2(r.pctPerMonth)}</td>
+          <td className="t-down">{fmt(r.maxDrawdownR, 1)} R · {pc2(-r.maxDrawdownPct)}</td><td>{r.concurrency.max} / {fmt(r.concurrency.avg, 1)}</td><td className="t-down">{r2(r.worstDayR)} · {pc2(r.worstDayPct)}</td>
+        </tr></tbody>
+      </table>
+      <p className="t-dim">Le rejeu porte sur des années que la recherche avait déjà vues : il vérifie le code, il ne prouve rien. La preuve, ce sont les mois de test à partir du {frDate(s.start?.date)}. À surveiller : le nombre de positions ouvertes en même temps et la pire journée, qui disent si ce test est compatible avec les limites de ta prop firm.</p>
+      {s.signals.length > 0 && <><div className="t-h">Signaux de ce soir ({s.signals.length})</div><table className="t-table"><thead><tr><th className="l">Action</th><th>Entrée</th><th>Prix</th><th>Stop</th><th>Latent</th><th>Durée</th></tr></thead><tbody>{s.signals.map((t) => row(t, false))}</tbody></table></>}
+      <div className="t-h">Positions virtuelles ouvertes ({s.open.length})</div>
+      {s.open.length ? <table className="t-table"><thead><tr><th className="l">Action</th><th>Entrée</th><th>Prix</th><th>Stop</th><th>Latent</th><th>Durée</th></tr></thead><tbody>{s.open.map((t) => row(t, false))}</tbody></table> : <div className="t-msg">Aucune position ouverte.</div>}
+      {s.closed.length > 0 && <><div className="t-h">Derniers trades clos</div><table className="t-table"><thead><tr><th className="l">Action</th><th>Entrée</th><th>Prix</th><th>Stop</th><th>Sortie</th><th>Résultat</th></tr></thead><tbody>{s.closed.slice(0, 30).map((t) => row(t, true))}</tbody></table></>}
+      {s.universe.errors.length > 0 && <p className="t-dim">Non chargées : {s.universe.errors.map((e) => e.symbol).join(", ")}.</p>}
     </>
   )
 }

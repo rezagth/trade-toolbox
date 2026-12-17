@@ -6,6 +6,7 @@ import { sendTelegram, telegramReady } from "@/lib/terminal/notify"
 import { archiveCalendar } from "@/lib/terminal/macro-adv"
 import { snapshotAllBias } from "@/lib/terminal/bias"
 import { snapshotBot } from "@/lib/terminal/bot"
+import { snapshotStocks } from "@/lib/terminal/stocks-paper"
 import { warmBiasRows } from "@/lib/terminal/fxfund"
 import { warmViews } from "@/lib/terminal/views"
 import { runExecution } from "@/lib/terminal/exec"
@@ -31,11 +32,13 @@ export async function GET(req: Request) {
     // Le tableau des biais forex est recalculé d'abord : l'archivage des biais et les fiches s'en servent.
     const fxBias = await warmBiasRows()
     const [fired, , snap, bot, views] = await Promise.all([checkAlerts(), archiveCalendar().catch(() => null), snapshotAllBias().catch(() => null), snapshotBot().catch(() => null), warmViews().catch(() => null)])
+    // Test sans argent n° 2 (IBS sur actions US) : signaux du dernier soir figés une fois par jour
+    const stocks = await snapshotStocks().catch((e: Error) => ({ error: e.message }))
     // Exécution du robot sur le compte démo (ne fait rien hors de la fenêtre du soir, ni deux fois le même soir).
     const exec = await runExecution().catch((e: Error) => ({ ran: false, reason: e.message }))
     // Contrôle de la source de prix : signaux recalculés sur les prix de Capital.com, sans ordre (après l'exécution).
     const shadow = await runShadow().catch((e: Error) => ({ error: e.message }))
-    return NextResponse.json({ ok: true, fired: fired.length, telegram: telegramReady(), biasRecorded: snap?.recorded ?? null, bot, views: views && { ...views, fxBias }, exec, shadow })
+    return NextResponse.json({ ok: true, fired: fired.length, telegram: telegramReady(), biasRecorded: snap?.recorded ?? null, bot, stocks, views: views && { ...views, fxBias }, exec, shadow })
   }
   // Ancienne tâche des alertes de setup (cron-job.org) : retirée avec les signaux ; répond sans erreur pour ne pas alerter le planificateur.
   if (task === "setup") return NextResponse.json({ ok: true, retired: "Les alertes de setup ont été retirées : cette tâche peut être supprimée du planificateur." })
