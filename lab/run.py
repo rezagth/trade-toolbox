@@ -25,6 +25,7 @@ import numpy as np
 import pandas as pd
 
 HERE = Path(__file__).resolve().parent
+CALLER_CWD = Path.cwd()             # les chemins passés en argument sont relatifs au dossier d'appel
 os.chdir(HERE)                      # le moteur lit data/v12 en chemin relatif
 sys.path.insert(0, str(HERE / "engine"))
 
@@ -224,8 +225,9 @@ if __name__ == "__main__":
     if len(sys.argv) != 3:
         print(__doc__)
         sys.exit(2)
+    job_arg, out_arg = (str(p if p.is_absolute() else CALLER_CWD / p) for p in map(Path, sys.argv[1:3]))
     try:
-        main(sys.argv[1], sys.argv[2])
+        main(job_arg, out_arg)
     except Exception as e:  # le terminal affiche l'erreur telle quelle
-        Path(sys.argv[2]).write_text(json.dumps({"error": f"{type(e).__name__}: {e}", "trace": traceback.format_exc()[-2000:]}, ensure_ascii=False))
+        Path(out_arg).write_text(json.dumps({"error": f"{type(e).__name__}: {e}", "trace": traceback.format_exc()[-2000:]}, ensure_ascii=False))
         sys.exit(1)
