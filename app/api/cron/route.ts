@@ -11,6 +11,7 @@ import { warmBiasRows } from "@/lib/terminal/fxfund"
 import { warmViews } from "@/lib/terminal/views"
 import { runExecution } from "@/lib/terminal/exec"
 import { runStocksExecution } from "@/lib/terminal/exec-stocks"
+import { monthlyReview, snapshotEquity } from "@/lib/terminal/investor"
 import { runShadow } from "@/lib/terminal/shadow"
 
 export const dynamic = "force-dynamic"
@@ -39,9 +40,12 @@ export async function GET(req: Request) {
     const exec = await runExecution().catch((e: Error) => ({ ran: false, reason: e.message }))
     // Stratégie actions sur le compte démo : un passage par séance, juste avant la clôture de New York (15 h 30 → 15 h 58).
     const execStocks = await runStocksExecution().catch((e: Error) => ({ ran: false, reason: e.message }))
+    // Fiche investisseur : relevé quotidien de la valeur du compte, puis bilan mensuel sur Telegram (une fois par mois)
+    const equity = await snapshotEquity().catch((e: Error) => ({ recorded: false, reason: e.message }))
+    const review = await monthlyReview().catch((e: Error) => ({ sent: false, reason: e.message }))
     // Contrôle de la source de prix : signaux recalculés sur les prix de Capital.com, sans ordre (après l'exécution).
     const shadow = await runShadow().catch((e: Error) => ({ error: e.message }))
-    return NextResponse.json({ ok: true, fired: fired.length, telegram: telegramReady(), biasRecorded: snap?.recorded ?? null, bot, stocks, views: views && { ...views, fxBias }, exec, execStocks, shadow })
+    return NextResponse.json({ ok: true, fired: fired.length, telegram: telegramReady(), biasRecorded: snap?.recorded ?? null, bot, stocks, views: views && { ...views, fxBias }, exec, execStocks, equity, review, shadow })
   }
   // Ancienne tâche des alertes de setup (cron-job.org) : retirée avec les signaux ; répond sans erreur pour ne pas alerter le planificateur.
   if (task === "setup") return NextResponse.json({ ok: true, retired: "Les alertes de setup ont été retirées : cette tâche peut être supprimée du planificateur." })

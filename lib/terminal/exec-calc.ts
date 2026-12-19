@@ -14,6 +14,29 @@ import { FX_MARKETS } from "./bot-calc"
 export const PAPER_ONLY_MARKETS: ReadonlySet<string> = FX_MARKETS
 export const isPaperOnly = (market: string) => PAPER_ONLY_MARKETS.has(market)
 
+/**
+ * Plafonds de risque du portefeuille (décidés le 20/12/2026) : risque initial total des positions ouvertes (robot + actions)
+ * et part sur les actions américaines (Nasdaq, S&P 500, actions US), en % du solde. Sur 2010-2026, robot sans forex à 1 % :
+ * 10 % / 7 % coûtent ≈ 4 % du rendement (+1,41 R/mois au lieu de +1,47) et ramènent la pire baisse de 26 à 23 R, le pire mois
+ * de −21 à −18 R ; des plafonds plus serrés coûtaient bien plus (les signaux groupés après une chute sont les meilleurs).
+ */
+export const MAX_OPEN_RISK_PCT = 10
+export const MAX_US_RISK_PCT = 7
+export const US_EQUITY_MARKETS: ReadonlySet<string> = new Set(["NSXUSD", "SPXUSD"])
+export type OpenRisk = { riskPct: number; us: boolean }
+
+/** Le nouveau trade tient-il dans les plafonds ? (risques en % du solde) */
+export function riskCheck(open: OpenRisk[], add: OpenRisk, caps = { total: MAX_OPEN_RISK_PCT, us: MAX_US_RISK_PCT }) {
+  const total = open.reduce((s, x) => s + x.riskPct, 0), us = open.filter((x) => x.us).reduce((s, x) => s + x.riskPct, 0)
+  const eps = 1e-9
+  if (total + add.riskPct > caps.total + eps) return { ok: false, total, us, reason: `plafond de risque total atteint (${total.toFixed(2)} % ouverts, maximum ${caps.total} %)` }
+  if (add.us && us + add.riskPct > caps.us + eps) return { ok: false, total, us, reason: `plafond actions américaines atteint (${us.toFixed(2)} % ouverts, maximum ${caps.us} %)` }
+  return { ok: true, total, us, reason: null as string | null }
+}
+
+/** Risque initial d'une position en % du solde (les plus anciennes, sans donnée, comptent au risque actuel du robot). */
+export const dealRiskPct = (riskAcct: number | null | undefined, balance: number) => (riskAcct != null && Number.isFinite(riskAcct) && balance > 0 ? (riskAcct / balance) * 100 : RISK_PCT)
+
 /** Correspondance marché du robot → code du marché chez Capital.com (vérifiable dans BOT). */
 export const CAPITAL_EPICS: Record<string, string> = {
   XAUUSD: "GOLD", NSXUSD: "US100", SPXUSD: "US500", GBPUSD: "GBPUSD", EURUSD: "EURUSD", UKXGBP: "UK100", JPXJPY: "J225",

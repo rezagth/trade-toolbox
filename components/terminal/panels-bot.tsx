@@ -10,6 +10,7 @@ import type { ShadowReport } from "@/lib/terminal/shadow"
 import { ErrorBox, fmt, fmtSigned, Kpi, Loading, tone, useApi } from "./ui"
 import { ExecSection } from "./panels-exec"
 import { RiskPlan, StocksExec } from "./panels-stocks-exec"
+import { InvestorSheet } from "./panels-investor"
 
 type T = BotState["open"][number]
 const frDate = (d: string | null | undefined) => (d ? new Date(`${d}T12:00:00Z`).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" }) : "—")
@@ -155,6 +156,7 @@ export function BotPanel() {
   return (
     <div className="t-pad">
       <ExecSection />
+      <InvestorSheet />
       <div className="t-box" style={{ marginBottom: 8 }}>
         <b>Test sans argent du robot de swing</b> : 35 règles de retour à la moyenne sur 14 marchés, calculées chaque soir après la clôture de 17 h (heure de New York) sur les vrais prix.
         Le code est le même que celui du backtest. Repères recalculés le 15/12/2026 avec des journées coupées à 17 h (New York) toute l&apos;année, comme ici : ≈ +0,085 R par trade et ≈ 2,75 R par mois sur 2019–2026 (les anciens repères, +0,094 R, étaient un peu flattés par une erreur d&apos;heure l&apos;été).

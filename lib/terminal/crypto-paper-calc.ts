@@ -26,6 +26,13 @@ export function paperReturns(closes: Close[], start: string): { date: string; r:
   return out
 }
 
+/** Rendement journalier du panier à parts égales (moyenne des pièces disponibles ce jour-là). */
+export function basketSeries(series: { date: string; r: number }[][]): { date: string; r: number }[] {
+  const by = new Map<string, number[]>()
+  for (const s of series) for (const x of s) by.set(x.date, [...(by.get(x.date) ?? []), x.r])
+  return [...by.keys()].sort().map((date) => { const v = by.get(date)!; return { date, r: v.reduce((a, b) => a + b, 0) / v.length } })
+}
+
 /** Panier à parts égales : moyenne des rendements des pièces disponibles chaque jour, puis cumul. */
 export function basketPaper(series: { date: string; r: number }[][]): { days: number; total: number; maxDD: number } {
   const by = new Map<string, number[]>()

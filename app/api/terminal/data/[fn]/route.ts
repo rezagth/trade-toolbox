@@ -16,6 +16,7 @@ import { getDividends, getEarnings, getFundScreener, getHolders, getQuality, get
 import { getEventStudy, getHeatmap, getSeasonality } from "@/lib/terminal/synth"
 import { getBot } from "@/lib/terminal/bot"
 import { getCryptoPaper } from "@/lib/terminal/crypto-paper"
+import { getInvestorSheet } from "@/lib/terminal/investor"
 import { getMonthlyReport } from "@/lib/terminal/exec"
 import { getShadow } from "@/lib/terminal/shadow"
 import { getMultiBias, getBiasTrack, recordBias } from "@/lib/terminal/bias"
@@ -159,6 +160,7 @@ const HANDLERS: Record<string, (q: URLSearchParams, userId: string) => Promise<u
   btrack: async () => getBiasTrack(),
   bot: async () => getBot(),
   cpaper: async () => getCryptoPaper(),
+  investor: async () => getInvestorSheet(),
   shadow: async () => getShadow(),
   botreport: async () => getMonthlyReport(),
 }

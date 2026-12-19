@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma"
 import { account, brokerConfig, closePosition, GUARANTEED_STOP, market, openPosition, positions, searchEpics, type CapMarket } from "./broker-capital"
 import type { Day } from "./bot-calc"
 import { fxRate, K as ROBOT_K, mid, pushLog, toHeld, type ExecEvent } from "./exec"
-import { minStopDistance, positionSize, type Deal } from "./exec-calc"
+import { dealRiskPct, minStopDistance, positionSize, riskCheck, US_EQUITY_MARKETS, type Deal } from "./exec-calc"
 import { liveR, priceCheck, type ClosedDeal } from "./exec-guard"
 import { entrySignal, exitDue, inStockWindow, keyParts, liveDays, STOCK_EXEC_RISK_PCT, STOCK_KIND, STOCK_LABEL, STOCK_MAX_OVER, stockEpic, stockKey, stockSize } from "./exec-stocks-calc"
 import { kvGet, kvPut } from "./kv"
@@ -78,6 +78,13 @@ export async function runStocksExecution(opts: { force?: boolean } = {}) {
     const halted = (await kvGet<{ active: boolean }>(ROBOT_K.halt))?.active
     const holding = new Set(deals.map((d) => keyParts(d.key).symbol))
     const signals = STOCKS.flatMap((s) => { const g = entrySignal(live.get(s) ?? [], w.date); return g && !holding.has(s) ? [{ symbol: s, ...g }] : [] })
+    // Plafonds de risque partagés avec le robot (voir exec-calc : 10 % au total, 7 % sur les actions américaines)
+    const bal = acct.balance.balance
+    const robotDeals = ((await kvGet<Deal[]>(ROBOT_K.deals)) ?? []).filter((d) => heldIds.has(d.dealId))
+    const openRisk = [
+      ...robotDeals.map((d) => ({ riskPct: dealRiskPct(d.riskAcct, bal), us: US_EQUITY_MARKETS.has(d.key.split("|")[0]) })),
+      ...deals.map((d) => ({ riskPct: dealRiskPct(d.riskAcct, bal), us: true })),
+    ]
     for (const g of signals) {
       if (halted) { events.push({ at: at(), kind: "skip", market: g.symbol, label: STOCK_LABEL, text: "non ouverte : arrêt automatique actif" }); continue }
       const epic = stockEpic(g.symbol)
@@ -96,11 +103,14 @@ export async function runStocksExecution(opts: { force?: boolean } = {}) {
         const minSize = m.dealingRules?.minDealSize?.value ?? 1
         const raw = positionSize({ balance: acct.balance.balance, riskPct: STOCK_EXEC_RISK_PCT, stopDist, lotSize: m.instrument.lotSize, fx, minSize, step: m.dealingRules?.minSizeIncrement?.value })
         const sz = stockSize(raw, minSize)
+        const rc = sz ? riskCheck(openRisk, { riskPct: (sz.riskAcct / bal) * 100, us: true }) : null
+        if (rc && !rc.ok) { events.push({ at: at(), kind: "skip", market: g.symbol, label: STOCK_LABEL, epic, text: `non ouverte : ${rc.reason}` }); continue }
         if (!sz) { events.push({ at: at(), kind: "skip", market: g.symbol, label: STOCK_LABEL, epic, text: `taille minimale trop risquée (${raw ? raw.minRisk.toFixed(2) : "?"} ${acct.currency} au stop, plus de ${STOCK_MAX_OVER} fois les ${((acct.balance.balance * STOCK_EXEC_RISK_PCT) / 100).toFixed(2)} visés)` }); continue }
         const o = await openPosition(epic, "BUY", sz.size, +stopDist.toPrecision(6))
         const size = o.size && o.size > 0 ? o.size : sz.size
         const riskAcct = sz.riskAcct * (size / sz.size) // taille réellement ouverte par le courtier
         deals.push({ key: stockKey(g.symbol, w.date), dealId: o.dealId, epic, dir: 1, size, fill: o.level, stopDist, entryModel: g.entry, openedAt: at(), kind: STOCK_KIND, riskAcct })
+        openRisk.push({ riskPct: (riskAcct / bal) * 100, us: true })
         const notes = [GUARANTEED_STOP && "stop garanti", widened && "élargi au minimum de Capital.com", sz.atMin && `taille minimale : ${riskAcct.toFixed(2)} ${acct.currency} risqués au lieu de ${((acct.balance.balance * STOCK_EXEC_RISK_PCT) / 100).toFixed(2)}`].filter(Boolean).join(", ")
         events.push({ at: at(), kind: "open", market: g.symbol, label: STOCK_LABEL, epic, size, fill: o.level, riskAcct, text: `achat ouvert (IBS ${g.ibs.toFixed(2)}), stop à ${stopDist.toPrecision(5)}${notes ? ` (${notes})` : ""}` })
       } catch (e) { events.push({ at: at(), kind: "error", market: g.symbol, label: STOCK_LABEL, epic, text: `ouverture impossible : ${(e as Error).message}` }) }

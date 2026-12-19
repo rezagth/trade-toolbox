@@ -1,5 +1,5 @@
 import "server-only"
-import { basketPaper, maSignal, paperReturns, type Close } from "./crypto-paper-calc"
+import { basketPaper, basketSeries, maSignal, paperReturns, type Close } from "./crypto-paper-calc"
 import { kvGet, kvPut } from "./kv"
 import { memo, yahooDailyRaw } from "./market"
 
@@ -26,6 +26,8 @@ export async function getCryptoPaper() {
       return { key: d.key, close: c[c.length - 1] ?? null, held: sig[sig.length - 1] === 1, since: d.closes[since]?.date ?? null, paper: start ? paperReturns(d.closes, start.date) : [] }
     })
     const basket = basketPaper(coins.map((c) => c.paper))
-    return { start: start?.date ?? null, asOf: last, coins: coins.map(({ paper, ...c }) => ({ ...c, days: paper.length })), basket }
+    // Rendements journaliers du panier depuis le début du suivi (pour mesurer la corrélation avec le compte démo)
+    const series = basketSeries(coins.map((c) => c.paper)).slice(-800)
+    return { start: start?.date ?? null, asOf: last, coins: coins.map(({ paper, ...c }) => ({ ...c, days: paper.length })), basket, series }
   })
 }

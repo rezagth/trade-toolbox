@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma"
 import { computeBot, getBot } from "./bot"
 import { sessionEnd } from "./bot-calc"
 import { account, brokerConfig, closePosition, GUARANTEED_STOP, market, openPosition, positions, searchEpics, transactions, updateStop, type CapAccount, type CapMarket, type CapPosition, type CapTransaction } from "./broker-capital"
-import { CAPITAL_EPICS, isPaperOnly, cfdStopDistance, clampStopLevel, decisionFor, drawdownR, feeBreakdown, HALT_R, inWindow, minStopDistance, planExecution, positionSize, retryCandidates, RISK_PCT, slippageR, tradeKey, type Deal, type HeldPos, type RobotPos } from "./exec-calc"
+import { CAPITAL_EPICS, dealRiskPct, isPaperOnly, riskCheck, US_EQUITY_MARKETS, cfdStopDistance, clampStopLevel, decisionFor, drawdownR, feeBreakdown, HALT_R, inWindow, minStopDistance, planExecution, positionSize, retryCandidates, RISK_PCT, slippageR, tradeKey, type Deal, type HeldPos, type RobotPos } from "./exec-calc"
 import { backfillInitialRisk, exposureByCurrency, initialRiskExposure, liveR, liveVsModel, monthlyReport, priceCheck, reconcile, type ClosedDeal, type Issue } from "./exec-guard"
 import { kvGet, kvPut } from "./kv"
 import { sendTelegram } from "./notify"
@@ -151,12 +151,22 @@ export async function runExecution(opts: { force?: boolean } = {}) {
     }
     const mkts = new Map<string, CapMarket>()
     const getMarket = async (epic: string) => { if (!mkts.has(epic)) mkts.set(epic, await market(epic)); return mkts.get(epic)! }
+    // Plafonds de risque : positions du robot encore ouvertes + positions de la stratégie actions (toutes « actions US »)
+    const stockDeals = (await kvGet<Deal[]>("exec:stk:v1:deals")) ?? []
+    const bal = acct.balance.balance
+    const openRisk = [
+      ...deals.filter((d) => held.some((h) => h.dealId === d.dealId)).map((d) => ({ riskPct: dealRiskPct(d.riskAcct, bal), us: US_EQUITY_MARKETS.has(d.key.split("|")[0]) })),
+      ...stockDeals.map((d) => ({ riskPct: dealRiskPct(d.riskAcct, bal), us: true })),
+    ]
     for (const r of plan.open) {
       known.add(r.key)
       if (isPaperOnly(r.market)) { events.push({ at: at(), kind: "skip", market: r.market, label: r.label, text: "règle forex : suivie sans argent, aucun ordre (décision du 19/12/2026)" }); continue }
       if (halt?.active) { events.push({ at: at(), kind: "skip", market: r.market, label: r.label, text: "non ouverte : arrêt automatique actif" }); continue }
+      const add = { riskPct: RISK_PCT, us: US_EQUITY_MARKETS.has(r.market) }
+      const rc = riskCheck(openRisk, add)
+      if (!rc.ok) { events.push({ at: at(), kind: "skip", market: r.market, label: r.label, text: `non ouverte : ${rc.reason}` }); continue }
       const res = await openRobotPos(r, { acct, getMarket, modelClose, at }, false)
-      if (res.deal) deals.push(res.deal)
+      if (res.deal) { deals.push(res.deal); openRisk.push({ riskPct: dealRiskPct(res.deal.riskAcct, bal), us: add.us }) }
       events.push(res.event)
     }
     for (const { deal, robot: r } of plan.trail) {
