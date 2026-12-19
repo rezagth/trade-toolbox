@@ -1,0 +1,62 @@
+[
+{
+"v": "v18",
+"fam": "dosage du robot",
+"rule": "B1 volatilité pilotée",
+"cls": "robot 35 règles",
+"cfg": "σ cible / σ 60 j, borné 0,5-2",
+"name": "B1 volatilité pilotée | robot 35 règles | σ cible / σ 60 j, borné 0,5-2",
+"years": 16.9,
+"sr": 0.759,
+"h1": 0.2345,
+"h2": 1.2549,
+"n": null,
+"ok": true,
+"testable": true
+},
+{
+"v": "v18",
+"fam": "dosage du robot",
+"rule": "B2 filtre de courbe",
+"cls": "robot 35 règles",
+"cfg": "courbe > moyenne 100 j",
+"name": "B2 filtre de courbe | robot 35 règles | courbe > moyenne 100 j",
+"years": 16.9,
+"sr": 0.5218,
+"h1": 0.0962,
+"h2": 0.9483,
+"n": null,
+"ok": true,
+"testable": true
+},
+{
+"v": "v18",
+"fam": "dosage du robot",
+"rule": "B3 sans forex",
+"cls": "robot 22 règles",
+"cfg": "13 règles forex retirées",
+"name": "B3 sans forex | robot 22 règles | 13 règles forex retirées",
+"years": 16.9,
+"sr": 1.1493,
+"h1": 0.7912,
+"h2": 1.501,
+"n": null,
+"ok": true,
+"testable": true
+},
+{
+"v": "v18",
+"fam": "dosage du robot",
+"rule": "B4 règles robustes",
+"cls": "robot 18 règles",
+"cfg": "gagnantes sur U et S",
+"name": "B4 règles robustes | robot 18 règles | gagnantes sur U et S",
+"years": 16.9,
+"sr": 1.2084,
+"h1": 1.0365,
+"h2": 1.3682,
+"n": null,
+"ok": true,
+"testable": true
+}
+]
