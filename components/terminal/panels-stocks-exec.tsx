@@ -104,7 +104,7 @@ export function RiskPlan({ robotRisk, stockRisk }: { robotRisk: number; stockRis
         <tbody>
           {row("Réglage actuel", cur)}
           {best ? row("Le plus rentable dans tes limites", best) : <tr><td className="l" colSpan={10}>Aucun réglage ne tient dans ces limites avec cette marge.</td></tr>}
-          {row(`Ce qu'il faut pour ${TARGET_R} R par mois`, five)}
+          {five ? row(`Ce qu'il faut pour ${TARGET_R} R par mois`, five) : <tr><td className="l" colSpan={10}>{`Aucun réglage jusqu'à ${fmt(Math.max(...PLAN.rows.map((x) => x.robot)), 0)} % par trade n'atteint ${TARGET_R} R par mois (${fmt(TARGET_R * R_UNIT, 2)} % du compte) sur ${PLAN.period}.`}</td></tr>}
         </tbody>
       </table>
       <p className="t-dim">Une prop firm coupe le compte dès qu&apos;une limite est touchée, même une seule fois. Ces années ont déjà été vues par la recherche et le passé ne montre jamais le pire : d&apos;où la marge (avec 50 %, le passé n&apos;a le droit d&apos;utiliser que la moitié de tes limites). Les actions perdent souvent toutes ensemble le même jour (27/02/2020 : −43 R pour elles seules) : c&apos;est ce qui limite leur part. Rien n&apos;est changé dans l&apos;exécution : c&apos;est toi qui décides du réglage.</p>

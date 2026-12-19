@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import type { checkBroker, getExecStatus } from "@/lib/terminal/exec"
+import { RISK_PCT } from "@/lib/terminal/exec-calc"
 import { fmt, fmtSigned, postJson, tone, useApi } from "./ui"
 
 type Status = Awaited<ReturnType<typeof getExecStatus>>
@@ -51,7 +52,7 @@ export function ExecSection() {
   const act = async (action: "pause" | "resume" | "check" | "closeAll" | "retry" | "rearm") => {
     if (action === "rearm" && !confirm("Réarmer l'arrêt automatique ? Le robot recommencera à ouvrir des positions, et la baisse sera mesurée à partir du solde actuel.")) return
     if (action === "closeAll" && !confirm("Fermer toutes les positions ouvertes par le robot sur le compte démo et activer l'arrêt d'urgence ?")) return
-    if (action === "retry" && !confirm("Ouvrir maintenant, sur le compte démo, les positions que le robot tient encore mais que Capital.com a refusées ? Entrée en retard (prix différent du modèle), même stop que le modèle, 0,25 % de risque.")) return
+    if (action === "retry" && !confirm(`Ouvrir maintenant, sur le compte démo, les positions que le robot tient encore mais que Capital.com a refusées ? Entrée en retard (prix différent du modèle), même stop que le modèle, ${RISK_PCT.toLocaleString("fr-FR")} % de risque.`)) return
     setBusy(true); setMsg(null)
     try {
       const r = await postJson<Check & { closed?: number; left?: number; candidates?: number; opened?: number }>("/api/terminal/exec", { action })

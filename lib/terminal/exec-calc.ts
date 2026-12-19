@@ -10,7 +10,7 @@ export const CAPITAL_EPICS: Record<string, string> = {
   XAGUSD: "SILVER", BCOUSD: "OIL_BRENT", USDJPY: "USDJPY", EURJPY: "EURJPY", GBPJPY: "GBPJPY", CHFJPY: "CHFJPY", EURGBP: "EURGBP",
 }
 
-export const RISK_PCT = 0.25 // % du solde risqué par trade sur le compte démo
+export const RISK_PCT = 1 // % du solde risqué par trade sur le compte démo (0,25 % jusqu'au 19/12/2026, passé à 1 % à la demande de l'utilisateur)
 
 export type RobotPos = { key: string; market: string; label: string; kind: string; dir: 1 | -1; entryDate: string; entry: number; stop: number }
 export type Deal = { key: string; dealId: string; epic: string; dir: 1 | -1; size: number; fill: number | null; stopDist: number; entryModel: number; openedAt: string; kind: string; riskAcct?: number }
@@ -149,7 +149,7 @@ export function feeBreakdown(tx: { transactionType?: string; note?: string; size
 }
 
 // ─── Arrêt automatique ───────────────────────────────────────────────────────
-/** Baisse au-delà de laquelle le robot n'ouvre plus de position : pire baisse du backtest 2019-2026 (25 R). En simulation,
+/** Baisse au-delà de laquelle le robot n'ouvre plus de position : pire baisse du backtest 2019-2026 (25 R, soit 25 % du compte à 1 %). En simulation,
  *  une baisse de 22 R en trois mois n'arrive qu'une fois sur cent si le robot fonctionne comme en backtest. */
 export const HALT_R = 25
 

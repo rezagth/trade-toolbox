@@ -12,7 +12,7 @@ export type PlanRow = (typeof data.rows)[number]
 export type Limits = { daily: number; total: number; margin: number }
 
 export const PLAN = data
-export const R_UNIT = RISK_PCT              // 1 R = le risque actuel d'un trade du robot (0,25 % du compte)
+export const R_UNIT = RISK_PCT              // 1 R = le risque actuel d'un trade du robot (1 % du compte depuis le 19/12/2026)
 export const TARGET_R = 5
 
 export const rPerMonth = (r: PlanRow) => r.pctMonth / R_UNIT
