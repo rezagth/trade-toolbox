@@ -115,3 +115,20 @@ describe("arrêt automatique et seuils de décision", () => {
     expect(decisionFor(250, 0.09)).toMatchObject({ n: 200, verdict: "continuer" })
   })
 })
+
+describe("forex suivi sans argent (décision du 19/12/2026)", () => {
+  it("les 7 marchés forex ne reçoivent plus d'ordre, les autres oui", async () => {
+    const { isPaperOnly, PAPER_ONLY_MARKETS } = await import("@/lib/terminal/exec-calc")
+    expect([...PAPER_ONLY_MARKETS].sort()).toEqual(["CHFJPY", "EURGBP", "EURJPY", "EURUSD", "GBPJPY", "GBPUSD", "USDJPY"])
+    for (const m of ["NSXUSD", "SPXUSD", "XAUUSD", "XAGUSD", "BCOUSD", "UKXGBP", "JPXJPY"]) expect(isPaperOnly(m)).toBe(false)
+    expect(isPaperOnly("GBPJPY")).toBe(true)
+  })
+  it("une position forex déjà ouverte reste gérée jusqu'à la sortie du modèle (pas de fermeture forcée)", async () => {
+    const { planExecution } = await import("@/lib/terminal/exec-calc")
+    const r = { key: "GBPJPY|IBS|2026-12-14", market: "GBPJPY", label: "IBS", kind: "ibs", dir: 1 as const, entryDate: "2026-12-14", entry: 200, stop: 198 }
+    const d = { key: r.key, dealId: "D1", epic: "GBPJPY", dir: 1 as const, size: 100, fill: 200, stopDist: 2, entryModel: 200, openedAt: "2026-12-14T22:00:00Z", kind: "ibs" }
+    const held = [{ dealId: "D1", epic: "GBPJPY", dir: 1 as const, size: 100, level: 200 }]
+    expect(planExecution("2026-12-18", [r], [d], held, new Set([r.key])).close).toHaveLength(0)
+    expect(planExecution("2026-12-18", [], [d], held, new Set([r.key])).close).toHaveLength(1)
+  })
+})

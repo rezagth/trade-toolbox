@@ -85,7 +85,7 @@ export function ExecSection() {
       ) : (
         <p className="t-dim" style={{ margin: "4px 0" }}>
           {s.paused ? <b className="t-down">Arrêt d&apos;urgence actif{s.pausedAt ? ` depuis le ${when(s.pausedAt)}` : ""} : aucun ordre n&apos;est passé. </b> : <b className="t-up">Active. </b>}
-          Chaque soir de séance, juste après la clôture de New York (dimanche soir pour les signaux du vendredi), le robot ouvre ses nouvelles positions avec un stop garanti posé chez le courtier (obligatoire en France), ferme celles qu&apos;il quitte et remonte le stop suiveur. Risque : {fmt(s.riskPct, 2)} % du solde démo par trade. Jamais d&apos;entrée en retard, un seul passage par soir.
+          Chaque soir de séance, juste après la clôture de New York (dimanche soir pour les signaux du vendredi), le robot ouvre ses nouvelles positions avec un stop garanti posé chez le courtier (obligatoire en France), ferme celles qu&apos;il quitte et remonte le stop suiveur. Risque : {fmt(s.riskPct, 2)} % du solde démo par trade. Jamais d&apos;entrée en retard, un seul passage par soir. <b>Forex : les 13 règles sont suivies sans argent (aucun nouvel ordre depuis le 19/12/2026)</b> ; une position forex déjà ouverte va jusqu&apos;à sa sortie normale.
         </p>
       )}
       {c.configured && (s.halt

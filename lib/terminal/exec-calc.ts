@@ -4,6 +4,16 @@
  * et en déduit les ordres, sans jamais doubler une position.
  */
 
+import { FX_MARKETS } from "./bot-calc"
+
+/**
+ * Marchés suivis sans ordre (décision du 19/12/2026, recherche v18) : les 13 règles forex perdaient sur 2010-2018, années
+ * jamais vues par leur sélection, et doublaient la pire baisse. Le robot continue de les calculer (test sans argent dans
+ * BOT) ; l'exécution n'ouvre plus de position sur ces marchés. Les positions déjà ouvertes vont jusqu'à leur sortie normale.
+ */
+export const PAPER_ONLY_MARKETS: ReadonlySet<string> = FX_MARKETS
+export const isPaperOnly = (market: string) => PAPER_ONLY_MARKETS.has(market)
+
 /** Correspondance marché du robot → code du marché chez Capital.com (vérifiable dans BOT). */
 export const CAPITAL_EPICS: Record<string, string> = {
   XAUUSD: "GOLD", NSXUSD: "US100", SPXUSD: "US500", GBPUSD: "GBPUSD", EURUSD: "EURUSD", UKXGBP: "UK100", JPXJPY: "J225",

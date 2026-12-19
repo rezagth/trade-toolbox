@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma"
 import { computeBot, getBot } from "./bot"
 import { sessionEnd } from "./bot-calc"
 import { account, brokerConfig, closePosition, GUARANTEED_STOP, market, openPosition, positions, searchEpics, transactions, updateStop, type CapAccount, type CapMarket, type CapPosition, type CapTransaction } from "./broker-capital"
-import { CAPITAL_EPICS, cfdStopDistance, clampStopLevel, decisionFor, drawdownR, feeBreakdown, HALT_R, inWindow, minStopDistance, planExecution, positionSize, retryCandidates, RISK_PCT, slippageR, tradeKey, type Deal, type HeldPos, type RobotPos } from "./exec-calc"
+import { CAPITAL_EPICS, isPaperOnly, cfdStopDistance, clampStopLevel, decisionFor, drawdownR, feeBreakdown, HALT_R, inWindow, minStopDistance, planExecution, positionSize, retryCandidates, RISK_PCT, slippageR, tradeKey, type Deal, type HeldPos, type RobotPos } from "./exec-calc"
 import { backfillInitialRisk, exposureByCurrency, initialRiskExposure, liveR, liveVsModel, monthlyReport, priceCheck, reconcile, type ClosedDeal, type Issue } from "./exec-guard"
 import { kvGet, kvPut } from "./kv"
 import { sendTelegram } from "./notify"
@@ -153,6 +153,7 @@ export async function runExecution(opts: { force?: boolean } = {}) {
     const getMarket = async (epic: string) => { if (!mkts.has(epic)) mkts.set(epic, await market(epic)); return mkts.get(epic)! }
     for (const r of plan.open) {
       known.add(r.key)
+      if (isPaperOnly(r.market)) { events.push({ at: at(), kind: "skip", market: r.market, label: r.label, text: "règle forex : suivie sans argent, aucun ordre (décision du 19/12/2026)" }); continue }
       if (halt?.active) { events.push({ at: at(), kind: "skip", market: r.market, label: r.label, text: "non ouverte : arrêt automatique actif" }); continue }
       const res = await openRobotPos(r, { acct, getMarket, modelClose, at }, false)
       if (res.deal) deals.push(res.deal)
@@ -215,7 +216,7 @@ export async function retryFailed() {
     const run = await kvGet<{ events: ExecEvent[] }>(`${K.run}${date}`)
     for (const e of run?.events ?? []) if (e.kind === "error" && e.market && e.label && e.text.startsWith("ouverture impossible")) failed.add(tradeKey({ market: e.market, label: e.label, entryDate: date }))
   }
-  const todo = retryCandidates(robot, deals, failed)
+  const todo = retryCandidates(robot, deals, failed).filter((r) => !isPaperOnly(r.market))
   const events: ExecEvent[] = []
   const at = () => new Date().toISOString()
   if (todo.length) {
