@@ -41,9 +41,9 @@ describe("labo de backtest", () => {
     expect(paramsLabel("rsi2", { th: 5, sides: "both", k: 2.5 })).toContain("achat et vente")
   })
   it("historique de recherche complet", () => {
-    expect(research.variants).toHaveLength(690)
-    expect(research.trials.prior).toBe(690)
+    expect(research.variants).toHaveLength(708)
+    expect(research.trials.prior).toBe(708)
     expect(research.candidates.length).toBeGreaterThan(40)
-    expect(Object.keys(research.reports)).toEqual(["v12", "v13", "v14", "v15", "v16"])
+    expect(Object.keys(research.reports)).toEqual(["v12", "v13", "v14", "v15", "v16", "v17"])
   })
 })
