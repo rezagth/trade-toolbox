@@ -5,7 +5,7 @@ import type { Day } from "./bot-calc"
 import { fxRate, K as ROBOT_K, mid, pushLog, toHeld, type ExecEvent } from "./exec"
 import { minStopDistance, positionSize, type Deal } from "./exec-calc"
 import { liveR, priceCheck, type ClosedDeal } from "./exec-guard"
-import { entrySignal, exitDue, inStockWindow, keyParts, liveDays, STOCK_EXEC_RISK_PCT, STOCK_KIND, STOCK_LABEL, stockEpic, stockKey } from "./exec-stocks-calc"
+import { entrySignal, exitDue, inStockWindow, keyParts, liveDays, STOCK_EXEC_RISK_PCT, STOCK_KIND, STOCK_LABEL, STOCK_MAX_OVER, stockEpic, stockKey, stockSize } from "./exec-stocks-calc"
 import { kvGet, kvPut } from "./kv"
 import { getBars, mapLimit } from "./market"
 import { STOCKS } from "./stocks-paper-calc"
@@ -93,13 +93,15 @@ export async function runStocksExecution(opts: { force?: boolean } = {}) {
         if (widened) stopDist = minDist
         const fx = await fxRate(m.instrument.currency ?? "", acct.currency)
         if (fx == null) throw new Error(`change ${m.instrument.currency}/${acct.currency} introuvable`)
-        const sz = positionSize({ balance: acct.balance.balance, riskPct: STOCK_EXEC_RISK_PCT, stopDist, lotSize: m.instrument.lotSize, fx, minSize: m.dealingRules?.minDealSize?.value ?? 1, step: m.dealingRules?.minSizeIncrement?.value })
-        if (!sz || sz.tooSmall) { events.push({ at: at(), kind: "skip", market: g.symbol, label: STOCK_LABEL, epic, text: `taille minimale trop risquée (${sz ? sz.minRisk.toFixed(2) : "?"} ${acct.currency} au stop, pour ${((acct.balance.balance * STOCK_EXEC_RISK_PCT) / 100).toFixed(2)} visés)` }); continue }
+        const minSize = m.dealingRules?.minDealSize?.value ?? 1
+        const raw = positionSize({ balance: acct.balance.balance, riskPct: STOCK_EXEC_RISK_PCT, stopDist, lotSize: m.instrument.lotSize, fx, minSize, step: m.dealingRules?.minSizeIncrement?.value })
+        const sz = stockSize(raw, minSize)
+        if (!sz) { events.push({ at: at(), kind: "skip", market: g.symbol, label: STOCK_LABEL, epic, text: `taille minimale trop risquée (${raw ? raw.minRisk.toFixed(2) : "?"} ${acct.currency} au stop, plus de ${STOCK_MAX_OVER} fois les ${((acct.balance.balance * STOCK_EXEC_RISK_PCT) / 100).toFixed(2)} visés)` }); continue }
         const o = await openPosition(epic, "BUY", sz.size, +stopDist.toPrecision(6))
         const size = o.size && o.size > 0 ? o.size : sz.size
-        const riskAcct = sz.riskAcct * (size / sz.size)
+        const riskAcct = sz.riskAcct * (size / sz.size) // taille réellement ouverte par le courtier
         deals.push({ key: stockKey(g.symbol, w.date), dealId: o.dealId, epic, dir: 1, size, fill: o.level, stopDist, entryModel: g.entry, openedAt: at(), kind: STOCK_KIND, riskAcct })
-        const notes = [GUARANTEED_STOP && "stop garanti", widened && "élargi au minimum de Capital.com"].filter(Boolean).join(", ")
+        const notes = [GUARANTEED_STOP && "stop garanti", widened && "élargi au minimum de Capital.com", sz.atMin && `taille minimale : ${riskAcct.toFixed(2)} ${acct.currency} risqués au lieu de ${((acct.balance.balance * STOCK_EXEC_RISK_PCT) / 100).toFixed(2)}`].filter(Boolean).join(", ")
         events.push({ at: at(), kind: "open", market: g.symbol, label: STOCK_LABEL, epic, size, fill: o.level, riskAcct, text: `achat ouvert (IBS ${g.ibs.toFixed(2)}), stop à ${stopDist.toPrecision(5)}${notes ? ` (${notes})` : ""}` })
       } catch (e) { events.push({ at: at(), kind: "error", market: g.symbol, label: STOCK_LABEL, epic, text: `ouverture impossible : ${(e as Error).message}` }) }
     }
@@ -123,6 +125,7 @@ export async function getStocksExec() {
   const withR = c.filter((x) => x.liveR != null)
   return {
     riskPct: STOCK_EXEC_RISK_PCT,
+    maxOver: STOCK_MAX_OVER,
     deals: deals ?? [],
     last: last ?? null,
     closed: c.slice(0, 30),
@@ -143,7 +146,7 @@ export async function checkStocks() {
     const m = found.get(stockEpic(s))
     const days = live.get(s) ?? []
     const last = days.at(-1)
-    if (!m) return { symbol: s, epic: stockEpic(s), found: false, name: null as string | null, minSize: null as number | null, riskAtMin: null as number | null, tradable: false }
+    if (!m) return { symbol: s, epic: stockEpic(s), found: false, name: null as string | null, minSize: null as number | null, riskAtMin: null as number | null, tradable: false, atMin: false }
     const cur = m.instrument.currency ?? ""
     if (!fxCache.has(cur)) fxCache.set(cur, await fxRate(cur, acct.currency))
     const fx = fxCache.get(cur)
@@ -152,9 +155,9 @@ export async function checkStocks() {
     const minSize = m.dealingRules?.minDealSize?.value ?? 1
     const lot = m.instrument.lotSize && m.instrument.lotSize > 0 ? m.instrument.lotSize : 1
     const riskAtMin = atr != null && fx != null && last ? minSize * lot * 2 * atr * (mid(m) / last.c) * fx : null
-    return { symbol: s, epic: stockEpic(s), found: true, name: m.instrument.name ?? null, minSize, riskAtMin, tradable: riskAtMin != null && riskAtMin <= target }
+    return { symbol: s, epic: stockEpic(s), found: true, name: m.instrument.name ?? null, minSize, riskAtMin, tradable: riskAtMin != null && riskAtMin <= target * STOCK_MAX_OVER, atMin: riskAtMin != null && riskAtMin > target && riskAtMin <= target * STOCK_MAX_OVER }
   })
-  return { account: { currency: acct.currency, balance: acct.balance.balance }, riskPct: STOCK_EXEC_RISK_PCT, target, found: rows.filter((r) => r.found).length, tradable: rows.filter((r) => r.tradable).length, rows }
+  return { account: { currency: acct.currency, balance: acct.balance.balance }, riskPct: STOCK_EXEC_RISK_PCT, target, maxOver: STOCK_MAX_OVER, atMin: rows.filter((r) => r.atMin).length, found: rows.filter((r) => r.found).length, tradable: rows.filter((r) => r.tradable).length, rows }
 }
 
 /** Fermeture de toutes les positions actions (bouton « tout fermer » de l'écran BOT). */

@@ -35,7 +35,7 @@ export function StocksExec() {
       </div>
       <p style={{ margin: "6px 0" }}>
         {s.config.configured ? (s.paused ? <b className="t-amber">Arrêt d&apos;urgence actif : aucun ordre. </b> : s.halt ? <b className="t-amber">Arrêt automatique actif : sorties seulement. </b> : null) : <b className="t-down">Exécution non configurée. </b>}
-        Risque <b>{fmt(k.riskPct, 2)} % par trade</b>{perTrade != null ? <> (≈ {fmt(perTrade, 2)} {cur} sur {fmt(bal!, 0)} {cur})</> : null}.
+        Risque <b>{fmt(k.riskPct, 2)} % par trade</b>{perTrade != null ? <> (≈ {fmt(perTrade, 2)} {cur} sur {fmt(bal!, 0)} {cur})</> : null} ; quand la taille minimale de Capital.com fait risquer plus, elle est acceptée jusqu&apos;à {k.maxOver} fois ce risque.
         {" "}Un passage par jour de séance, <b>entre 15 h 30 et 15 h 58 à New York</b> (21 h 30 à Paris la plupart de l&apos;année) : sorties dues, puis achats du jour.
         Stop posé chez le courtier, une position à la fois par action, aucune entrée en retard. L&apos;arrêt d&apos;urgence et « tout fermer » s&apos;appliquent aussi aux actions.
       </p>
@@ -53,10 +53,11 @@ export function StocksExec() {
       {msg && <p className="t-down">{msg}</p>}
       {check && (
         <>
-          <div className="t-h">{check.found} actions sur 99 trouvées chez Capital.com · {check.tradable} tradables à {fmt(check.riskPct, 2)} % ({fmt(check.target, 2)} {check.account.currency} par trade)</div>
-          {check.tradable < check.found && <p className="t-amber">Pour les autres, la plus petite taille autorisée par Capital.com ferait risquer plus que {fmt(check.target, 2)} {check.account.currency} au stop : ces achats seront ignorés (et notés dans le journal).</p>}
+          <div className="t-h">{check.found} actions sur 99 trouvées chez Capital.com · {check.tradable} tradables ({fmt(check.target, 2)} {check.account.currency} visés par trade, jusqu&apos;à {fmt(check.target * check.maxOver, 2)} accepté)</div>
+          {check.atMin > 0 && <p className="t-amber">{check.atMin} d&apos;entre elles seront prises à la taille minimale de Capital.com, qui fait risquer plus que les {fmt(check.target, 2)} {check.account.currency} visés (jusqu&apos;à {check.maxOver} fois).</p>}
+          {check.tradable < check.found && <p className="t-dim">Les {check.found - check.tradable} autres feraient risquer plus de {fmt(check.target * check.maxOver, 2)} {check.account.currency} à la taille minimale : leurs achats seront ignorés (et notés dans le journal).</p>}
           <table className="t-table"><thead><tr><th className="l">Action</th><th className="l">Chez Capital.com</th><th>Taille min.</th><th>Risque à la taille min.</th><th>Tradable</th></tr></thead>
-            <tbody>{check.rows.map((r) => <tr key={r.symbol}><td className="l t-amber">{r.symbol}</td><td className={`l ${r.found ? "" : "t-down"}`}>{r.found ? r.name : "introuvable"}</td><td>{r.minSize ?? "—"}</td><td>{r.riskAtMin != null ? `${fmt(r.riskAtMin, 2)} ${check.account.currency}` : "—"}</td><td className={r.tradable ? "t-up" : "t-down"}>{r.tradable ? "oui" : "non"}</td></tr>)}</tbody>
+            <tbody>{check.rows.map((r) => <tr key={r.symbol}><td className="l t-amber">{r.symbol}</td><td className={`l ${r.found ? "" : "t-down"}`}>{r.found ? r.name : "introuvable"}</td><td>{r.minSize ?? "—"}</td><td>{r.riskAtMin != null ? `${fmt(r.riskAtMin, 2)} ${check.account.currency}` : "—"}</td><td className={r.tradable ? (r.atMin ? "t-amber" : "t-up") : "t-down"}>{r.tradable ? (r.atMin ? "oui (taille min.)" : "oui") : "non"}</td></tr>)}</tbody>
           </table>
         </>
       )}

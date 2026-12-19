@@ -8,6 +8,16 @@ import { atrN, type Day } from "./bot-calc"
 import { STOCK_RULE } from "./stocks-paper-calc"
 
 export const STOCK_EXEC_RISK_PCT = 0.05          // % du solde risqué par trade (choisi le 17/12/2026)
+/** Quand la taille minimale de Capital.com fait risquer plus que prévu, elle est acceptée jusqu'à ce multiple du risque
+ *  visé (décidé le 19/12/2026 : « sois moins restrictif ») ; au-delà, l'achat est ignoré. 3 × 0,05 % = 0,15 % au plus. */
+export const STOCK_MAX_OVER = 3
+
+/** Taille à passer : celle du risque visé, sinon la taille minimale si son risque reste sous STOCK_MAX_OVER × le visé. */
+export function stockSize(sz: { size: number; riskAcct: number; tooSmall: boolean; minRisk: number } | null, minSize: number): { size: number; riskAcct: number; atMin: boolean } | null {
+  if (!sz) return null
+  if (!sz.tooSmall) return { size: sz.size, riskAcct: sz.riskAcct, atMin: false }
+  return sz.minRisk <= sz.riskAcct * STOCK_MAX_OVER + 1e-9 ? { size: minSize, riskAcct: sz.minRisk, atMin: true } : null
+}
 export const STOCK_LABEL = "IBS actions"
 export const STOCK_KIND = "ibs-stock"
 export const STOCK_WINDOW = { from: 15 * 60 + 30, to: 15 * 60 + 58 } // minutes, heure de New York

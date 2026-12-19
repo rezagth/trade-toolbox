@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest"
 import type { Day } from "@/lib/terminal/bot-calc"
 import { runRule } from "@/lib/terminal/bot-calc"
-import { entrySignal, exitDue, inStockWindow, keyParts, liveDays, nyClock, stockKey } from "@/lib/terminal/exec-stocks-calc"
+import { entrySignal, exitDue, inStockWindow, keyParts, liveDays, nyClock, STOCK_MAX_OVER, stockKey, stockSize } from "@/lib/terminal/exec-stocks-calc"
+import { positionSize } from "@/lib/terminal/exec-calc"
 import { STOCK_RULE } from "@/lib/terminal/stocks-paper-calc"
 
 const mk = (n: number, f: (i: number) => Partial<Day> = () => ({})): Day[] => Array.from({ length: n }, (_, i) => {
@@ -54,5 +55,22 @@ describe("exécution actions : même règle que le modèle", () => {
   })
   it("clé de position lisible", () => {
     expect(keyParts(stockKey("BRK.B", "2026-12-17"))).toEqual({ symbol: "BRK.B", entryDate: "2026-12-17" })
+  })
+})
+
+describe("exécution actions : taille minimale de Capital.com", () => {
+  it("prend la taille visée quand elle est possible", () => {
+    const raw = positionSize({ balance: 10_000, riskPct: 0.05, stopDist: 16, fx: 0.95, minSize: 0.1, step: 0.01 })
+    expect(stockSize(raw, 0.1)).toEqual({ size: raw!.size, riskAcct: raw!.riskAcct, atMin: false })
+  })
+  it("accepte la taille minimale jusqu'à 3 fois le risque visé, pas au-delà", () => {
+    // 1 000 € à 0,05 % = 0,50 € visés ; AAPL : 0,1 action × 16 $ × 0,95 ≈ 1,52 € → refusée ; 0,1 × 14 × 0,95 ≈ 1,33 € → acceptée
+    expect(stockSize(positionSize({ balance: 1000, riskPct: 0.05, stopDist: 16, fx: 0.95, minSize: 0.1 }), 0.1)).toBeNull()
+    const ok = stockSize(positionSize({ balance: 1000, riskPct: 0.05, stopDist: 14, fx: 0.95, minSize: 0.1 }), 0.1)!
+    expect(ok.atMin).toBe(true)
+    expect(ok.size).toBe(0.1)
+    expect(ok.riskAcct).toBeCloseTo(1.33, 2)
+    expect(ok.riskAcct).toBeLessThanOrEqual(0.5 * STOCK_MAX_OVER)
+    expect(stockSize(null, 0.1)).toBeNull()
   })
 })
