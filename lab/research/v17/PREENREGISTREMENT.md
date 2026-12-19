@@ -57,3 +57,13 @@ exploratoire, il ne prouve rien.
 
 ## Ce qui sera dit quoi qu'il arrive
 Toutes les familles, gagnantes ou perdantes, apparaissent dans le rapport, avec leurs chiffres.
+
+## Additif F (écrit le 19/12/2026 à 22 h 30, heure de Paris, avant tout calcul) — levier sur tendance (3 essais, 709 au total)
+Demande : viser de gros rendements (7 % par mois). Famille publiée et très reprise sur GitHub et Reddit : ETF à effet
+de levier quotidien, gardé seulement quand l'indice est au-dessus de sa moyenne 200 jours, liquidités sinon.
+Levier simulé depuis 1999 à partir des rendements quotidiens de l'indice (rendement × levier − frais de gestion
+0,95 %/an − coût d'emprunt (levier − 1) × taux court), pour inclure le krach de 2000-2002 ; contrôle sur TQQQ réel
+depuis 2010. Décision à la clôture, appliquée le lendemain ; 0,1 % par changement.
+- F1 Nasdaq 100 (QQQ) × 3 avec filtre 200 jours ; F2 QQQ × 2 avec filtre 200 jours ; F3 S&P 500 (SPY) × 3 avec filtre.
+Mesures sur 2000 → 2026-11 et 2010 → 2026-11 : rendement par an, pire baisse, pire année, rendement moyen par mois.
+Référence sans filtre (levier conservé) affichée pour comparaison, non comptée comme essai.
