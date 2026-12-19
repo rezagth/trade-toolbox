@@ -3,6 +3,7 @@ import { kvGet, kvList, kvPut } from "./kv"
 import { getBars, mapLimit } from "./market"
 import { prepared } from "./sources"
 import type { Day, Trade } from "./bot-calc"
+import { STOCK_EXEC_RISK_PCT } from "./exec-stocks-calc"
 import { report, stockTrades, STOCK_REF, STOCK_RULE, STOCKS, toDays } from "./stocks-paper-calc"
 
 /**
@@ -11,7 +12,7 @@ import { report, stockTrades, STOCK_REF, STOCK_RULE, STOCKS, toDays } from "./st
  * de chaque soir sont figés (clé stocks:v1:snap:<date>) pour qu'un résultat ne puisse pas être réécrit après coup.
  */
 const START = "stocks:v1:start", SNAP = "stocks:v1:snap:"
-export const STOCK_RISK_PCT = 0.15   // risque par trade proposé pour ce test (beaucoup de positions corrélées)
+export const STOCK_RISK_PCT = STOCK_EXEC_RISK_PCT   // même risque que l'exécution sur le compte démo (0,05 %)
 
 async function compute() {
   const loaded = await mapLimit(STOCKS, 4, async (s) => {

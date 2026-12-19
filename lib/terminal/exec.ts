@@ -14,21 +14,21 @@ import { getQuotes } from "./market"
  * Garde-fous : compte démo seulement, arrêt d'urgence, un seul passage par soir (verrou en base), aucune entrée en retard,
  * stop toujours posé chez le courtier. Les règles du robot ne changent pas : il exécute ce que le test sans argent calcule.
  */
-const K = { deals: "exec:v1:deals", known: "exec:v1:known", paused: "exec:v1:paused", log: "exec:v1:log", run: "exec:v1:run:", lock: "exec:v1:lock:", peak: "exec:v1:peak", halt: "exec:v1:halt", closed: "exec:v1:closed", recon: "exec:v1:recon" }
+export const K = { deals: "exec:v1:deals", known: "exec:v1:known", paused: "exec:v1:paused", log: "exec:v1:log", run: "exec:v1:run:", lock: "exec:v1:lock:", peak: "exec:v1:peak", halt: "exec:v1:halt", closed: "exec:v1:closed", recon: "exec:v1:recon" }
 
 type Halt = { active: boolean; at: string; ddR: number; peak: number; equity: number }
 const equityOf = (a: CapAccount) => a.balance.balance + (a.balance.profitLoss ?? 0)
 
 export type ExecEvent = { at: string; kind: "open" | "close" | "gone" | "missed" | "skip" | "trail" | "error" | "info"; market?: string; label?: string; epic?: string; size?: number; fill?: number | null; slipR?: number | null; riskAcct?: number; text: string }
 
-async function pushLog(events: ExecEvent[]) {
+export async function pushLog(events: ExecEvent[]) {
   if (!events.length) return
   const old = (await kvGet<ExecEvent[]>(K.log)) ?? []
   await kvPut(K.log, [...events.reverse(), ...old].slice(0, 300))
 }
 
 /** Change d'une devise vers une autre à partir des cours du terminal (1 si même devise). */
-async function fxRate(from: string, to: string): Promise<number | null> {
+export async function fxRate(from: string, to: string): Promise<number | null> {
   if (!from || !to || from === to) return 1
   const [direct, inverse] = await getQuotes([`${from}${to}`, `${to}${from}`]).catch(() => [])
   if (direct?.price) return direct.price
@@ -36,8 +36,8 @@ async function fxRate(from: string, to: string): Promise<number | null> {
   return null
 }
 
-const toHeld = (p: CapPosition): HeldPos => ({ dealId: p.position.dealId, epic: p.market.epic, dir: p.position.direction === "BUY" ? 1 : -1, size: p.position.size, level: p.position.level, stopLevel: p.position.stopLevel ?? null })
-const mid = (m: CapMarket) => (m.snapshot.bid + m.snapshot.offer) / 2
+export const toHeld = (p: CapPosition): HeldPos => ({ dealId: p.position.dealId, epic: p.market.epic, dir: p.position.direction === "BUY" ? 1 : -1, size: p.position.size, level: p.position.level, stopLevel: p.position.stopLevel ?? null })
+export const mid = (m: CapMarket) => (m.snapshot.bid + m.snapshot.offer) / 2
 
 type OpenCtx = { acct: CapAccount; getMarket: (epic: string) => Promise<CapMarket>; modelClose: Record<string, number>; at: () => string }
 
@@ -248,7 +248,8 @@ export async function getExecStatus() {
       const eq = equityOf(a)
       ddR = drawdownR(Math.max(peakRec?.equity ?? 0, eq), eq)
       if (bot) issues = reconcile(deals ?? [], p.map(toHeld), new Set(bot.open.map((t) => tradeKey(t))), new Set(Object.values(CAPITAL_EPICS)))
-      const ids = new Set((deals ?? []).map((d) => d.dealId))
+      // Positions ouvertes par la stratégie actions (exec-stocks.ts) : comptées comme positions gérées, pas manuelles.
+      const ids = new Set([...(deals ?? []), ...((await kvGet<Deal[]>("exec:stk:v1:deals")) ?? [])].map((d) => d.dealId))
       broker = { balance: a.balance.balance, available: a.balance.available, currency: a.currency, positions: p.map((x) => ({ dealId: x.position.dealId, epic: x.market.epic, dir: x.position.direction === "BUY" ? 1 : -1, size: x.position.size, level: x.position.level, stopLevel: x.position.stopLevel ?? null, guaranteed: x.position.guaranteedStop ?? null, upl: x.position.upl ?? null, robot: ids.has(x.position.dealId) })) }
     } catch (e) { brokerError = (e as Error).message }
   }

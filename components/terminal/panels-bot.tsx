@@ -9,6 +9,7 @@ import type { getMonthlyReport } from "@/lib/terminal/exec"
 import type { ShadowReport } from "@/lib/terminal/shadow"
 import { ErrorBox, fmt, fmtSigned, Kpi, Loading, tone, useApi } from "./ui"
 import { ExecSection } from "./panels-exec"
+import { RiskPlan, StocksExec } from "./panels-stocks-exec"
 
 type T = BotState["open"][number]
 const frDate = (d: string | null | undefined) => (d ? new Date(`${d}T12:00:00Z`).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" }) : "—")
@@ -298,7 +299,7 @@ const pc2 = (v: number | null | undefined) => (v == null ? "—" : `${fmtSigned(
  */
 function StocksPaper({ robot }: { robot: BotState }) {
   const { data: s, error } = useApi<StocksPaperState>("/api/terminal/data/stockspaper", 600_000)
-  const head = <div className="t-h">Test sans argent n° 2 : IBS sur 99 actions US (en plus du robot)</div>
+  const head = <div className="t-h">Stratégie n° 2 : IBS sur 99 actions US (en plus du robot)</div>
   if (error) return <>{head}<ErrorBox error={error} /></>
   if (!s) return <>{head}<Loading text="Chargement de 99 historiques d'actions (la première fois, jusqu'à une minute)…" /></>
   const f = s.forward, r = s.replay
@@ -317,8 +318,9 @@ function StocksPaper({ robot }: { robot: BotState }) {
       <div className="t-box" style={{ marginBottom: 8 }}>
         Règle (recherche v12) : achat à la clôture quand elle est dans les 10 % bas de la bougie du jour (IBS &lt; 0,1), stop 2 ATR, sortie à la clôture qui dépasse le plus haut de la veille, 10 jours au plus.
         Même code que le robot ; frais : 0,10 % par trade et financement de nuit. Test commencé le <b>{frDate(s.start?.date)}</b> ; dernier jour clôturé : <b>{frDate(s.asOf)}</b> ; {s.universe.ok} actions sur {s.universe.total} chargées.
-        {" "}Aucun ordre n&apos;est passé. Risque proposé : <b>{fmt(s.riskPct, 2)} % par trade</b> (contre {fmt(RISK_PCT, 2)} % pour le robot), parce que les positions sont nombreuses et toutes sur Wall Street.
+        {" "}Les chiffres ci-dessous sont ceux du <b>modèle</b> (clôtures définitives) ; les ordres réels sont dans le cadre suivant. Risque : <b>{fmt(s.riskPct, 2)} % par trade</b> (contre {fmt(RISK_PCT, 2)} % pour le robot), parce que les positions sont nombreuses et toutes sur Wall Street.
       </div>
+      <StocksExec />
       <div className="t-kpis">
         <Kpi label="Trades clôturés depuis le début" value={f.trades} sub={`repère ≈ ${s.ref.tradesPerMonth} par mois`} />
         <Kpi label="Espérance par trade" value={r2(f.exp)} cls={tone(f.exp)} sub={`repère ${s.ref.period} : ${r2(s.ref.exp)}`} />
@@ -335,7 +337,8 @@ function StocksPaper({ robot }: { robot: BotState }) {
           <td className="t-down">{fmt(r.maxDrawdownR, 1)} R · {pc2(-r.maxDrawdownPct)}</td><td>{r.concurrency.max} / {fmt(r.concurrency.avg, 1)}</td><td className="t-down">{r2(r.worstDayR)} · {pc2(r.worstDayPct)}</td>
         </tr></tbody>
       </table>
-      <p className="t-dim">Le rejeu porte sur des années que la recherche avait déjà vues : il vérifie le code, il ne prouve rien. La preuve, ce sont les mois de test à partir du {frDate(s.start?.date)}. À surveiller : le nombre de positions ouvertes en même temps et la pire journée, qui disent si ce test est compatible avec les limites de ta prop firm.</p>
+      <RiskPlan robotRisk={RISK_PCT} stockRisk={s.riskPct} />
+      <p className="t-dim">Le rejeu porte sur des années que la recherche avait déjà vues : il vérifie le code, il ne prouve rien. La preuve, ce sont les mois de test à partir du {frDate(s.start?.date)}. À surveiller : le nombre de positions ouvertes en même temps et la pire journée.</p>
       {s.signals.length > 0 && <><div className="t-h">Signaux de ce soir ({s.signals.length})</div><table className="t-table"><thead><tr><th className="l">Action</th><th>Entrée</th><th>Prix</th><th>Stop</th><th>Latent</th><th>Durée</th></tr></thead><tbody>{s.signals.map((t) => row(t, false))}</tbody></table></>}
       <div className="t-h">Positions virtuelles ouvertes ({s.open.length})</div>
       {s.open.length ? <table className="t-table"><thead><tr><th className="l">Action</th><th>Entrée</th><th>Prix</th><th>Stop</th><th>Latent</th><th>Durée</th></tr></thead><tbody>{s.open.map((t) => row(t, false))}</tbody></table> : <div className="t-msg">Aucune position ouverte.</div>}

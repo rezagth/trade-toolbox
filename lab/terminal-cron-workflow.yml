@@ -1,0 +1,33 @@
+# Tâches planifiées du terminal : alertes de cours (toutes les 15 minutes en semaine) et brief du matin.
+# GitHub peut retarder ou sauter des passages : vercel.json ajoute un passage de secours chaque soir, du dimanche
+# au vendredi (23 h UTC, après la clôture de New York) : il fige le robot, prépare les écrans et exécute le robot
+# sur le compte démo (la réouverture du dimanche soir sert aux signaux du vendredi).
+# La stratégie actions passe ses ordres entre 15 h 30 et 15 h 58 à New York : la ligne « 38,48 19,20 » ajoute deux
+# passages dans cette fenêtre (19 h UTC l'été, 20 h UTC l'hiver ; ceux de l'autre heure tombent hors fenêtre et ne font rien).
+# À configurer une fois dans GitHub > Settings > Secrets and variables > Actions :
+#   APP_URL      adresse du site (ex. https://trade-toolbox-wheat.vercel.app)
+#   CRON_SECRET  même valeur que la variable CRON_SECRET de Vercel (au moins 16 caractères)
+name: terminal-cron
+on:
+  schedule:
+    - cron: "*/15 * * * 0-5"   # alertes (dimanche soir au vendredi)
+    - cron: "15 6 * * 1-5"     # brief à 7 h 15 (Paris, heure d'hiver)
+    - cron: "38,48 19,20 * * 1-5" # actions : passages de plus avant la clôture de New York (15 h 38 et 15 h 48, été comme hiver)
+  workflow_dispatch:
+    inputs:
+      task:
+        description: "alerts ou brief"
+        default: alerts
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Appel du terminal
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          TASK: ${{ github.event.inputs.task || (github.event.schedule == '15 6 * * 1-5' && 'brief' || 'alerts') }}
+        run: |
+          if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then echo "ÉCHEC : secrets APP_URL et CRON_SECRET requis pour exécuter la tâche planifiée."; exit 1; fi
+          curl -fsS -m 280 -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron?task=$TASK"
