@@ -58,14 +58,13 @@ const DEFAULT_PANELS: Panel[] = [
   { fn: "MKT", symbol: "", tf: "1d", link: "none" },
   { fn: "CAL", symbol: "", tf: "1d", link: "none" },
 ]
-export const DEFAULT_FAVORITES: FnCode[] = ["MKT", "CAL", "BIAS", "WB", "WIRP", "FXF", "GP", "QNT", "BOT", "JRNL"]
+export const DEFAULT_FAVORITES: FnCode[] = ["MKT", "CAL", "BIAS", "WB", "WIRP", "FXF", "GP", "QNT", "BOT"]
 const P = (fn: FnCode, symbol = "", tf = "1d", link: LinkColor = "none"): Panel => ({ fn, symbol, tf, link })
 export const DEFAULT_WORKSPACES: Workspace[] = [
   { name: "Matin", layout: 4, panels: [P("MKT"), P("WEEK"), P("CAL"), P("DRV")] },
   { name: "Macro", layout: 4, panels: [P("WB"), P("WIRP"), P("CB"), P("ECOW")] },
   { name: "Analyse", layout: 4, panels: [P("OV", "NAS100", "1d", "amber"), P("GP", "NAS100", "4h", "amber"), P("THES", "NAS100", "1d", "amber"), P("GP", "NAS100", "15m", "amber")] },
   { name: "Quant", layout: 4, panels: [P("QNT", "XAUUSD", "1d", "blue"), P("HRA", "XAUUSD", "1d", "blue"), P("BOT"), P("LAB")] },
-  { name: "Revue", layout: 2, panels: [P("PROP"), P("JRNL"), P("PSY"), P("CAL")] },
   { name: "Géopolitique", layout: 4, panels: [P("GEOR"), P("CHOK"), P("GEO"), P("GPR")] },
   { name: "Volatilité", layout: 4, panels: [P("VOLX"), P("OPT", "SPX", "1d", "green"), P("SENT"), P("MTF", "SPX", "1d", "green")] },
 ]
@@ -141,7 +140,7 @@ export const useTerminal = create<State>()(
     }),
     {
       name: "ttb-terminal-v1",
-      version: 6,
+      version: 7,
       // Passage à la v2 : une seule fois, la disposition de départ devient la routine ; l'historique est gardé.
       migrate: (old, v) => {
         const o = (old ?? {}) as Partial<State>
@@ -167,6 +166,15 @@ export const useTerminal = create<State>()(
         if (v < 6) {
           const names = new Set((o.workspaces ?? []).map((w) => w.name))
           o.workspaces = [...(o.workspaces ?? []), ...DEFAULT_WORKSPACES.filter((w) => !names.has(w.name) && (w.name === "Géopolitique" || w.name === "Volatilité"))]
+        }
+        // v7 : le journal (JRNL, PROP, PSY, REV, SETP) quitte le terminal pour l'application /journal
+        if (v < 7) {
+          const gone = new Set(["JRNL", "PROP", "PSY", "REV", "SETP"])
+          const fix = (p: Panel): Panel => (gone.has(p.fn as string) ? { ...p, fn: "MKT", symbol: "", arg: undefined, back: [], fwd: [] } : { ...p, back: (p.back ?? []).filter((b) => !gone.has(b.fn as string)), fwd: (p.fwd ?? []).filter((b) => !gone.has(b.fn as string)) })
+          if (o.panels) o.panels = o.panels.map(fix)
+          if (o.favorites) o.favorites = o.favorites.filter((f) => !gone.has(f as string))
+          if (o.workspaces) o.workspaces = o.workspaces.filter((w) => w.name !== "Revue").map((w) => ({ ...w, panels: w.panels.map(fix) }))
+          if (o.workspace === "Revue") o.workspace = null
         }
         return o as State
       },

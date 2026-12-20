@@ -269,7 +269,7 @@ export function briefMarkdown(market: MarketInput, techs: TechInput[], j: Journa
 
 /** Bilan de la dernière séance et des 7 derniers jours. */
 export function reviewMarkdown(j: JournalInput | null, now = Date.now()) {
-  if (!j?.hasAccount || !j.trades.length) return "## Bilan\nAucun trade dans le journal : importe tes trades (JRNL) pour obtenir un bilan."
+  if (!j?.hasAccount || !j.trades.length) return "## Bilan\nAucun trade dans le journal : importe tes trades dans le journal (/journal) pour obtenir un bilan."
   const closed = j.trades.filter((t) => t.closeTime)
   const dayOf = (t: TradeLike) => localParts(String(t.closeTime)).date
   const lastDay = closed.map(dayOf).sort().at(-1)!

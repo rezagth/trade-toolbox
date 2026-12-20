@@ -9,7 +9,6 @@ import { PriceChart } from "./chart"
 import { AiPanel, AlertsPanel, HelpPanel } from "./panels-ai"
 import { CnPanel, DesPanel, FaPanel, InsPanel, RvPanel, ScreenerPanel, SectorPanel } from "./panels-equity"
 import { ToolFrame } from "./panels-tools"
-import { JournalPanel, PropPanel, PsyPanel, ReviewPanel, SetupsPanel } from "./panels-journal"
 import { CotPanel, CurvePanel } from "./panels-macro"
 import { CentralBanksPanel, StatusPanel, WorldEcoPanel } from "./panels-world"
 import { CalendarPanel, CommoditiesPanel, ElectionsPanel, FxFundPanel, GeoPanel, NewsPanel, StrengthPanel } from "./panels-fxgeo"
@@ -112,15 +111,10 @@ function PanelBody({ p, i, go, run }: { p: Panel; i: number; go: (s: string, fn?
     case "DVD": return <DividendPanel symbol={s} />
     case "FSCR": return <FundScreenerPanel go={go} />
     case "STAT": return <StatusPanel />
-    case "JRNL": return <JournalPanel />
-    case "SETP": return <SetupsPanel />
     case "SMT": return <ToolFrame src="/dr-smt-tracker" title="Tracker SMT" />
     case "LIQM": return <ToolFrame src="/liquidity-map" title="Carte de liquidité" />
     case "RSIM": return <ToolFrame src="/risk-simulator" title="Simulateur de risque" />
     case "ICT": return <ToolFrame src="/cheatsheet" title="Antisèche ICT/SMC" />
-    case "PROP": return <PropPanel />
-    case "PSY": return <PsyPanel />
-    case "REV": return <ReviewPanel />
     case "AI": return <AiPanel symbol={s} />
     case "ALRT": return <AlertsPanel symbol={s} />
     case "OPT": return <OptionsPanel symbol={s} />
@@ -193,6 +187,8 @@ function TickerStrip({ onPick }: { onPick: (s: string) => void }) {
  * Barre de navigation unique : touches de secteur (comme les touches jaunes d'un clavier Bloomberg) puis favoris.
  * Secteur : ouvre le menu de la classe d'actifs. Favori : clic = ouvrir, clic droit = retirer, ＋ = ajouter l'écran actif.
  */
+const JOURNAL_CMDS = new Set(["JOURNAL", "J", "JRNL", "PROP", "PSY", "REV", "SETP", "SETUP", "SETUPS", "PLAYBOOK", "ATLAS"])
+
 function NavBar({ run }: { run: (cmd: string) => void }) {
   const update = useTerminal((s) => s.update)
   const cur = useTerminal((s) => s.panels[s.active])
@@ -214,6 +210,7 @@ function NavBar({ run }: { run: (cmd: string) => void }) {
             <b>{f}</b>
           </button>
         ))}
+        <a className="t-btn" href="/journal" target="_blank" rel="noopener" title="Journal de trading (application à part)"><b>JOURNAL</b> ↗</a>
         {cur && cur.fn !== "MENU" && !favorites.includes(cur.fn) && <button className="t-btn t-fav-add" title="Ajouter l'écran du panneau actif aux favoris" onClick={() => setFavorites([...favorites, cur.fn])}>＋ {cur.fn}</button>}
       </div>
     </nav>
@@ -383,6 +380,8 @@ export function TerminalApp() {
   useSetupWatcher(push)
 
   const run = useCallback((raw: string) => {
+    // Le journal de trading vit dans son application : les anciennes commandes l'ouvrent dans un nouvel onglet
+    if (JOURNAL_CMDS.has(raw.trim().toUpperCase())) { window.open("/journal", "_blank", "noopener"); return }
     const c = parseCommand(raw)
     if (!c) { push(`Commande non reconnue : ${raw}. Tape HELP.`); return }
     const st = useTerminal.getState()

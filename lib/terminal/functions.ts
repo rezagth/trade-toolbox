@@ -14,7 +14,7 @@ export type FnCode =
   | "GP" | "TA" | "DAY" | "SCAN" | "HOUR" | "SEAS"
   | "BIAS" | "THES" | "THJ" | "WEEK" | "COT"
   | "QNT" | "HRA" | "CORR" | "DRV" | "EVTS" | "LAB" | "BTST" | "BOT" | "RSIM"
-  | "JRNL" | "PROP" | "PSY" | "REV" | "SETP" | "SIZE" | "ALRT" | "SMT" | "LIQM" | "ICT"
+  | "SIZE" | "ALRT" | "SMT" | "LIQM" | "ICT"
   | "AI" | "STAT" | "HELP"
   | "OPT" | "VOLX" | "FACT" | "PAIR" | "MTF" | "RS" | "NOWC" | "EST" | "GEOR" | "CHOK" | "QA"
 
@@ -114,12 +114,7 @@ export const FUNCTIONS: FnDef[] = [
   { code: "BTST", title: "Backtests", group: "Quant et algo", symbol: false, help: "Résultats des backtests de tes stratégies par marché et par période (contrôle, sélection, validation)" },
   { code: "BOT", title: "Robot algorithmique", group: "Quant et algo", symbol: false, help: "Règles de retour à la moyenne calculées chaque soir, exécutées sur le compte démo Capital.com hors forex (forex suivi sans argent), stratégie IBS sur 99 actions US, plan de risque, fiche investisseur" },
   { code: "RSIM", title: "Simulateur Monte-Carlo", group: "Quant et algo", symbol: false, help: "Réussite, R, risque par trade : probabilité de passer ou de casser le compte" },
-  // ─── Journal et compte ───
-  { code: "JRNL", title: "Journal de trading", group: "Journal et compte", symbol: false, help: "Trades, import The5ers, rapport MT5, CSV et Atlas, stop, R, setups, émotions" },
-  { code: "PROP", title: "Prop firm et stats", group: "Journal et compte", symbol: false, help: "Progression d'étape, limites, statistiques détaillées" },
-  { code: "PSY", title: "Psychologie", group: "Journal et compte", symbol: false, help: "État du jour, alertes comportementales, résultats par émotion" },
-  { code: "REV", title: "Revue", group: "Journal et compte", symbol: false, help: "Bilan du jour et revue de la semaine" },
-  { code: "SETP", title: "Setups", group: "Journal et compte", symbol: false, hidden: true, help: "Classement de tes trades par setup et résultats de chacun" },
+  // ─── Journal et compte (le journal de trading est une application à part : /journal) ───
   { code: "SIZE", title: "Taille de position", group: "Journal et compte", symbol: true, help: "Calcul de la taille selon le risque, le stop et l'ATR" },
   { code: "ALRT", title: "Alertes de prix", group: "Journal et compte", symbol: true, help: "Alertes de cours, RSI et variation, dans le navigateur et sur Telegram" },
   { code: "SMT", title: "Tracker SMT", group: "Journal et compte", symbol: false, hidden: true, help: "Suivi et post-mortem des setups SMT" },
@@ -170,7 +165,7 @@ export function functionsFor(cls: string | null | undefined): FnDef[] {
 export const FN: Record<FnCode, FnDef> = Object.fromEntries(FUNCTIONS.map((f) => [f.code, f])) as Record<FnCode, FnDef>
 
 const NOISE = new Set(["US", "EQUITY", "CURNCY", "INDEX", "COMDTY", "GO", "<GO>"])
-const ALIASES: Record<string, FnCode> = { DRIVERS: "DRV", MOTEURS: "DRV", SEMAINE: "WEEK", WPLAN: "WEEK", SEANCE: "OV", POST: "OV", FICHEINSTR: "OV", DESCRIPTION: "OV", BONDS: "WB", OBLIG: "WB", OBLIGATIONS: "WB", WORLDBONDS: "WB", TAUX: "WB", RATES: "WB", QUANT: "QNT", STATS: "QNT", HVOL: "QNT", HVT: "QNT", REGRESSION: "HRA", BETA: "HRA", BACKTEST: "LAB", BT: "BTST", LABO: "LAB", RECHERCHE: "LAB", RESEARCH: "LAB", ALGO: "BOT", ECO: "USEC", SURP: "ESI", MENUS: "MENU", SECTEURS: "MENU", ROBOT: "BOT", SWING: "BOT", PAPER: "BOT", CHART: "GP", G: "GP", GIP: "GP", JOURNAL: "JRNL", J: "JRNL", SETUP: "SETP", TRACKER: "SMT", SIM: "RSIM", SIMU: "RSIM", CHEAT: "ICT", SMC: "ICT", LIQMAP: "LIQM", SETUPS: "SETP", PLAYBOOK: "SETP", ATLAS: "JRNL", MACRO: "USEC", SCREEN: "EQS", SCREENER: "EQS", ALERT: "ALRT", ALERTS: "ALRT", IA: "AI", BRIEF: "AI", "?": "HELP", AIDE: "HELP", WATCH: "W", MON: "W", YC: "GC", SECTORS: "SECT", INTRADAY: "DAY", INSIDERS: "INS", PEERS: "RV", COMP: "RV",
+const ALIASES: Record<string, FnCode> = { DRIVERS: "DRV", MOTEURS: "DRV", SEMAINE: "WEEK", WPLAN: "WEEK", SEANCE: "OV", POST: "OV", FICHEINSTR: "OV", DESCRIPTION: "OV", BONDS: "WB", OBLIG: "WB", OBLIGATIONS: "WB", WORLDBONDS: "WB", TAUX: "WB", RATES: "WB", QUANT: "QNT", STATS: "QNT", HVOL: "QNT", HVT: "QNT", REGRESSION: "HRA", BETA: "HRA", BACKTEST: "LAB", BT: "BTST", LABO: "LAB", RECHERCHE: "LAB", RESEARCH: "LAB", ALGO: "BOT", ECO: "USEC", SURP: "ESI", MENUS: "MENU", SECTEURS: "MENU", ROBOT: "BOT", SWING: "BOT", PAPER: "BOT", CHART: "GP", G: "GP", GIP: "GP", TRACKER: "SMT", SIM: "RSIM", SIMU: "RSIM", CHEAT: "ICT", SMC: "ICT", LIQMAP: "LIQM", MACRO: "USEC", SCREEN: "EQS", SCREENER: "EQS", ALERT: "ALRT", ALERTS: "ALRT", IA: "AI", BRIEF: "AI", "?": "HELP", AIDE: "HELP", WATCH: "W", MON: "W", YC: "GC", SECTORS: "SECT", INTRADAY: "DAY", INSIDERS: "INS", PEERS: "RV", COMP: "RV",
   STATUS: "STAT", SOURCES: "STAT", MORNING: "MKT", MATIN: "MKT", HEAT: "IMAP", HEATMAP: "IMAP", WORLD: "ECOW", MONDE: "ECOW", WECO: "ECOW", BC: "CB", FED: "CB",
   CPI: "INFL", INFLATION: "INFL", JOBS: "LAB", NFP: "LAB", EMPLOI: "LAB", GDP: "GROW", PIB: "GROW", HOUSING: "HOUS", CREDIT: "CRED",
   LIQUIDITY: "LIQ", RECESSION: "REC", FEAR: "SENT", FG: "SENT", BREADTH: "BRDT", RISKON: "SENT", SENTIMENT: "SENT", BRDTH: "BRDT", FX: "FXF", FXFUND: "FXF", STRENGTH: "CSM",
