@@ -44,7 +44,7 @@ ${row("Mois positifs", e.monthsPositive == null ? "—" : `${pa(e.monthsPositive
 <h2>Étape 1 — validation en démo</h2><table><tr><th>Critère</th><th style="text-align:right">Valeur</th><th>Objectif</th><th>État</th></tr>${lights(s.lights.stage1)}</table>
 <h2>Étape 2 — niveau investisseur</h2><table><tr><th>Critère</th><th style="text-align:right">Valeur</th><th>Objectif</th><th>État</th></tr>${lights(s.lights.stage2)}</table>
 <p><b>${s.lights.verdict.text}</b></p>
-<p class="n">Méthode : règles fixées à l'avance (recherches v12 à v18, 713 essais, protocoles enregistrés avant calcul). Résultats d'un compte démo : ils ne garantissent pas les résultats futurs.</p>
+<p class="n">Méthode : règles fixées à l'avance (recherches v12 à v19, 716 essais, protocoles enregistrés avant calcul). Résultats d'un compte démo : ils ne garantissent pas les résultats futurs.</p>
 </body></html>`
 }
 
