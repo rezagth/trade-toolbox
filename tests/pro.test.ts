@@ -127,6 +127,11 @@ describe("géopolitique", () => {
     expect(hot.n1).toBe(4)
     expect(hot.level).toBe("En forte hausse")
     expect(newsHeat([], now).level).toBe("Calme")
+    // Flux plein sur 2 jours, rythme régulier : couverture abondante mais intensité normale
+    const full = Array.from({ length: 100 }, (_, i) => d(i * 0.48))
+    const f = newsHeat(full, now)
+    expect(f.saturated).toBe(true)
+    expect(f.level).toBe("Normale")
   })
 })
 

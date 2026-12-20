@@ -368,7 +368,7 @@ function TensionMap({ countries, chokes }: { countries: { iso: string; name: str
     const a = Math.min(1, Math.max(0, c.z) / 3)
     return c.z <= 0 ? "#22313a" : `rgba(255,${Math.round(150 - a * 110)},${Math.round(60 - a * 40)},${0.35 + a * 0.6})`
   }
-  const lvl = (l: string) => (l === "Très forte" || l === "En forte hausse" ? "#ff3b3b" : l === "En hausse" ? "#ff9e1b" : l === "Calme" ? "#31d17c" : "#e0e0e0")
+  const lvl = (l: string) => (l === "En forte hausse" ? "#ff3b3b" : l === "En hausse" ? "#ff9e1b" : l === "Calme" ? "#31d17c" : "#e0e0e0")
   return (
     <div style={{ position: "relative" }}>
       <svg viewBox={`0 0 ${MAP_W} ${MAP_H}`} style={{ width: "100%", background: "#0a0d10", borderRadius: 4 }}>
@@ -379,7 +379,7 @@ function TensionMap({ countries, chokes }: { countries: { iso: string; name: str
         ))}
         {chokes.map((c) => { const xy = CHOKE_XY[c.id]; if (!xy) return null; return (
           <g key={c.id}>
-            <circle cx={xy[0]} cy={xy[1]} r={c.level === "Très forte" || c.level === "En forte hausse" ? 7 : 5} fill="none" stroke={lvl(c.level)} strokeWidth={2} />
+            <circle cx={xy[0]} cy={xy[1]} r={c.level === "En forte hausse" ? 7 : 5} fill="none" stroke={lvl(c.level)} strokeWidth={2} />
             <circle cx={xy[0]} cy={xy[1]} r={2} fill={lvl(c.level)}><title>{`${c.name} : actualité ${c.level.toLowerCase()} (${c.n1} titres en 24 h)`}</title></circle>
           </g>
         ) })}
@@ -452,7 +452,7 @@ export function ChokepointsPanel({ go }: { go: Go }) {
           <Fragment key={c.id}>
             <tr data-click="1" onClick={() => setOpen(open === c.id ? null : c.id)}>
               <td className="l"><b>{c.name}</b> <span className="t-dim">{c.region}</span></td>
-              <td className={`l ${c.heat.saturated || c.heat.level.includes("hausse") ? "t-down" : c.heat.level === "Calme" ? "t-up" : ""}`}>{c.heat.level}{c.heat.ratio != null ? ` (×${fmt(c.heat.ratio, 1)})` : ""}</td>
+              <td className={`l ${c.heat.level.includes("hausse") ? "t-down" : c.heat.level === "Calme" ? "t-up" : ""}`}>{c.heat.level}{c.heat.ratio != null ? ` (×${fmt(c.heat.ratio, 1)})` : ""}{c.heat.saturated && <span className="t-amber"> · couverture abondante</span>}</td>
               <td>{c.heat.n1} / {c.heat.n7}</td>
               <td className="l">{c.assets.map((a) => <a key={a.symbol} className="t-tag" title={a.why} onClick={(e) => { e.stopPropagation(); go(a.symbol, "GP") }} style={{ cursor: "pointer" }}>{a.symbol} <span className={tone(a.changePct)}>{a.changePct != null ? `${fmtSigned(a.changePct, 1)} %` : ""}</span></a>)}</td>
             </tr>

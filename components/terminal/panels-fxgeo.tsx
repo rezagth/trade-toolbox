@@ -183,7 +183,7 @@ export function GeoPanel({ go }: { go: Go }) {
             <Fragment key={t.id}>
               <tr data-click="1" onClick={() => setOpen(open === t.id ? null : t.id)}>
                 <td className="l"><b>{t.label}</b></td>
-                {t.loading ? <td colSpan={4} className="t-dim">{t.gheat ? <>Google Actualités : <b className={t.gheat.level.includes("hausse") || t.gheat.saturated ? "t-down" : ""}>{t.gheat.level}</b> ({t.gheat.n1} titres en 24 h, {t.gheat.n7} en 7 j) · GDELT en collecte</> : "collecte en cours…"}</td> : <>
+                {t.loading ? <td colSpan={4} className="t-dim">{t.gheat ? <>Google Actualités : <b className={t.gheat.level.includes("hausse") ? "t-down" : ""}>{t.gheat.level}</b> ({t.gheat.n1} titres en 24 h, {t.gheat.n7} en 7 j) · GDELT en collecte</> : "collecte en cours…"}</td> : <>
                   <td className={(t.heat.ratio ?? 1) >= 1.2 ? "t-down" : (t.heat.ratio ?? 1) <= 0.8 ? "t-up" : ""}>×{fmt(t.heat.ratio, 2)}</td>
                   <td className="l">{t.heat.level}</td>
                   <td className={tone(t.toneChange)}>{fmt(t.tone, 1)} <span className="t-dim">({fmtSigned(t.toneChange, 1)})</span></td>

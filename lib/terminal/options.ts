@@ -10,8 +10,8 @@ const M = 60_000
 
 /** Indices de volatilité publiés par le CBOE pour certains sous-jacents (historique d'un an via Yahoo). */
 const VOL_INDEX: Record<string, string> = {
-  SPX: "^VIX", US500: "^VIX", NAS100: "^VXN", RUT: "^RVX", US30: "^VXD", XAUUSD: "^GVZ", USOIL: "^OVX", UKOIL: "^OVX",
-  EEM: "^VXEEM", AAPL: "^VXAPL", AMZN: "^VXAZN", GOOGL: "^VXGOG", GS: "^VXGS",
+  SPX: "^VIX", US500: "^VIX", NAS100: "^VXN", XAUUSD: "^GVZ", USOIL: "^OVX", UKOIL: "^OVX",
+  AAPL: "^VXAPL", AMZN: "^VXAZN", GOOGL: "^VXGOG", GS: "^VXGS",
 }
 
 type YOpt = { optionChain?: { result?: (Parameters<typeof parseYahooOptions>[0][number] & { expirationDates?: number[] })[]; error?: unknown } }
@@ -87,7 +87,7 @@ export async function getOptions(symbol: string) {
 const VOL_TICKERS: [string, string][] = [
   ["^VIX9D", "VIX 9 jours"], ["^VIX", "VIX 30 jours"], ["^VIX3M", "VIX 3 mois"], ["^VIX6M", "VIX 6 mois"],
   ["^VVIX", "Volatilité du VIX (VVIX)"], ["^SKEW", "Indice SKEW (risque extrême)"], ["^MOVE", "MOVE (volatilité des taux US)"],
-  ["^VXN", "Nasdaq 100 (VXN)"], ["^RVX", "Russell 2000 (RVX)"], ["^OVX", "Pétrole (OVX)"], ["^GVZ", "Or (GVZ)"], ["^VXEEM", "Émergents (VXEEM)"],
+  ["^VXN", "Nasdaq 100 (VXN)"], ["^OVX", "Pétrole (OVX)"], ["^GVZ", "Or (GVZ)"],
 ]
 
 export async function getVolBoard() {

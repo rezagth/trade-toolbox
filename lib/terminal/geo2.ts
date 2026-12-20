@@ -61,10 +61,10 @@ export async function getChokepoints() {
       assets: c.assets.map((a) => ({ ...a, price: q.get(a.symbol)?.price ?? null, changePct: q.get(a.symbol)?.changePct ?? null })),
     }
   })
-  const order = { "Très forte": 5, "En forte hausse": 4, "En hausse": 3, Normale: 2, Calme: 1 } as Record<string, number>
+  const order = { "En forte hausse": 4, "En hausse": 3, Normale: 2, Calme: 1 } as Record<string, number>
   rows.sort((a, b) => (order[b.heat.level] ?? 0) - (order[a.heat.level] ?? 0) || (b.heat.ratio ?? 0) - (a.heat.ratio ?? 0))
   return {
     rows,
-    note: "Flux : ordres de grandeur publiés par l'EIA (World Oil Transit Chokepoints) et les autorités des canaux, 2023-2024. Intensité : articles Google Actualités des dernières 24 heures face à la moyenne de la semaine.",
+    note: "Flux : ordres de grandeur publiés par l'EIA (World Oil Transit Chokepoints) et les autorités des canaux, 2023-2024. Intensité : articles Google Actualités des dernières 24 heures face au rythme habituel ; « couverture abondante » = sujet très présent dans la presse en continu.",
   }
 }

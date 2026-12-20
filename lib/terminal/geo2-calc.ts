@@ -138,8 +138,11 @@ export function newsHeat(dates: (string | null)[], now = Date.now(), cap = 100) 
   const n1 = t.filter((x) => now - x < 86_400_000).length
   const n7 = t.filter((x) => now - x < 7 * 86_400_000).length
   const oldest = t.length ? Math.min(...t) : null
+  // Flux plein (100 titres) : la semaine n'est pas couverte en entier ; le rythme normal se mesure sur la durée réellement couverte.
   const saturated = t.length >= cap * 0.95 && oldest != null && now - oldest < 7 * 86_400_000
-  const ratio = n7 ? n1 / (n7 / 7) : null
-  const level = saturated ? "Très forte" : ratio == null ? "Calme" : ratio >= 2 ? "En forte hausse" : ratio >= 1.3 ? "En hausse" : n7 < 5 ? "Calme" : "Normale"
+  const days = saturated && oldest != null ? Math.max(1, (now - oldest) / 86_400_000) : 7
+  const base = saturated ? t.length / days : n7 / 7
+  const ratio = base ? n1 / base : null
+  const level = ratio == null ? "Calme" : ratio >= 2 ? "En forte hausse" : ratio >= 1.3 ? "En hausse" : !saturated && n7 < 5 ? "Calme" : "Normale"
   return { n1, n7, ratio, saturated, level }
 }
