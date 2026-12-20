@@ -105,7 +105,11 @@ async function eia(series: string): Promise<Obs[]> {
   const key = process.env.EIA_API_KEY?.trim().replace(/^["']|["']$/g, "")
   if (!key) return []
   return cached("eia", series, 12 * H, async () => {
-    const j = await fetchJson<{ response?: { data?: { period: string; value: number | string }[] } }>(`https://api.eia.gov/v2/seriesid/${series}?api_key=${encodeURIComponent(key)}&length=110`, 20000)
+    const res = await fetch(`https://api.eia.gov/v2/seriesid/${series}?api_key=${encodeURIComponent(key)}&length=110`, { headers: { "User-Agent": "Mozilla/5.0 (compatible; TradeToolbox/1.0)", Accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(20000) })
+    const text = await res.text()
+    // La raison exacte du refus (clé invalide, blocage du serveur…) remonte dans l'état des sources.
+    if (!res.ok) throw new Error(`HTTP ${res.status} : ${text.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 160)} (clé de ${key.length} caractères)`)
+    const j = JSON.parse(text) as { response?: { data?: { period: string; value: number | string }[] } }
     return (j.response?.data ?? []).map((d) => ({ date: d.period.length === 10 ? d.period : `${d.period}-01`, value: +d.value })).filter((o) => Number.isFinite(o.value)).sort((a, b) => a.date.localeCompare(b.date))
   }, { valid: (v) => v.length > 0 }).catch(() => [])
 }
@@ -116,6 +120,8 @@ export async function getCommodities() {
     getBars("XAUUSD", "1wk").catch(() => null), getBars("COPPER", "1wk").catch(() => null), getBars("XAGUSD", "1wk").catch(() => null),
     eia("PET.WCESTUS1.W"), eia("NG.NW2_EPG0_SWO_R48_BCF.W"),
   ])
+  // Repli pour le pétrole : la FRED republie les stocks hebdomadaires de l'EIA (sans clé).
+  const crudeObs = crude.length ? crude : await fredSeries("WCESTUS1", "2019-01-01").catch(() => [] as Obs[])
   const wkObs = (b: Awaited<ReturnType<typeof getBars>> | null): Obs[] => (b?.bars ?? []).map((x) => ({ date: new Date(x.t * 1000).toISOString().slice(0, 10), value: x.c }))
   const g = wkObs(gold).filter((o) => o.date >= "2021-01-01"), cu = wkObs(copper), ag = wkObs(silver)
   // Or : juste valeur selon le taux réel 10 ans (régression sur 3 ans de données hebdomadaires)
@@ -146,7 +152,7 @@ export async function getCommodities() {
       copperGold: last(cuAu)?.value ?? null, copperGold3m: changeOver(cuAu, 92), goldSilver: last(auAg)?.value ?? null, goldSilver3m: changeOver(auAg, 92),
       chart: sample(cuAu, 365 * 3, 14),
     },
-    inventories: { crude: inv(crude), natgas: inv(natgas), keyMissing: !process.env.EIA_API_KEY },
+    inventories: { crude: inv(crudeObs), natgas: inv(natgas), keyMissing: !process.env.EIA_API_KEY, crudeSource: crude.length ? "EIA" : crudeObs.length ? "FRED (republication EIA)" : null },
     priceSource: gold?.source ?? null,
   }
 }
