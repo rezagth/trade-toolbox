@@ -1,0 +1,208 @@
+"use client"
+
+import { useMemo, useState } from "react"
+import { BACKTEST, BT_PERIODS } from "@/lib/terminal/backtest-verdict"
+import { backtestReport, compareToBacktest, enrich, expectedVsReal, groupBy, SESSIONS, summarize, type Row } from "@/lib/journal/analytics"
+import type { ViewProps } from "./journal-app"
+import { Bars, Card, Empty, Groups, Histogram, LineChart, Modal, num, pct, pf, rr, Seg, tone, useJ, type BtRun } from "./ui"
+
+const R_MODE: Record<string, string> = { file: "R lus dans le fichier", risk: "R = résultat ÷ risque par trade", avgloss: "R estimés (perte moyenne = 1 R)", none: "pas de R" }
+const VERDICT_COLOR: Record<string, string> = { conforme: "var(--up)", "au-dessus": "var(--up)", "en retrait": "var(--warn)", décroche: "var(--down)", "échantillon faible": "var(--muted)" }
+const ALIASES: Record<string, string[]> = { NAS100: ["NAS100", "US100", "USTEC", "NDX", "NQ"], US500: ["US500", "SPX500", "SPX", "ES"], XAUUSD: ["XAUUSD", "GOLD"], EURUSD: ["EURUSD"], GBPUSD: ["GBPUSD"] }
+
+async function fileToCsv(f: File): Promise<string> {
+  if (!/\.xlsx?$/i.test(f.name)) return f.text()
+  const XLSX = await import("xlsx")
+  const wb = XLSX.read(await f.arrayBuffer(), { type: "array" })
+  const name = wb.SheetNames.find((n) => /list of trades|liste des (trades|transactions)/i.test(n)) ?? wb.SheetNames.find((n) => XLSX.utils.sheet_to_csv(wb.Sheets[n]).toLowerCase().includes("trade #")) ?? wb.SheetNames[0]
+  return XLSX.utils.sheet_to_csv(wb.Sheets[name])
+}
+
+function RunForm({ run, onClose }: { run: BtRun | null; onClose: () => void }) {
+  const { data, bt } = useJ()
+  const [f, setF] = useState({ name: run?.name ?? "", setup: run?.setup ?? "", symbol: run?.symbol ?? "", timeframe: run?.timeframe ?? "", riskAmount: run?.riskAmount ? String(run.riskAmount) : "", notes: run?.notes ?? "", tz: "Europe/Paris" })
+  const [text, setText] = useState("")
+  const [file, setFile] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const [done, setDone] = useState<string | null>(null)
+  const set = (k: keyof typeof f, v: string) => setF((o) => ({ ...o, [k]: v }))
+  const onFile = async (x: File | undefined) => {
+    if (!x) return
+    setErr(null); setFile(x.name)
+    try { setText(await fileToCsv(x)); if (!f.name) set("name", x.name.replace(/\.(csv|xlsx?|txt)$/i, "")) } catch (e) { setErr(`Lecture impossible : ${(e as Error).message}`) }
+  }
+  const save = async () => {
+    setBusy(true); setErr(null)
+    const risk = parseFloat(f.riskAmount.replace(",", "."))
+    const meta = { name: f.name.trim(), setup: f.setup || null, symbol: f.symbol || null, timeframe: f.timeframe || null, notes: f.notes || null, riskAmount: Number.isFinite(risk) && risk > 0 ? risk : null }
+    try {
+      if (run) { await bt({ action: "backtest.update", run: { id: run.id, ...meta } }); onClose() }
+      else {
+        const r = (await bt({ action: "backtest.import", run: { ...meta, text, tz: f.tz } })) as { trades: number; skipped: number; format: string; rMode: string; warnings: string[] }
+        setDone(`${r.trades} trades importés (${r.format === "tradingview" ? "export TradingView" : "CSV"}${r.skipped ? `, ${r.skipped} lignes ignorées` : ""}) · ${R_MODE[r.rMode]}.${r.warnings.length ? ` ${r.warnings.join(" ")}` : ""}`)
+      }
+    } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
+  }
+  return (
+    <Modal title={run ? `Réglages de « ${run.name} »` : "Importer un backtest"} onClose={onClose} width={720}>
+      {!run && (<>
+        <p className="j-note" style={{ margin: 0 }}>TradingView : testeur de stratégie › onglet « Liste des trades » › exporter (CSV ou XLSX). Ou ton propre CSV, une ligne par trade, avec une date et un résultat : colonne <span className="mo">r</span> (en R) ou <span className="mo">profit</span> (en $), et si possible <span className="mo">symbol</span>, <span className="mo">side</span>.</p>
+        <label className="j-drop"><b>{file || "Choisir le fichier"}</b><span className="j-note">.csv ou .xlsx</span><input type="file" accept=".csv,.txt,.xlsx,.xls" onChange={(e) => onFile(e.target.files?.[0])} /></label>
+      </>)}
+      <div className="j-form">
+        <label><span>Nom</span><input value={f.name} onChange={(e) => set("name", e.target.value)} placeholder="CRT H1 · XAUUSD · 2023-2026" /></label>
+        <label><span>Setup du journal</span><select value={f.setup} onChange={(e) => set("setup", e.target.value)}><option value="">— aucun —</option>{data.setups.map((s) => <option key={s.id} value={s.name}>{s.name}</option>)}</select></label>
+        <label><span>Actif</span><input value={f.symbol} onChange={(e) => set("symbol", e.target.value.toUpperCase())} placeholder="XAUUSD" /></label>
+        <label><span>Unité de temps</span><input value={f.timeframe} onChange={(e) => set("timeframe", e.target.value)} placeholder="H1 / M5" /></label>
+        <label><span>Risque par trade (devise du backtest)</span><input inputMode="decimal" value={f.riskAmount} onChange={(e) => set("riskAmount", e.target.value)} placeholder="ex. 100 pour 1 R = 100 $" /></label>
+        {!run && <label><span>Heure du fichier</span><select value={f.tz} onChange={(e) => set("tz", e.target.value)}><option value="Europe/Paris">Heure de Paris</option><option value="America/New_York">Heure de New York</option><option value="UTC">UTC</option></select></label>}
+      </div>
+      <label className="j-field"><span>Notes : règles testées, période, frais</span><textarea rows={3} value={f.notes} onChange={(e) => set("notes", e.target.value)} /></label>
+      {done && <div className="j-up" style={{ fontSize: 13 }}>{done}</div>}
+      {err && <div className="j-err">{err}</div>}
+      <div className="j-flex" style={{ justifyContent: "flex-end" }}><button className="j-btn" onClick={onClose}>{done ? "Fermer" : "Annuler"}</button>{!done && <button className="j-btn pri" disabled={busy || !f.name.trim() || (!run && !text)} onClick={save}>{busy ? "Import…" : run ? "Enregistrer" : "Importer"}</button>}</div>
+    </Modal>
+  )
+}
+
+/** Réel contre backtest pour un backtest relié à un setup : écart, verdict, courbe attendue et sessions. */
+function Comparison({ run, rows }: { run: BtRun; rows: Row[] }) {
+  const [sameSymbol, setSameSymbol] = useState(false)
+  const real = rows.filter((x) => x.t.setup === run.setup && x.r != null && (!sameSymbol || !run.symbol || x.t.symbol === run.symbol))
+  const btR = run.trades.map((t) => t.r).filter((x): x is number => x != null)
+  const c = compareToBacktest(btR, real.map((x) => x.r!))
+  const curve = expectedVsReal(real, { [run.setup!]: c.btMean })
+  const btRep = backtestReport(run.trades)
+  const realBySession = groupBy(real, (x) => x.session, SESSIONS)
+  return (
+    <Card title={`Réel contre backtest · setup « ${run.setup} »`} sub={`${c.nReal} trades réels avec stop · ${c.nBt} trades de backtest`} right={run.symbol ? <label className="j-flex j-note"><input type="checkbox" checked={sameSymbol} onChange={(e) => setSameSymbol(e.target.checked)} />seulement {run.symbol}</label> : undefined}>
+      {!c.nReal ? <div className="j-note">Aucun trade réel classé dans le setup « {run.setup} » avec un stop. Classe tes trades dans ce setup (fiche du trade) pour les comparer.</div> : (
+        <div className="j-col" style={{ gap: 14 }}>
+          <div className="j-kpis">
+            <div className="j-card" style={{ padding: 12 }}><div className="j-lb">Espérance backtest</div><div className={`mo ${tone(c.btMean)}`} style={{ marginTop: 6, fontSize: 18 }}>{rr(c.btMean)}</div><div className="j-sub mo">{pct(c.btWin)} de réussite</div></div>
+            <div className="j-card" style={{ padding: 12 }}><div className="j-lb">Espérance réelle</div><div className={`mo ${tone(c.realMean)}`} style={{ marginTop: 6, fontSize: 18 }}>{rr(c.realMean)}</div><div className="j-sub mo">{pct(c.realWin)} de réussite</div></div>
+            <div className="j-card" style={{ padding: 12 }}><div className="j-lb">Écart par trade</div><div className={`mo ${tone(c.diff)}`} style={{ marginTop: 6, fontSize: 18 }}>{rr(c.diff)}</div><div className="j-sub mo">réel de {rr(c.lo)} à {rr(c.hi)} (95 %)</div></div>
+            <div className="j-card" style={{ padding: 12 }}><div className="j-lb">Verdict</div><div style={{ marginTop: 6, fontSize: 18, fontWeight: 600, color: VERDICT_COLOR[c.verdict] }}>{c.verdict === "conforme" ? "Conforme au backtest" : c.verdict === "au-dessus" ? "Au-dessus du backtest" : c.verdict === "en retrait" ? "En retrait" : c.verdict === "décroche" ? "Décroche du backtest" : "Échantillon faible"}</div><div className="j-sub">{c.verdict === "échantillon faible" ? `au moins 20 trades réels (${c.nReal} pour l'instant)` : c.verdict === "décroche" ? "l'espérance du backtest est hors de la fourchette du réel : exécution ou conditions à revoir" : "l'écart reste dans la marge d'erreur"}</div></div>
+          </div>
+          <div>
+            <div className="j-flex j-note" style={{ marginBottom: 6 }}><span style={{ width: 14, height: 2, background: "#2fd48a" }} />R réel cumulé<span style={{ width: 14, borderTop: "2px dashed #9aa0ad", marginLeft: 10 }} />attendu si chaque trade rapportait l&apos;espérance du backtest</div>
+            <LineChart label="R réel contre attendu" series={[{ values: [0, ...curve.map((p) => p.real)], color: "#2fd48a" }, { values: [0, ...curve.map((p) => p.expected)], color: "#9aa0ad", dash: true }]} />
+          </div>
+          <div className="j-scroll"><table className="j-t">
+            <thead><tr><th style={{ width: "28%" }}>Session</th><th className="r" style={{ width: "18%" }}>Backtest · par trade</th><th className="r" style={{ width: "18%" }}>Réel · par trade</th><th className="r" style={{ width: "18%" }}>Écart</th><th className="r" style={{ width: "18%" }}>Trades réels</th></tr></thead>
+            <tbody>{SESSIONS.map((sn) => {
+              const b = btRep.bySession.find((g) => g.key === sn), r = realBySession.find((g) => g.key === sn)
+              if (!b && !r) return null
+              return <tr key={sn}><td>{sn}</td><td className={`r mo ${tone(b?.avgR)}`}>{rr(b?.avgR)}</td><td className={`r mo ${tone(r?.avgR)}`}>{rr(r?.avgR)}</td><td className={`r mo ${tone(r && b ? (r.avgR ?? 0) - (b.avgR ?? 0) : null)}`}>{r && b ? rr((r.avgR ?? 0) - (b.avgR ?? 0)) : "—"}</td><td className="r mo">{r?.n ?? 0}</td></tr>
+            })}</tbody>
+          </table></div>
+          {c.needed != null && c.verdict === "échantillon faible" && <div className="j-note">Pour distinguer un écart de {rr(Math.abs(c.diff))} par trade de la chance, il faut environ {c.needed} trades réels.</div>}
+        </div>
+      )}
+    </Card>
+  )
+}
+
+function RunReport({ run, rows }: { run: BtRun; rows: Row[] }) {
+  const { bt } = useJ()
+  const [edit, setEdit] = useState(false)
+  const rep = useMemo(() => backtestReport(run.trades), [run])
+  const s = rep.stats
+  const [tab, setTab] = useState<"temps" | "contexte">("temps")
+  return (
+    <div className="j-col" style={{ gap: 14 }}>
+      <div className="j-between">
+        <div><h2 style={{ margin: 0, fontSize: 18 }}>{run.name}</h2><div className="j-sub">{[run.setup && `setup ${run.setup}`, run.symbol, run.timeframe, R_MODE[run.rMode], run.source === "tradingview" ? "export TradingView" : "CSV"].filter(Boolean).join(" · ")}</div></div>
+        <div className="j-flex"><button className="j-btn" onClick={() => setEdit(true)}>Réglages</button><button className="j-btn danger" onClick={async () => { if (window.confirm(`Supprimer le backtest « ${run.name} » ?`)) await bt({ action: "backtest.delete", id: run.id }) }}>Supprimer</button></div>
+      </div>
+      {run.notes && <p className="j-note" style={{ margin: 0, whiteSpace: "pre-line" }}>{run.notes}</p>}
+      <div className="j-kpis">
+        <div className="j-card" style={{ padding: 14 }}><div className="j-lb">Trades</div><div className="mo" style={{ fontSize: 20, marginTop: 6 }}>{s.n}</div><div className="j-sub mo">{pct(s.winRate)} de réussite</div></div>
+        <div className="j-card" style={{ padding: 14 }}><div className="j-lb">Espérance</div><div className={`mo ${tone(s.avgR)}`} style={{ fontSize: 20, marginTop: 6 }}>{rr(s.avgR)}</div><div className="j-sub mo">par trade</div></div>
+        <div className="j-card" style={{ padding: 14 }}><div className="j-lb">R total</div><div className={`mo ${tone(s.totalR)}`} style={{ fontSize: 20, marginTop: 6 }}>{rr(s.totalR, 1)}</div><div className="j-sub mo">fact. profit {pf(s.profitFactorR)}</div></div>
+        <div className="j-card" style={{ padding: 14 }}><div className="j-lb">Drawdown max</div><div className="mo j-down" style={{ fontSize: 20, marginTop: 6 }}>{rr(-(s.maxDDR ?? 0), 1)}</div><div className="j-sub mo">pire série {s.worstStreak} pertes</div></div>
+        <div className="j-card" style={{ padding: 14 }}><div className="j-lb">Années gagnantes</div><div className="mo" style={{ fontSize: 20, marginTop: 6 }}>{rep.byYear.filter((y) => (y.totalR ?? 0) > 0).length} / {rep.byYear.length}</div><div className="j-sub mo">mois gagnants {num((rep.byMonth.filter((m) => (m.totalR ?? 0) > 0).length / Math.max(1, rep.byMonth.length)) * 100, 0)} %</div></div>
+      </div>
+      <div className="j-row">
+        <Card title="Courbe en R" style={{ flex: "3 1 440px" }}><LineChart label="Courbe du backtest" series={[{ values: [0, ...rep.curve.map((c) => c.equityR)], color: "#b48cff", fill: true }]} labels={rep.curve.length ? [rep.curve[0].date, rep.curve[rep.curve.length - 1].date] : undefined} /></Card>
+        <Card title="Répartition des R" style={{ flex: "2 1 300px" }}><Histogram bins={rep.histogram} /></Card>
+      </div>
+      <div className="j-flex"><Seg label="Découpage" value={tab} onChange={setTab} options={[["temps", "Années et mois"], ["contexte", "Sessions, jours, sens"]]} /></div>
+      {tab === "temps" ? (
+        <div className="j-row">
+          <Card title="Par année"><Groups groups={rep.byYear} min={20} /></Card>
+          <Card title="R par mois" style={{ flex: "2 1 420px" }}><Bars label="R par mois" items={rep.byMonth.map((m) => ({ label: m.key, value: m.totalR ?? 0, title: `${m.key} : ${rr(m.totalR, 1)} · ${m.n} trades` }))} /></Card>
+        </div>
+      ) : (
+        <div className="j-row">
+          <Card title="Par session"><Groups groups={rep.bySession} min={20} /></Card>
+          <Card title="Par killzone"><Groups groups={rep.byKillzone} min={20} /></Card>
+          <Card title="Par jour"><Groups groups={rep.byWeekday} min={20} /></Card>
+          <Card title="Achats / ventes"><Groups groups={rep.bySide} min={20} /></Card>
+          {rep.bySymbol.length > 1 && <Card title="Par actif"><Groups groups={rep.bySymbol} min={20} /></Card>}
+        </div>
+      )}
+      {run.setup ? <Comparison run={run} rows={rows} /> : <div className="j-note">Relie ce backtest à un setup du journal (Réglages) pour le comparer à tes trades réels.</div>}
+      {edit && <RunForm run={run} onClose={() => setEdit(false)} />}
+    </div>
+  )
+}
+
+/** Référence : backtest de la stratégie CRT du dossier backtest-smc (v3), comparé à tes trades réels sur le même marché. */
+function Reference({ rows }: { rows: Row[] }) {
+  const { data } = useJ()
+  const [setup, setSetup] = useState(() => data.setups.find((s) => /crt/i.test(s.name))?.name ?? "")
+  return (
+    <Card title="Référence : backtest CRT (backtest-smc v3)" sub={`biais Daily → CRT H4 + FVG → CISD M15 · 2019 à 2026 · périodes ${BT_PERIODS.join(", ")}`} right={<select aria-label="Setup réel comparé" value={setup} onChange={(e) => setSetup(e.target.value)} style={{ width: "auto" }}><option value="">Tous mes trades</option>{data.setups.map((s) => <option key={s.id} value={s.name}>{s.name}</option>)}</select>}>
+      <div className="j-scroll"><table className="j-t" style={{ minWidth: 880 }}>
+        <thead><tr><th style={{ width: "11%" }}>Marché</th><th className="r" style={{ width: "9%" }}>Trades</th><th className="r" style={{ width: "10%" }}>Réussite</th><th className="r" style={{ width: "12%" }}>R moyen (opposé)</th><th className="r" style={{ width: "12%" }}>R moyen (milieu)</th><th className="r" style={{ width: "12%" }}>Mes trades : R moyen</th><th style={{ width: "34%" }}>Verdict du backtest</th></tr></thead>
+        <tbody>{Object.entries(BACKTEST).map(([m, b]) => {
+          const mine = summarize(rows.filter((x) => ALIASES[m]?.some((a) => x.t.symbol.toUpperCase().startsWith(a)) && (!setup || x.t.setup === setup)))
+          return (
+            <tr key={m}>
+              <td><b>{m}</b></td><td className="r mo">{b.opposite.trades}</td><td className="r mo">{b.opposite.win} %</td>
+              <td className={`r mo ${tone(b.opposite.avgR)}`}>{rr(b.opposite.avgR, 3)}</td><td className={`r mo ${tone(b.mid.avgR)}`}>{rr(b.mid.avgR, 3)}</td>
+              <td className={`r mo ${tone(mine.avgR)}`}>{mine.nR ? `${rr(mine.avgR)} · ${mine.nR}` : "—"}</td>
+              <td style={{ whiteSpace: "normal" }}><span style={{ color: b.label === "perdant" ? "var(--down)" : b.label === "légèrement perdant" ? "var(--warn)" : "var(--muted)", fontWeight: 600 }}>{b.label}</span> <span className="j-muted">· {b.note}</span></td>
+            </tr>
+          )
+        })}</tbody>
+      </table></div>
+    </Card>
+  )
+}
+
+export function BacktestsView(_: ViewProps) {
+  const { data } = useJ()
+  const [create, setCreate] = useState(false)
+  const [sel, setSel] = useState<string | null>(null)
+  const ids = new Set(data.accounts.filter((a) => !a.archived).map((a) => a.id))
+  const rows = useMemo(() => enrich(data.trades.filter((t) => ids.has(t.accountId))), [data.trades]) // eslint-disable-line react-hooks/exhaustive-deps
+  const runs = data.backtests
+  const cur = runs.find((r) => r.id === sel) ?? runs[0]
+  return (
+    <div className="j-col" style={{ gap: 16 }}>
+      <div className="j-between"><p className="j-note" style={{ margin: 0 }}>Importe tes backtests (TradingView ou CSV), analyse-les comme tes trades réels, et vérifie si ton exécution suit le backtest, setup par setup. La comparaison porte sur tous tes comptes actifs.</p><button className="j-btn pri" onClick={() => setCreate(true)}>+ Importer un backtest</button></div>
+      {!runs.length ? <Empty>Aucun backtest importé. Exporte la « Liste des trades » du testeur de stratégie TradingView, ou un CSV de ton moteur Python, puis relie-le au setup correspondant.</Empty> : (
+        <section className="j-card" style={{ padding: 0, overflow: "hidden" }}>
+          <div className="j-scroll"><table className="j-t" style={{ minWidth: 900 }}>
+            <thead><tr><th style={{ width: "26%" }}>Backtest</th><th style={{ width: "14%" }}>Setup</th><th className="r" style={{ width: "8%" }}>Trades</th><th className="r" style={{ width: "9%" }}>Réussite</th><th className="r" style={{ width: "10%" }}>Espérance</th><th className="r" style={{ width: "9%" }}>Fact. profit</th><th className="r" style={{ width: "11%" }}>R total</th><th className="r" style={{ width: "11%" }}>Drawdown</th></tr></thead>
+            <tbody>{runs.map((r) => {
+              const s = summarize(r.trades.map((t) => ({ net: t.profit, r: t.r })))
+              return (
+                <tr key={r.id} data-click onClick={() => setSel(r.id)} style={cur?.id === r.id ? { background: "#14161a" } : undefined}>
+                  <td><b>{r.name}</b><div className="j-dim" style={{ fontSize: 11.5 }}>{[r.symbol, r.timeframe].filter(Boolean).join(" · ") || "—"}</div></td>
+                  <td className="j-muted">{r.setup ?? "—"}</td><td className="r mo">{s.n}</td><td className="r mo">{pct(s.winRate)}</td><td className={`r mo ${tone(s.avgR)}`}>{rr(s.avgR)}</td><td className="r mo">{pf(s.profitFactorR)}</td><td className={`r mo ${tone(s.totalR)}`}>{rr(s.totalR, 1)}</td><td className="r mo j-down">{rr(-(s.maxDDR ?? 0), 1)}</td>
+                </tr>
+              )
+            })}</tbody>
+          </table></div>
+        </section>
+      )}
+      {cur && <RunReport key={cur.id} run={cur} rows={rows} />}
+      <Reference rows={rows} />
+      {create && <RunForm run={null} onClose={() => setCreate(false)} />}
+    </div>
+  )
+}

@@ -67,6 +67,9 @@ const TradePatch = z.object({
   checklist: z.array(z.string().max(120)).max(20).optional(),
   tags: z.string().max(200).nullish(),
   notes: z.string().max(10000).nullish(),
+  htfBias: z.enum(["aligned", "counter", "neutral"]).nullish(),
+  orderFlow: z.enum(["confirmed", "none", "against"]).nullish(),
+  grade: z.enum(["A+", "A", "B", "C"]).nullish(),
 })
 const ManualTrade = z.object({
   accountId: z.string(),
@@ -82,6 +85,15 @@ const ManualTrade = z.object({
   commission: z.number().default(0),
   swap: z.number().default(0),
   profit: z.number().default(0),
+  // Annotations facultatives saisies avec le trade (journal à part)
+  setup: z.string().max(60).nullish(),
+  style: z.enum(["day", "swing"]).nullish(),
+  emotionBefore: z.string().max(30).nullish(),
+  mistakes: z.array(z.string().max(30)).max(10).optional(),
+  notes: z.string().max(10000).nullish(),
+  htfBias: z.enum(["aligned", "counter", "neutral"]).nullish(),
+  orderFlow: z.enum(["confirmed", "none", "against"]).nullish(),
+  grade: z.enum(["A+", "A", "B", "C"]).nullish(),
 })
 const Review = z.object({
   kind: z.enum(["day", "week"]),

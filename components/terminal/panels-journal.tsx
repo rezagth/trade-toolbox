@@ -45,6 +45,7 @@ function AccountBar({ j, extra }: { j: ReturnType<typeof useJournal>; extra?: Re
       {j.account && <button className="t-btn" onClick={() => setEdit(j.account)}>Compte</button>}
       <button className="t-btn" onClick={() => setEdit("new")}>+ Compte</button>
       {extra}
+      <a className="t-btn" href="/journal" style={{ marginLeft: "auto" }}>Journal complet ↗</a>
       {edit && <AccountModal initial={edit === "new" ? null : edit} onClose={() => setEdit(null)} />}
     </div>
   )

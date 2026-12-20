@@ -66,6 +66,7 @@ model User {
   watchlists       Watchlist[]
   aiNotes          AiNote[]
   journalSetups    JournalSetup[]
+  backtestRuns     BacktestRun[]
 
   @@index([createdAt])
 }
@@ -282,6 +283,12 @@ model Trade {
   tags          String?
   comment       String?
   notes         String?        @db.Text
+  /// Biais de fond au moment de l'entrée : aligned (dans le sens du biais HTF), counter, neutral
+  htfBias       String?        @map("htf_bias")
+  /// Order flow : confirmed (confirmation), none (pas de confirmation), against (contre l'entrée)
+  orderFlow     String?        @map("order_flow")
+  /// Qualité du setup notée par le trader : A+, A, B, C
+  grade         String?
   createdAt     DateTime       @default(now()) @map("created_at")
   updatedAt     DateTime       @updatedAt @map("updated_at")
   user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -369,4 +376,46 @@ model JournalSetup {
 
   @@unique([userId, name])
   @@map("journal_setups")
+}
+
+/// Backtest importé dans le journal (TradingView, CSV maison) pour être comparé aux trades réels.
+model BacktestRun {
+  id          String          @id @default(cuid())
+  userId      String          @map("user_id")
+  name        String
+  /// Setup du journal auquel le backtest correspond (même nom que JournalSetup.name) : sert à la comparaison avec le réel
+  setup       String?
+  symbol      String?
+  timeframe   String?
+  source      String          @default("csv")
+  /// Risque par trade utilisé pour convertir les résultats en R (en devise du backtest) ; null = R lus dans le fichier ou estimés
+  riskAmount  Float?          @map("risk_amount")
+  rMode       String          @default("file") @map("r_mode")
+  notes       String?         @db.Text
+  createdAt   DateTime        @default(now()) @map("created_at")
+  updatedAt   DateTime        @updatedAt @map("updated_at")
+  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  trades      BacktestTrade[]
+
+  @@index([userId])
+  @@map("backtest_runs")
+}
+
+model BacktestTrade {
+  id         String      @id @default(cuid())
+  runId      String      @map("run_id")
+  symbol     String
+  side       String
+  openTime   DateTime    @map("open_time")
+  closeTime  DateTime?   @map("close_time")
+  openPrice  Float?      @map("open_price")
+  closePrice Float?      @map("close_price")
+  profit     Float       @default(0)
+  r          Float?
+  runUp      Float?      @map("run_up")
+  drawdown   Float?
+  run        BacktestRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@index([runId, openTime])
+  @@map("backtest_trades")
 }
