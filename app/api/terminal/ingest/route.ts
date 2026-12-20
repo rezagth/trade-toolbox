@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 import { timingSafeEqual } from "node:crypto"
-import { putConsensusSnap, putOptionSnap, snapshotLists } from "@/lib/terminal/snapshots"
+import { putConsensusSnap, putEiaSnap, putOptionSnap, snapshotLists } from "@/lib/terminal/snapshots"
 
 export const dynamic = "force-dynamic"
 export const maxDuration = 60
@@ -25,7 +25,12 @@ export async function GET(req: Request) {
 /** Réception : { kind: "options", ticker, results } ou { kind: "consensus", items: { SYM: données } }. */
 export async function POST(req: Request) {
   if (!authorized(req)) return NextResponse.json({ error: "Non autorisé" }, { status: 401 })
-  const body = (await req.json().catch(() => null)) as { kind?: string; ticker?: string; results?: unknown[]; items?: Record<string, unknown> } | null
+  const body = (await req.json().catch(() => null)) as { kind?: string; ticker?: string; results?: unknown[]; items?: Record<string, unknown>; series?: Record<string, unknown> } | null
+  if (body?.kind === "eia" && body.series && typeof body.series === "object") {
+    const ids = Object.keys(body.series).filter((k) => /^[A-Z0-9_.]{3,40}$/.test(k) && Array.isArray(body.series![k])).slice(0, 10)
+    for (const id of ids) await putEiaSnap(id, body.series[id])
+    return NextResponse.json({ ok: true, stored: ids.length })
+  }
   if (body?.kind === "options" && body.ticker && TICKER.test(body.ticker) && Array.isArray(body.results) && body.results.length) {
     await putOptionSnap(body.ticker, body.results)
     return NextResponse.json({ ok: true, ticker: body.ticker, expiries: body.results.length })

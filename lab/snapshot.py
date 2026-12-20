@@ -117,12 +117,40 @@ def consensus(sym):
     return {"symbol": sym, "source": "Yahoo Finance (consensus LSEG), révisions sur 30 jours", **rows, "surprises": surprises, "target": target}
 
 
+EIA_SERIES = ["PET.WCESTUS1.W", "NG.NW2_EPG0_SWO_R48_BCF.W"]
+
+
+def snapshot_eia():
+    """Stocks hebdomadaires de pétrole et de gaz (EIA) : l'EIA bloque les serveurs Vercel."""
+    key = os.environ.get("EIA_API_KEY", "").strip().strip('"').strip("'")
+    if not key:
+        print("EIA : secret EIA_API_KEY absent, relevé ignoré")
+        return 0
+    series = {}
+    for sid in EIA_SERIES:
+        url = f"https://api.eia.gov/v2/seriesid/{sid}?api_key={key}&length=110"
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"}), timeout=60) as r:
+                data = json.loads(r.read()).get("response", {}).get("data", [])
+            series[sid] = [{"period": d.get("period"), "value": num(d.get("value"))} for d in data if num(d.get("value")) is not None]
+            print(f"EIA {sid} : {len(series[sid])} semaines")
+        except Exception as e:
+            print(f"EIA {sid} : échec ({e})")
+    if series:
+        api("POST", "/api/terminal/ingest", {"kind": "eia", "series": series})
+    return len(series)
+
+
 def main():
     if not APP or not SECRET:
         print("ÉCHEC : secrets APP_URL et CRON_SECRET requis.")
         sys.exit(1)
     lists = api("GET", "/api/terminal/ingest")
     ok = fail = 0
+    try:
+        ok += snapshot_eia()
+    except Exception as e:
+        print(f"EIA : échec ({e})")
     if MODE in ("options", "all"):
         for t in lists.get("options", []):
             try:

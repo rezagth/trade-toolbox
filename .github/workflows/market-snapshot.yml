@@ -1,6 +1,6 @@
 # Relevé des options et du consensus des analystes pour le terminal (Yahoo via yfinance).
 # Yahoo refuse les serveurs Vercel : ce job télécharge les données et les envoie au terminal.
-# Utilise les secrets déjà configurés APP_URL et CRON_SECRET.
+# Utilise les secrets APP_URL et CRON_SECRET, et EIA_API_KEY pour les stocks de pétrole et de gaz (l'EIA bloque aussi Vercel).
 name: market-snapshot
 on:
   schedule:
@@ -22,5 +22,6 @@ jobs:
         env:
           APP_URL: ${{ secrets.APP_URL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          EIA_API_KEY: ${{ secrets.EIA_API_KEY }}
           MODE: ${{ (github.event_name == 'schedule' && github.event.schedule != '27 22 * * 1-5') && 'options' || 'all' }}
         run: python lab/snapshot.py

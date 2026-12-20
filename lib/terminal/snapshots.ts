@@ -32,3 +32,7 @@ export async function snapshotLists() {
   const [o, e] = await Promise.all([kvGet<string[]>(WANT_OPT).catch(() => null), kvGet<string[]>(WANT_EST).catch(() => null)])
   return { options: [...new Set([...DEFAULT_OPTION_TICKERS, ...(o ?? [])])], consensus: [...new Set([...DEFAULT_CONSENSUS, ...(e ?? [])])] }
 }
+
+const eiaKey = (id: string) => `ysnap:eia:${id}`
+export const getEiaSnap = (id: string) => kvGet<Snap<{ period: string; value: number }[]>>(eiaKey(id)).catch(() => null)
+export const putEiaSnap = (id: string, data: unknown) => kvPut(eiaKey(id), { at: Date.now(), data })
