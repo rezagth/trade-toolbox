@@ -1,6 +1,7 @@
 import "server-only"
 import { cached } from "./sources"
 import { yahooAuthJson } from "./yahoo-auth"
+import { getOptionSnap, wantSnapshot } from "./snapshots"
 import { closesOf, getBars, mapLimit, yahooDailyRaw } from "./market"
 import { kvGet, kvPut } from "./kv"
 import { resolveSymbol } from "./symbols"
@@ -18,22 +19,41 @@ type YOpt = { optionChain?: { result?: (Parameters<typeof parseYahooOptions>[0][
 /** Ticker Yahoo du sous-jacent d'options (« _SPX » → « ^SPX »). */
 const yTicker = (t: string) => (t.startsWith("_") ? `^${t.slice(1)}` : t.replace(".", "-"))
 
+type YRes = Parameters<typeof parseYahooOptions>[0]
+const SNAP_MAX = 4 * 86_400_000
+
+/** Accès direct à Yahoo (souvent refusé aux serveurs Vercel) : quelques échéances choisies. */
+async function liveChain(t: string, light: boolean): Promise<YRes> {
+  const yt = encodeURIComponent(yTicker(t))
+  const first = await yahooAuthJson<YOpt>(`/v7/finance/options/${yt}`)
+  const r0 = first.optionChain?.result?.[0]
+  if (!r0?.expirationDates?.length) throw new Error(`Pas d'options cotées pour ${yTicker(t)}`)
+  const picks = light ? pickExpiries(r0.expirationDates, Date.now(), 1, [30, 90]) : pickExpiries(r0.expirationDates)
+  const first0 = r0.options?.[0]?.expirationDate
+  const rest = await mapLimit(picks.filter((d) => d !== first0), 2, (d) => yahooAuthJson<YOpt>(`/v7/finance/options/${yt}?date=${d}`).then((j) => j.optionChain?.result?.[0] ?? null).catch(() => null))
+  return [r0, ...rest.filter((x): x is NonNullable<typeof x> => !!x)]
+}
+
 /**
- * Chaîne d'options (Yahoo, différée) : quelques échéances choisies (proches, 1, 2, 3, 6 et 12 mois), analysée puis gardée.
- * `light` : trois échéances seulement (tableau cross-asset).
+ * Chaîne d'options différée, analysée puis gardée. Source : relevé du job GitHub (yfinance) s'il a moins de 4 jours,
+ * sinon accès direct à Yahoo, sinon le dernier relevé connu.
  */
 async function chainAnalysis(t: string, light = false) {
   return cached("yoptions", `chain:${t}:${light ? 1 : 0}`, (light ? 60 : 20) * M, async () => {
-    const yt = encodeURIComponent(yTicker(t))
-    const first = await yahooAuthJson<YOpt>(`/v7/finance/options/${yt}`)
-    const r0 = first.optionChain?.result?.[0]
-    if (!r0?.expirationDates?.length) throw new Error(`Pas d'options cotées pour ${yTicker(t)}`)
-    const picks = light ? pickExpiries(r0.expirationDates, Date.now(), 1, [30, 90]) : pickExpiries(r0.expirationDates)
-    const first0 = r0.options?.[0]?.expirationDate
-    const rest = await mapLimit(picks.filter((d) => d !== first0), 2, (d) => yahooAuthJson<YOpt>(`/v7/finance/options/${yt}?date=${d}`).then((j) => j.optionChain?.result?.[0] ?? null).catch(() => null))
-    const ch = parseYahooOptions([r0, ...rest.filter((x): x is NonNullable<typeof x> => !!x)], t)
-    if (!ch) throw new Error(`Chaîne d'options vide pour ${yTicker(t)}`)
-    return analyzeChain(ch)
+    const yt = yTicker(t)
+    void wantSnapshot("opt", yt)
+    const snap = await getOptionSnap<YRes>(yt)
+    let results: YRes | null = null, asOf = Date.now(), origin = "Yahoo (direct)"
+    if (snap && Date.now() - snap.at < SNAP_MAX) { results = snap.data; asOf = snap.at; origin = "Yahoo (relevé GitHub)" }
+    else {
+      try { results = await liveChain(t, light) } catch (e) {
+        if (!snap) throw new Error(`${(e as Error).message}. Le relevé GitHub (job market-snapshot) n'a pas encore couvert ${yt} : il le fera au prochain passage.`)
+        results = snap.data; asOf = snap.at; origin = "Yahoo (relevé GitHub ancien)"
+      }
+    }
+    const ch = parseYahooOptions(results, t)
+    if (!ch) throw new Error(`Chaîne d'options vide pour ${yt}`)
+    return { ...analyzeChain({ ...ch, asOf: new Date(asOf).toISOString() }), origin }
   }, { valid: (v) => v.term.length > 0 })
 }
 

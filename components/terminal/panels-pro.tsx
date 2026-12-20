@@ -75,7 +75,7 @@ export function OptionsPanel({ symbol }: { symbol: string }) {
   const regime = g.total >= 0 ? "Gamma positif : les teneurs de marché achètent les baisses et vendent les hausses, le marché tend à se calmer" : "Gamma négatif : les couvertures suivent le mouvement, les variations tendent à s'amplifier"
   return (
     <div className="t-pad">
-      <p className="t-muted" style={{ marginTop: 0 }}><b className="t-amber">{d.symbol}</b> : {d.proxy.label}{d.proxy.inverse ? " ⚠ sens inverse" : ""} · sous-jacent {fmt(d.spot, 2)} · {d.count} contrats · {new Date(d.asOf).toLocaleString("fr-FR")}</p>
+      <p className="t-muted" style={{ marginTop: 0 }}><b className="t-amber">{d.symbol}</b> : {d.proxy.label}{d.proxy.inverse ? " ⚠ sens inverse" : ""} · sous-jacent {fmt(d.spot, 2)} · {d.count} contrats · {d.origin}, {new Date(d.asOf).toLocaleString("fr-FR")}</p>
       <div className="t-kpis">
         <Kpi label="Vol. implicite 30 j" value={pct(d.iv30)} sub={d.rank.pct != null ? `percentile ${fmt(d.rank.pct, 0)} % (${d.rankSource})` : "historique en constitution"} />
         <Kpi label="Vol. réalisée 20 j" value={pct(d.rv20)} sub={`60 j : ${pct(d.rv60)}`} />

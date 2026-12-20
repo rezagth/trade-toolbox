@@ -1,0 +1,26 @@
+# Relevé des options et du consensus des analystes pour le terminal (Yahoo via yfinance).
+# Yahoo refuse les serveurs Vercel : ce job télécharge les données et les envoie au terminal.
+# Utilise les secrets déjà configurés APP_URL et CRON_SECRET.
+name: market-snapshot
+on:
+  schedule:
+    - cron: "7 14-20/2 * * 1-5"   # options toutes les 2 h pendant la séance de New York
+    - cron: "27 22 * * 1-5"       # après la clôture : options et consensus
+  workflow_dispatch:
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Dépendances
+        run: pip install "yfinance>=0.2.54" "pandas>=2.2"
+      - name: Relevé
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          MODE: ${{ (github.event_name == 'schedule' && github.event.schedule != '27 22 * * 1-5') && 'options' || 'all' }}
+        run: python lab/snapshot.py

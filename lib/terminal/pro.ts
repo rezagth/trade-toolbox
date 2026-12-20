@@ -5,6 +5,7 @@ import { getFxFundamentals } from "./fxgeo"
 import { resolveSymbol } from "./symbols"
 import { cached, fetchJson } from "./sources"
 import { yahooAuthJson } from "./yahoo-auth"
+import { getConsensusSnap, wantSnapshot } from "./snapshots"
 import { align, factorScores, pairAnalysis, priceFactors, relativeStrength, timeframeState, toMonthly, type FactorRow } from "./pro-calc"
 import type { Bar } from "./indicators"
 
@@ -178,6 +179,11 @@ export async function getConsensus(sym: string) {
   const r = resolveSymbol(sym)
   if (!r || (r.cls !== "action" && r.cls !== "etf")) throw new Error("Consensus disponible pour les actions américaines.")
   return cached("nasdaq", `consensus:${r.symbol}`, 6 * H, async () => {
+    // Relevé du job GitHub (yfinance) s'il a moins de 3 jours : Nasdaq et Yahoo refusent souvent les serveurs.
+    const ys = r.symbol.replace(".", "-")
+    void wantSnapshot("est", ys)
+    const snap = await getConsensusSnap<Awaited<ReturnType<typeof yahooConsensus>>>(ys)
+    if (snap && Date.now() - snap.at < 3 * 86_400_000) return { ...snap.data, symbol: r.symbol, source: `${snap.data.source ?? "Yahoo Finance"} · relevé du ${new Date(snap.at).toLocaleDateString("fr-FR")}` }
     const [fc, sur, tgt] = await Promise.all([
       nasdaq(`${r.symbol}/earnings-forecast`).catch(() => null),
       nasdaq(`${r.symbol}/earnings-surprise`).catch(() => null),
@@ -200,7 +206,12 @@ export async function getConsensus(sym: string) {
       target: { mean: toNum(co.priceTarget), high: toNum(co.highPriceTarget), low: toNum(co.lowPriceTarget), buy: toNum(co.buy), hold: toNum(co.hold), sell: toNum(co.sell) },
     }
     // Nasdaq bloque souvent les serveurs : repli sur Yahoo si rien n'est revenu.
-    if (!out.yearly.length && !out.quarterly.length && !out.surprises.length && out.target.mean == null) return yahooConsensus(r.symbol)
+    if (!out.yearly.length && !out.quarterly.length && !out.surprises.length && out.target.mean == null) {
+      try { return await yahooConsensus(r.symbol) } catch (e) {
+        if (snap) return { ...snap.data, symbol: r.symbol, source: `${snap.data.source ?? "Yahoo Finance"} · relevé ancien du ${new Date(snap.at).toLocaleDateString("fr-FR")}` }
+        throw new Error(`Consensus indisponible pour ${r.symbol} : Nasdaq et Yahoo refusent le serveur. Le relevé GitHub (job market-snapshot) l'ajoutera au prochain passage.`)
+      }
+    }
     return out
   })
 }
