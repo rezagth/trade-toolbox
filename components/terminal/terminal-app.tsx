@@ -396,6 +396,18 @@ export function TerminalApp() {
 
   const sugg = useMemo(() => (cmd ? suggest(cmd, KNOWN) : history.slice(0, 8).map((h) => ({ label: h, value: h, hint: "récent" }))), [cmd, history])
 
+  // Lien direct : /terminal?go=BOT ou ?go=XAUUSD%20OPT ouvre l'écran dans le panneau actif ; ?ws=Volatilité ouvre un espace de travail.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search)
+    const go = q.get("go"), ws = q.get("ws")
+    if (!go && !ws) return
+    const st = useTerminal.getState()
+    if (ws && st.workspaces.some((w) => w.name === ws)) st.loadWorkspace(ws)
+    if (go) run(go.slice(0, 40))
+    window.history.replaceState(null, "", window.location.pathname)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName
