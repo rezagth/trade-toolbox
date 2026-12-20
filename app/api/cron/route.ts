@@ -12,6 +12,7 @@ import { warmViews } from "@/lib/terminal/views"
 import { runExecution } from "@/lib/terminal/exec"
 import { runStocksExecution } from "@/lib/terminal/exec-stocks"
 import { monthlyReview, snapshotEquity } from "@/lib/terminal/investor"
+import { runWatch, weeklyReport } from "@/lib/terminal/watch"
 import { runShadow } from "@/lib/terminal/shadow"
 
 export const dynamic = "force-dynamic"
@@ -43,9 +44,12 @@ export async function GET(req: Request) {
     // Fiche investisseur : relevé quotidien de la valeur du compte, puis bilan mensuel sur Telegram (une fois par mois)
     const equity = await snapshotEquity().catch((e: Error) => ({ recorded: false, reason: e.message }))
     const review = await monthlyReview().catch((e: Error) => ({ sent: false, reason: e.message }))
+    // Surveillance (une fois par heure) et point hebdomadaire du lundi matin, sur Telegram
+    const watch = await runWatch().catch((e: Error) => ({ checked: false, sent: [], reason: e.message }))
+    const weekly = await weeklyReport().catch((e: Error) => ({ sent: false, reason: e.message }))
     // Contrôle de la source de prix : signaux recalculés sur les prix de Capital.com, sans ordre (après l'exécution).
     const shadow = await runShadow().catch((e: Error) => ({ error: e.message }))
-    return NextResponse.json({ ok: true, fired: fired.length, telegram: telegramReady(), biasRecorded: snap?.recorded ?? null, bot, stocks, views: views && { ...views, fxBias }, exec, execStocks, equity, review, shadow })
+    return NextResponse.json({ ok: true, fired: fired.length, telegram: telegramReady(), biasRecorded: snap?.recorded ?? null, bot, stocks, views: views && { ...views, fxBias }, exec, execStocks, equity, review, watch, weekly, shadow })
   }
   // Ancienne tâche des alertes de setup (cron-job.org) : retirée avec les signaux ; répond sans erreur pour ne pas alerter le planificateur.
   if (task === "setup") return NextResponse.json({ ok: true, retired: "Les alertes de setup ont été retirées : cette tâche peut être supprimée du planificateur." })

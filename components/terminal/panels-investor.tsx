@@ -84,7 +84,7 @@ export function InvestorSheet() {
         </>
       )}
       <p className="t-dim" style={{ margin: "6px 0 0" }}>
-        La valeur du compte est relevée une fois par jour par la tâche planifiée ; un bilan part sur Telegram au début de chaque mois. Les seuils sont ceux du plan du 19/12/2026 et ne bougent pas : rien n&apos;est modifié automatiquement, les décisions restent les tiennes.
+        La valeur du compte est relevée une fois par jour par la tâche planifiée. Sur Telegram : un point chaque lundi matin, un bilan au début de chaque mois, et une alerte immédiate si un passage du soir ou des actions est manqué, si le réel s'écarte du modèle d'au moins 0,1 R par trade (sur 20 trades), en cas d'erreurs d'ordre répétées ou de position incohérente. Les seuils sont ceux du plan du 19/12/2026 et ne bougent pas : rien n&apos;est modifié automatiquement, les décisions restent les tiennes.
         {s.crypto.start ? ` Corrélation avec la crypto en tendance mesurée sur ${s.crypto.days} jours communs (il en faut 60).` : ""}
       </p>
     </div>
