@@ -101,10 +101,11 @@ export async function getStrength() {
 
 // ─── CMDTY : matières premières ─────────────────────────────────────────────
 async function eia(series: string): Promise<Obs[]> {
-  const key = process.env.EIA_API_KEY
+  // Espaces, retours à la ligne ou guillemets copiés avec la clé dans Vercel : retirés.
+  const key = process.env.EIA_API_KEY?.trim().replace(/^["']|["']$/g, "")
   if (!key) return []
   return cached("eia", series, 12 * H, async () => {
-    const j = await fetchJson<{ response?: { data?: { period: string; value: number | string }[] } }>(`https://api.eia.gov/v2/seriesid/${series}?api_key=${key}&length=110`, 20000)
+    const j = await fetchJson<{ response?: { data?: { period: string; value: number | string }[] } }>(`https://api.eia.gov/v2/seriesid/${series}?api_key=${encodeURIComponent(key)}&length=110`, 20000)
     return (j.response?.data ?? []).map((d) => ({ date: d.period.length === 10 ? d.period : `${d.period}-01`, value: +d.value })).filter((o) => Number.isFinite(o.value)).sort((a, b) => a.date.localeCompare(b.date))
   }, { valid: (v) => v.length > 0 }).catch(() => [])
 }
