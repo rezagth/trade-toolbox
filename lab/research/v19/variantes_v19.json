@@ -1,0 +1,47 @@
+[
+{
+"v": "v19",
+"fam": "diversification du robot",
+"rule": "tendance 12 mois (TSMOM)",
+"cls": "10 lignes hors actions US",
+"cfg": "vol. 10 %/ligne, mensuel",
+"name": "tendance 12 mois (TSMOM) | 10 lignes hors actions US | vol. 10 %/ligne, mensuel",
+"years": 16.9,
+"sr": 0.2771,
+"h1": 0.0371,
+"h2": 0.5172,
+"n": null,
+"ok": false,
+"testable": true
+},
+{
+"v": "v19",
+"fam": "diversification du robot",
+"rule": "tendance 1-3-12 mois",
+"cls": "10 lignes hors actions US",
+"cfg": "moyenne des signes",
+"name": "tendance 1-3-12 mois | 10 lignes hors actions US | moyenne des signes",
+"years": 16.9,
+"sr": 0.1015,
+"h1": -0.0844,
+"h2": 0.2874,
+"n": null,
+"ok": false,
+"testable": true
+},
+{
+"v": "v19",
+"fam": "diversification du robot",
+"rule": "or au-dessus de la moyenne 10 mois",
+"cls": "GLD",
+"cfg": "Faber, mensuel",
+"name": "or au-dessus de la moyenne 10 mois | GLD | Faber, mensuel",
+"years": 16.9,
+"sr": 0.3898,
+"h1": 0.0889,
+"h2": 0.6908,
+"n": null,
+"ok": false,
+"testable": true
+}
+]
