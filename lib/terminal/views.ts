@@ -56,7 +56,7 @@ import { BIAS_GROUPS, getMultiBias } from "./bias"
 import { getMacroRegimes } from "./macro-adv"
 import { getCurrencyProfile } from "./fxfund"
 import { getWorldBonds } from "./bonds"
-import { getVolBoard } from "./options"
+import { getVolBoard, recordDailyIv } from "./options"
 import { getFactors, getPairScan } from "./pro"
 import { getChokepoints, getCountryRisk } from "./geo2"
 
@@ -74,10 +74,11 @@ const SLOW: Record<string, (arg: string) => Promise<unknown>> = {
   pairscan: () => getPairScan(),
   geor: () => getCountryRisk(),
   chok: () => getChokepoints(),
+  ivdaily: () => recordDailyIv(),
 }
 export type SlowName = keyof typeof SLOW
 const SLOW_RECENT = "views:slow:recent"
-const SLOW_DEFAULT = ["wb:", "world:", "regime:", "volboard:", "factors:", "pairscan:", "geor:", "chok:", "screener:all", "fscr:all", "ccy:USD", "ccy:EUR", "fxf:EURUSD", ...Object.keys(BIAS_GROUPS).map((g) => `mbias:${g}`)]
+const SLOW_DEFAULT = ["wb:", "world:", "regime:", "volboard:", "factors:", "pairscan:", "geor:", "chok:", "ivdaily:", "screener:all", "fscr:all", "ccy:USD", "ccy:EUR", "fxf:EURUSD", ...Object.keys(BIAS_GROUPS).map((g) => `mbias:${g}`)]
 const H = 3_600_000
 
 /** Écran lent servi aussitôt depuis la base (calculé il y a moins de 24 h), rafraîchi en arrière-plan après 15 min. */

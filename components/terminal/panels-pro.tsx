@@ -5,6 +5,7 @@ import type { getOptions, getVolBoard } from "@/lib/terminal/options"
 import type { getConsensus, getFactors, getMtf, getNowcast, getPair, getPairScan, getRelStrength } from "@/lib/terminal/pro"
 import type { getChokepoints, getCountryRisk } from "@/lib/terminal/geo2"
 import type { Go } from "./panels-market"
+import { CHOKE_XY, COUNTRY_PATHS, MAP_H, MAP_W } from "@/lib/terminal/world-map"
 import { Card, ErrorBox, fmt, fmtSigned, Gauge, heat, Kpi, LineChart, Loading, Spark, Tabs, tone, useApi } from "./ui"
 
 type R<F extends (...a: never[]) => unknown> = Awaited<ReturnType<F>>
@@ -357,9 +358,48 @@ export function ConsensusPanel({ symbol }: { symbol: string }) {
   )
 }
 
+// ─── Carte du monde des tensions ────────────────────────────────────────────
+function TensionMap({ countries, chokes }: { countries: { iso: string; name: string; z: number | null; value: number }[]; chokes: { id: string; name: string; level: string; n1: number }[] }) {
+  const [hover, setHover] = useState<string | null>(null)
+  const by = new Map(countries.map((c) => [c.iso, c]))
+  const fill = (iso: string) => {
+    const c = by.get(iso)
+    if (!c || c.z == null) return "#1a1a1a"
+    const a = Math.min(1, Math.max(0, c.z) / 3)
+    return c.z <= 0 ? "#22313a" : `rgba(255,${Math.round(150 - a * 110)},${Math.round(60 - a * 40)},${0.35 + a * 0.6})`
+  }
+  const lvl = (l: string) => (l === "Très forte" || l === "En forte hausse" ? "#ff3b3b" : l === "En hausse" ? "#ff9e1b" : l === "Calme" ? "#31d17c" : "#e0e0e0")
+  return (
+    <div style={{ position: "relative" }}>
+      <svg viewBox={`0 0 ${MAP_W} ${MAP_H}`} style={{ width: "100%", background: "#0a0d10", borderRadius: 4 }}>
+        {COUNTRY_PATHS.map(([iso, d]) => (
+          <path key={iso} d={d} fill={fill(iso)} stroke="#0a0d10" strokeWidth={0.6} onMouseEnter={() => setHover(iso)} onMouseLeave={() => setHover(null)}>
+            <title>{by.get(iso) ? `${by.get(iso)!.name} : ${fmtSigned(by.get(iso)!.z, 1)} σ face à la normale` : iso}</title>
+          </path>
+        ))}
+        {chokes.map((c) => { const xy = CHOKE_XY[c.id]; if (!xy) return null; return (
+          <g key={c.id}>
+            <circle cx={xy[0]} cy={xy[1]} r={c.level === "Très forte" || c.level === "En forte hausse" ? 7 : 5} fill="none" stroke={lvl(c.level)} strokeWidth={2} />
+            <circle cx={xy[0]} cy={xy[1]} r={2} fill={lvl(c.level)}><title>{`${c.name} : actualité ${c.level.toLowerCase()} (${c.n1} titres en 24 h)`}</title></circle>
+          </g>
+        ) })}
+      </svg>
+      {hover && by.get(hover) && <div className="t-dim" style={{ position: "absolute", left: 8, bottom: 6, background: "#000a", padding: "2px 6px", borderRadius: 3 }}>{by.get(hover)!.name} : <b>{fmtSigned(by.get(hover)!.z, 1)} σ</b> · indice {fmt(by.get(hover)!.value, 2)}</div>}
+      <div className="t-row" style={{ gap: 12, marginTop: 4, flexWrap: "wrap" }}>
+        <span className="t-dim"><i style={{ display: "inline-block", width: 10, height: 10, background: "#22313a", marginRight: 4 }} />sous la normale</span>
+        <span className="t-dim"><i style={{ display: "inline-block", width: 10, height: 10, background: "rgba(255,113,49,0.6)", marginRight: 4 }} />au-dessus</span>
+        <span className="t-dim"><i style={{ display: "inline-block", width: 10, height: 10, background: "rgba(255,40,20,0.95)", marginRight: 4 }} />très au-dessus (≥ 3 σ)</span>
+        <span className="t-dim">◯ points de passage : <span style={{ color: "#31d17c" }}>calme</span> · <span style={{ color: "#ff9e1b" }}>en hausse</span> · <span style={{ color: "#ff3b3b" }}>forte</span></span>
+        <span className="t-dim">gris : pays non couvert</span>
+      </div>
+    </div>
+  )
+}
+
 // ─── GEOR : risque géopolitique par pays ────────────────────────────────────
 export function CountryRiskPanel({ go }: { go: Go }) {
   const { data: d, error } = useApi<R<typeof getCountryRisk>>(`${D}geor`, 3_600_000)
+  const { data: ch } = useApi<R<typeof getChokepoints>>(`${D}chok`, 900_000)
   const [region, setRegion] = useState("Tous")
   const regions = useMemo(() => ["Tous", ...new Set((d?.rows ?? []).map((r) => r.region))], [d])
   if (error) return <ErrorBox error={error} />
@@ -371,6 +411,7 @@ export function CountryRiskPanel({ go }: { go: Go }) {
         <Tabs value={region} onChange={setRegion} options={regions.map((r) => [r, r] as [string, string])} />
         <span className="t-dim">Dernier mois : {d.month}</span>
       </div>
+      <TensionMap countries={d.rows.map((r) => ({ iso: r.iso, name: r.name, z: r.stats!.z, value: r.stats!.value }))} chokes={(ch?.rows ?? []).map((c) => ({ id: c.id, name: c.name, level: c.heat.level, n1: c.heat.n1 }))} />
       {d.hot.length > 0 && <p className="t-down" style={{ margin: "6px 0" }}>Tensions nettement au-dessus de la normale : {d.rows.filter((r) => d.hot.includes(r.iso)).map((r) => `${r.flag} ${r.name}`).join(", ")}.</p>}
       <div style={{ display: "flex", flexWrap: "wrap", gap: 4, margin: "6px 0" }}>
         {rows.map((r) => <div key={r.iso} title={`${r.name} : ${fmtSigned(r.stats!.z, 1)} σ`} style={{ background: heat(r.stats!.z != null ? -r.stats!.z : null, 3), padding: "3px 6px", borderRadius: 3, fontSize: 11 }}>{r.flag} {r.iso} <b>{fmtSigned(r.stats!.z, 1)}</b></div>)}

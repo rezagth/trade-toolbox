@@ -110,3 +110,21 @@ export async function getVolBoard() {
     note: "Indices du CBOE et de l'ICE via Yahoo ; volatilités implicites 30 jours tirées des chaînes d'options différées du CBOE. Prime de volatilité = implicite moins réalisée sur 20 séances : positive, les options sont chères face aux mouvements récents.",
   }
 }
+
+/**
+ * Relevé quotidien de la volatilité implicite des grands sous-jacents (une fois par jour au plus),
+ * pour que leur rang sur un an se construise même quand l'écran n'est pas ouvert. Appelé par la tâche planifiée.
+ */
+export async function recordDailyIv() {
+  const day = new Date().toISOString().slice(0, 10)
+  const list = ["SPX", "NAS100", "RUT", "XAUUSD", "USOIL", "EURUSD", "USDJPY", "US10Y", "BTCUSD"]
+  let done = 0, skipped = 0
+  for (const s of list) {
+    const p = optionTicker(s)
+    if (!p) continue
+    const hist = await kvGet<Record<string, number>>(`ivh:v1:${p.cboe}`).catch(() => null)
+    if (hist?.[day] != null) { skipped++; continue }
+    await getOptions(s).then(() => { done++ }, () => {})
+  }
+  return { done, skipped }
+}
