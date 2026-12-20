@@ -4,6 +4,7 @@ import { fredSeries } from "./macro"
 import { getFxFundamentals } from "./fxgeo"
 import { resolveSymbol } from "./symbols"
 import { cached, fetchJson } from "./sources"
+import { yahooAuthJson } from "./yahoo-auth"
 import { align, factorScores, pairAnalysis, priceFactors, relativeStrength, timeframeState, toMonthly, type FactorRow } from "./pro-calc"
 import type { Bar } from "./indicators"
 
@@ -139,8 +140,38 @@ type Rows = Record<string, unknown>[]
 const rowsOf = (x: unknown): Rows => (Array.isArray((x as { rows?: unknown })?.rows) ? ((x as { rows: Rows }).rows) : [])
 
 async function nasdaq(path: string) {
-  const j = await fetchJson<{ data?: unknown; status?: { rCode?: number } }>(`https://api.nasdaq.com/api/analyst/${path}`, 15000, NASDAQ_HEADERS)
+  const j = await fetchJson<{ data?: unknown; status?: { rCode?: number } }>(`https://api.nasdaq.com/api/analyst/${path}`, 6000, NASDAQ_HEADERS)
   return j?.data ?? null
+}
+
+type YRaw = { raw?: number } | undefined
+const rv = (x: YRaw) => (typeof x?.raw === "number" && Number.isFinite(x.raw) ? x.raw : null)
+type YSummary = { quoteSummary?: { result?: {
+  earningsTrend?: { trend?: { period?: string; endDate?: string; earningsEstimate?: { avg?: YRaw; low?: YRaw; high?: YRaw; numberOfAnalysts?: YRaw }; epsRevisions?: { upLast30days?: YRaw; downLast30days?: YRaw } }[] }
+  earningsHistory?: { history?: { quarter?: { fmt?: string }; epsActual?: YRaw; epsEstimate?: YRaw; surprisePercent?: YRaw }[] }
+  financialData?: { targetMeanPrice?: YRaw; targetHighPrice?: YRaw; targetLowPrice?: YRaw }
+  recommendationTrend?: { trend?: { strongBuy?: number; buy?: number; hold?: number; sell?: number; strongSell?: number }[] }
+}[] } }
+
+/** Repli : modules du résumé Yahoo (tendance des estimations, historique des surprises, objectifs, recommandations). */
+async function yahooConsensus(symbol: string) {
+  const j = await yahooAuthJson<YSummary>(`/v10/finance/quoteSummary/${encodeURIComponent(symbol.replace(".", "-"))}?modules=earningsTrend,earningsHistory,financialData,recommendationTrend`)
+  const r = j.quoteSummary?.result?.[0]
+  if (!r) throw new Error("Yahoo : pas de consensus")
+  const label: Record<string, string> = { "0q": "Trimestre en cours", "+1q": "Trimestre suivant", "0y": "Exercice en cours", "+1y": "Exercice suivant" }
+  const map = (t: NonNullable<NonNullable<typeof r.earningsTrend>["trend"]>[number]) => ({
+    period: `${label[t.period ?? ""] ?? t.period} (${t.endDate ?? "—"})`, eps: rv(t.earningsEstimate?.avg), high: rv(t.earningsEstimate?.high), low: rv(t.earningsEstimate?.low),
+    n: rv(t.earningsEstimate?.numberOfAnalysts), up: rv(t.epsRevisions?.upLast30days), down: rv(t.epsRevisions?.downLast30days),
+  })
+  const tr = r.earningsTrend?.trend ?? []
+  const rec = r.recommendationTrend?.trend?.[0]
+  return {
+    symbol, source: "Yahoo Finance (consensus Refinitiv/LSEG), révisions sur 30 jours",
+    quarterly: tr.filter((t) => t.period?.endsWith("q")).map(map),
+    yearly: tr.filter((t) => t.period?.endsWith("y")).map(map),
+    surprises: (r.earningsHistory?.history ?? []).slice().reverse().map((h) => ({ period: h.quarter?.fmt ?? "", date: "", eps: rv(h.epsActual), consensus: rv(h.epsEstimate), surprisePct: rv(h.surprisePercent) != null ? rv(h.surprisePercent)! * 100 : null })),
+    target: { mean: rv(r.financialData?.targetMeanPrice), high: rv(r.financialData?.targetHighPrice), low: rv(r.financialData?.targetLowPrice), buy: rec ? (rec.strongBuy ?? 0) + (rec.buy ?? 0) : null, hold: rec?.hold ?? null, sell: rec ? (rec.sell ?? 0) + (rec.strongSell ?? 0) : null },
+  }
 }
 
 export async function getConsensus(sym: string) {
@@ -162,13 +193,14 @@ export async function getConsensus(sym: string) {
     }))
     const co = ((tgt as { consensusOverview?: Record<string, unknown> } | null)?.consensusOverview) ?? {}
     const out = {
-      symbol: r.symbol,
+      symbol: r.symbol, source: "Nasdaq (consensus Zacks), révisions sur 4 semaines",
       yearly: rowsOf(fcd?.yearlyForecast).map(mapF),
       quarterly: rowsOf(fcd?.quarterlyForecast).map(mapF),
       surprises: surRows,
       target: { mean: toNum(co.priceTarget), high: toNum(co.highPriceTarget), low: toNum(co.lowPriceTarget), buy: toNum(co.buy), hold: toNum(co.hold), sell: toNum(co.sell) },
     }
-    if (!out.yearly.length && !out.quarterly.length && !out.surprises.length && out.target.mean == null) throw new Error("Nasdaq : aucune donnée d'analystes")
+    // Nasdaq bloque souvent les serveurs : repli sur Yahoo si rien n'est revenu.
+    if (!out.yearly.length && !out.quarterly.length && !out.surprises.length && out.target.mean == null) return yahooConsensus(r.symbol)
     return out
   })
 }

@@ -70,7 +70,7 @@ function StrikeBars({ rows, spot, h = 170, marks }: { rows: { k: number; call: n
 export function OptionsPanel({ symbol }: { symbol: string }) {
   const { data: d, error } = useApi<R<typeof getOptions>>(`${D}options?s=${encodeURIComponent(symbol)}`, 1_200_000)
   if (error) return <ErrorBox error={error} />
-  if (!d) return <Loading text="Chaîne d'options du CBOE (plusieurs milliers de contrats)…" />
+  if (!d) return <Loading text="Chaînes d'options (plusieurs échéances)…" />
   const g = d.gex
   const regime = g.total >= 0 ? "Gamma positif : les teneurs de marché achètent les baisses et vendent les hausses, le marché tend à se calmer" : "Gamma négatif : les couvertures suivent le mouvement, les variations tendent à s'amplifier"
   return (
@@ -325,7 +325,7 @@ export function NowcastPanel() {
 export function ConsensusPanel({ symbol }: { symbol: string }) {
   const { data: d, error } = useApi<R<typeof getConsensus>>(`${D}consensus?s=${encodeURIComponent(symbol)}`, 3_600_000)
   if (error) return <ErrorBox error={error} />
-  if (!d) return <Loading text="Consensus des analystes (Nasdaq)…" />
+  if (!d) return <Loading text="Consensus des analystes…" />
   const t = d.target
   const votes = (t.buy ?? 0) + (t.hold ?? 0) + (t.sell ?? 0)
   const Fc = ({ rows, title }: { rows: typeof d.yearly; title: string }) => !rows.length ? null : (
@@ -353,7 +353,7 @@ export function ConsensusPanel({ symbol }: { symbol: string }) {
           <tbody>{d.surprises.map((r) => <tr key={r.period}><td className="l">{r.period}</td><td className="l">{r.date}</td><td>{fmt(r.eps, 2)}</td><td>{fmt(r.consensus, 2)}</td><td className={tone(r.surprisePct)}>{r.surprisePct != null ? `${fmtSigned(r.surprisePct, 1)} %` : "—"}</td></tr>)}</tbody>
         </table>
       </Card>}
-      <p className="t-dim">Source : consensus publié par Nasdaq (Zacks). Les révisions comptent les analystes qui ont relevé ou abaissé leur estimation sur 4 semaines : des révisions à la hausse précèdent souvent de bonnes surprises.</p>
+      <p className="t-dim">Source : {d.source}. Les révisions comptent les analystes qui ont relevé ou abaissé leur estimation récemment : des révisions à la hausse précèdent souvent de bonnes surprises.</p>
     </div>
   )
 }

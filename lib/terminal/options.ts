@@ -1,9 +1,10 @@
 import "server-only"
-import { cached, fetchJson } from "./sources"
+import { cached } from "./sources"
+import { yahooAuthJson } from "./yahoo-auth"
 import { closesOf, getBars, mapLimit, yahooDailyRaw } from "./market"
 import { kvGet, kvPut } from "./kv"
 import { resolveSymbol } from "./symbols"
-import { analyzeChain, ivRank, OPTION_PROXY, parseCboe, realizedVol, VOL_BOARD } from "./options-calc"
+import { analyzeChain, ivRank, OPTION_PROXY, parseYahooOptions, pickExpiries, realizedVol, VOL_BOARD } from "./options-calc"
 
 const M = 60_000
 
@@ -13,12 +14,25 @@ const VOL_INDEX: Record<string, string> = {
   EEM: "^VXEEM", AAPL: "^VXAPL", AMZN: "^VXAZN", GOOGL: "^VXGOG", GS: "^VXGS",
 }
 
-/** Chaîne d'options du CBOE (cotations différées de 15 minutes), analysée puis gardée 20 minutes. */
-async function chainAnalysis(cboe: string) {
-  return cached("cboe", `chain:${cboe}`, 20 * M, async () => {
-    const json = await fetchJson<unknown>(`https://cdn.cboe.com/api/global/delayed_quotes/options/${cboe}.json`, 40000)
-    const ch = parseCboe(json, cboe)
-    if (!ch) throw new Error(`CBOE : chaîne vide pour ${cboe}`)
+type YOpt = { optionChain?: { result?: (Parameters<typeof parseYahooOptions>[0][number] & { expirationDates?: number[] })[]; error?: unknown } }
+/** Ticker Yahoo du sous-jacent d'options (« _SPX » → « ^SPX »). */
+const yTicker = (t: string) => (t.startsWith("_") ? `^${t.slice(1)}` : t.replace(".", "-"))
+
+/**
+ * Chaîne d'options (Yahoo, différée) : quelques échéances choisies (proches, 1, 2, 3, 6 et 12 mois), analysée puis gardée.
+ * `light` : trois échéances seulement (tableau cross-asset).
+ */
+async function chainAnalysis(t: string, light = false) {
+  return cached("yoptions", `chain:${t}:${light ? 1 : 0}`, (light ? 60 : 20) * M, async () => {
+    const yt = encodeURIComponent(yTicker(t))
+    const first = await yahooAuthJson<YOpt>(`/v7/finance/options/${yt}`)
+    const r0 = first.optionChain?.result?.[0]
+    if (!r0?.expirationDates?.length) throw new Error(`Pas d'options cotées pour ${yTicker(t)}`)
+    const picks = light ? pickExpiries(r0.expirationDates, Date.now(), 1, [30, 90]) : pickExpiries(r0.expirationDates)
+    const first0 = r0.options?.[0]?.expirationDate
+    const rest = await mapLimit(picks.filter((d) => d !== first0), 2, (d) => yahooAuthJson<YOpt>(`/v7/finance/options/${yt}?date=${d}`).then((j) => j.optionChain?.result?.[0] ?? null).catch(() => null))
+    const ch = parseYahooOptions([r0, ...rest.filter((x): x is NonNullable<typeof x> => !!x)], t)
+    if (!ch) throw new Error(`Chaîne d'options vide pour ${yTicker(t)}`)
     return analyzeChain(ch)
   }, { valid: (v) => v.term.length > 0 })
 }
@@ -42,14 +56,14 @@ export function optionTicker(symbol: string): { cboe: string; label: string; inv
   const r = resolveSymbol(symbol)
   if (!r) return null
   if (OPTION_PROXY[r.symbol]) return OPTION_PROXY[r.symbol]
-  if (r.cls === "action" || r.cls === "etf") return { cboe: r.symbol.replace(".", "/"), label: `options sur ${r.symbol}` }
+  if (r.cls === "action" || r.cls === "etf") return { cboe: r.symbol, label: `options sur ${r.symbol}` }
   return null
 }
 
 export async function getOptions(symbol: string) {
   const r = resolveSymbol(symbol)
   const proxy = optionTicker(symbol)
-  if (!r || !proxy) throw new Error(`Pas d'options cotées au CBOE pour ${symbol} ni pour un ETF équivalent.`)
+  if (!r || !proxy) throw new Error(`Pas d'options cotées pour ${symbol} ni pour un ETF équivalent.`)
   const [a, bars, vix] = await Promise.all([
     chainAnalysis(proxy.cboe),
     getBars(proxy.cboe.startsWith("_") ? r.symbol : proxy.cboe, "1d").catch(() => null),
@@ -65,7 +79,7 @@ export async function getOptions(symbol: string) {
     symbol: r.symbol, proxy, ...a,
     rv20, rv60, ivRv: a.iv30 != null && rv20 != null ? a.iv30 - rv20 : null,
     rank, rankSource: vix?.length ? `${VOL_INDEX[r.symbol]} sur un an` : own.length >= 10 ? `relevé du terminal (${own.length} jours)` : null,
-    note: "Cotations différées du CBOE. Gamma des teneurs de marché : hypothèse usuelle (ils ont acheté les calls et vendu les puts des clients) ; un gamma positif freine les mouvements, un gamma négatif les amplifie.",
+    note: "Chaînes d'options différées (Yahoo) ; hors séance, la volatilité implicite est recalculée à partir des derniers prix. Gamma des teneurs de marché : hypothèse usuelle (ils ont acheté les calls et vendu les puts des clients) ; un gamma positif freine les mouvements, un gamma négatif les amplifie.",
   }
 }
 
@@ -89,7 +103,7 @@ export async function getVolBoard() {
       }
     }),
     mapLimit(VOL_BOARD, 3, async (b) => {
-      const a = await chainAnalysis(b.cboe).catch(() => null)
+      const a = await chainAnalysis(b.cboe, true).catch(() => null)
       const bars = await getBars(b.cboe, "1d").catch(() => null)
       const rv = bars ? realizedVol(closesOf(bars), 20) : null
       const own = await recordIv(b.cboe, a?.iv30 ?? null)
@@ -107,7 +121,7 @@ export async function getVolBoard() {
     indices, board, curve,
     vixRatio: ratio,
     regime: ratio == null ? null : ratio > 1 ? "Inversion (stress : la volatilité proche dépasse la lointaine)" : ratio > 0.9 ? "Courbe plate (vigilance)" : "Contango normal (marché calme)",
-    note: "Indices du CBOE et de l'ICE via Yahoo ; volatilités implicites 30 jours tirées des chaînes d'options différées du CBOE. Prime de volatilité = implicite moins réalisée sur 20 séances : positive, les options sont chères face aux mouvements récents.",
+    note: "Indices du CBOE et de l'ICE via Yahoo ; volatilités implicites 30 jours tirées des chaînes d'options différées (Yahoo). Prime de volatilité = implicite moins réalisée sur 20 séances : positive, les options sont chères face aux mouvements récents.",
   }
 }
 

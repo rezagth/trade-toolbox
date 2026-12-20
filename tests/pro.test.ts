@@ -145,3 +145,32 @@ describe("surprises économiques : réel tiré de l'annonce suivante", () => {
     expect(r2.pending.map((p) => p.at)).toEqual([next.at])
   })
 })
+
+describe("options Yahoo", () => {
+  it("volatilité implicite retrouvée à partir du prix (Black-Scholes)", async () => {
+    const { bsPrice, impliedVol, bsDelta } = await import("@/lib/terminal/options-calc")
+    const p = bsPrice("C", 100, 105, 0.25, 0.22)
+    expect(impliedVol("C", p, 100, 105, 0.25)!).toBeCloseTo(0.22, 3)
+    expect(impliedVol("P", 0, 100, 95, 0.25)).toBeNull()
+    expect(bsDelta("P", 100, 100, 0.25, 0.2)).toBeLessThan(0)
+  })
+  it("hors séance (bid et ask à 0) : volatilité recalculée depuis le dernier prix, échéances choisies", async () => {
+    const { bsPrice, parseYahooOptions, pickExpiries, analyzeChain } = await import("@/lib/terminal/options-calc")
+    const now = Date.parse("2026-12-20T15:00:00Z")
+    const exps = [7, 35, 95].map((d) => Math.floor((now + d * 86_400_000) / 1000))
+    const results = exps.map((e) => {
+      const T = (e * 1000 - now) / 86_400_000 / 365
+      const mk = (type: "C" | "P") => Array.from({ length: 21 }, (_, i) => 80 + i * 2).map((K) => ({ strike: K, lastPrice: bsPrice(type, 100, K, T, 0.2 + (type === "P" ? (100 - K) * 0.004 : 0)), bid: 0, ask: 0, volume: 10, openInterest: 100, impliedVolatility: 0.00001, lastTradeDate: now / 1000 - 3600 }))
+      return { quote: { regularMarketPrice: 100 }, options: [{ expirationDate: e, calls: mk("C"), puts: mk("P") }] }
+    })
+    const ch = parseYahooOptions(results, "SPY", now)!
+    const atm = ch.options.find((o) => o.type === "C" && o.strike === 100 && o.exp === new Date(exps[1] * 1000).toISOString().slice(0, 10))!
+    expect(atm.iv!).toBeCloseTo(0.2, 2)
+    const a = analyzeChain(ch, now)
+    expect(a.term.length).toBe(3)
+    expect(a.ref!.skew25!).toBeGreaterThan(0)
+    expect(a.next!.move).not.toBeNull()
+    const picks = pickExpiries(Array.from({ length: 60 }, (_, i) => Math.floor((now + (i + 1) * 7 * 86_400_000) / 1000)), now)
+    expect(picks.length).toBeGreaterThanOrEqual(6)
+  })
+})

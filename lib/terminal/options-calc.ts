@@ -3,7 +3,7 @@
  * Fonctions pures : lecture de la chaîne, structure par terme, skew, sourire, positionnement gamma, max pain.
  */
 
-export type Opt = { exp: string; type: "C" | "P"; strike: number; iv: number | null; oi: number; vol: number; delta: number | null; gamma: number | null; bid: number | null; ask: number | null }
+export type Opt = { exp: string; type: "C" | "P"; strike: number; iv: number | null; oi: number; vol: number; delta: number | null; gamma: number | null; bid: number | null; ask: number | null; price?: number | null }
 export type Chain = { symbol: string; spot: number; iv30: number | null; asOf: string; options: Opt[] }
 
 const num = (v: unknown): number | null => { const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN; return Number.isFinite(n) ? n : null }
@@ -44,7 +44,7 @@ export function parseCboe(json: unknown, symbol: string): Chain | null {
 /** Jours calendaires jusqu'à l'échéance (clôture de New York ≈ 21 h UTC). */
 export const daysTo = (exp: string, now: number) => (Date.parse(`${exp}T21:00:00Z`) - now) / 86_400_000
 
-const mid = (o: Opt | undefined) => (o && o.bid != null && o.ask != null && o.ask > 0 ? (o.bid + o.ask) / 2 : null)
+const mid = (o: Opt | undefined) => (!o ? null : o.bid != null && o.ask != null && o.bid > 0 && o.ask > 0 ? (o.bid + o.ask) / 2 : o.price ?? null)
 
 function nearest<T>(arr: T[], f: (x: T) => number): T | undefined {
   let best: T | undefined, bd = Infinity
@@ -226,3 +226,73 @@ export const VOL_BOARD: { cboe: string; label: string; symbol: string }[] = [
   { cboe: "FXY", label: "Yen", symbol: "USDJPY" },
   { cboe: "IBIT", label: "Bitcoin", symbol: "BTCUSD" },
 ]
+
+// ─── Black-Scholes (sans dividende) : prix, delta, volatilité implicite ─────
+const ncdf = (x: number) => { const t = 1 / (1 + 0.2316419 * Math.abs(x)); const d = 0.3989423 * Math.exp((-x * x) / 2); const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return x > 0 ? 1 - p : p }
+export const RATE = 0.04
+export function bsPrice(type: "C" | "P", S: number, K: number, T: number, iv: number, r = RATE) {
+  const sq = iv * Math.sqrt(T), d1 = (Math.log(S / K) + (r + 0.5 * iv * iv) * T) / sq, d2 = d1 - sq
+  return type === "C" ? S * ncdf(d1) - K * Math.exp(-r * T) * ncdf(d2) : K * Math.exp(-r * T) * ncdf(-d2) - S * ncdf(-d1)
+}
+export function bsDelta(type: "C" | "P", S: number, K: number, T: number, iv: number, r = RATE) {
+  const d1 = (Math.log(S / K) + (r + 0.5 * iv * iv) * T) / (iv * Math.sqrt(T))
+  return type === "C" ? ncdf(d1) : ncdf(d1) - 1
+}
+/** Volatilité implicite par dichotomie ; null si le prix sort des bornes (sous la valeur intrinsèque, etc.). */
+export function impliedVol(type: "C" | "P", price: number, S: number, K: number, T: number, r = RATE): number | null {
+  if (!(price > 0) || !(T > 0)) return null
+  let lo = 0.005, hi = 4
+  if (price < bsPrice(type, S, K, T, lo, r) - 1e-9 || price > bsPrice(type, S, K, T, hi, r)) return null
+  for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (bsPrice(type, S, K, T, m, r) > price) hi = m; else lo = m }
+  return (lo + hi) / 2
+}
+
+type YContract = { strike?: number; lastPrice?: number; bid?: number; ask?: number; volume?: number; openInterest?: number; impliedVolatility?: number; lastTradeDate?: number }
+type YResult = { quote?: { regularMarketPrice?: number }; options?: { expirationDate?: number; calls?: YContract[]; puts?: YContract[] }[] }
+
+/**
+ * Chaînes Yahoo (une réponse par échéance) → chaîne commune. La volatilité implicite de Yahoo n'est fiable qu'avec des
+ * fourchettes actives : hors séance (bid et ask à 0), elle est recalculée à partir du dernier prix (Black-Scholes).
+ */
+export function parseYahooOptions(results: YResult[], symbol: string, now = Date.now()): Chain | null {
+  const spot = results.map((r) => r.quote?.regularMarketPrice).find((v): v is number => typeof v === "number" && v > 0)
+  if (!spot) return null
+  const options: Opt[] = []
+  for (const r of results) for (const o of r.options ?? []) {
+    if (!o.expirationDate) continue
+    const exp = new Date(o.expirationDate * 1000).toISOString().slice(0, 10)
+    const T = Math.max(daysTo(exp, now), 0.25) / 365
+    for (const [type, list] of [["C", o.calls ?? []], ["P", o.puts ?? []]] as const) for (const c of list) {
+      const K = c.strike
+      if (!K || K < spot * 0.5 || K > spot * 1.6) continue
+      const live = (c.bid ?? 0) > 0 && (c.ask ?? 0) > 0
+      const fresh = c.lastTradeDate != null && now / 1000 - c.lastTradeDate < 7 * 86400
+      const price = live ? ((c.bid ?? 0) + (c.ask ?? 0)) / 2 : fresh ? c.lastPrice ?? null : null
+      const yiv = c.impliedVolatility
+      let iv = live && yiv != null && yiv > 0.01 && yiv < 4 ? yiv : null
+      // Hors de la monnaie seulement pour le calcul maison : plus liquide et plus stable.
+      const otm = type === "C" ? K >= spot * 0.97 : K <= spot * 1.03
+      if (iv == null && price != null && otm) iv = impliedVol(type, price, spot, K, T)
+      options.push({ exp, type, strike: K, iv, oi: c.openInterest ?? 0, vol: c.volume ?? 0, delta: iv ? bsDelta(type, spot, K, T, iv) : null, gamma: null, bid: c.bid ?? null, ask: c.ask ?? null, price })
+    }
+  }
+  if (!options.length) return null
+  // Une échéance où un côté manque de volatilité à la monnaie : on recopie celle de l'autre côté au même prix d'exercice.
+  const key = (o: Opt) => `${o.exp}|${o.strike}`
+  const byKey = new Map<string, Opt[]>()
+  for (const o of options) byKey.set(key(o), [...(byKey.get(key(o)) ?? []), o])
+  for (const pair of byKey.values()) { const w = pair.find((o) => o.iv != null); if (w) for (const o of pair) if (o.iv == null) { o.iv = w.iv; o.delta = bsDelta(o.type, spot, o.strike, Math.max(daysTo(o.exp, now), 0.25) / 365, w.iv!) } }
+  return { symbol, spot, iv30: null, asOf: new Date(now).toISOString(), options }
+}
+
+/** Échéances à télécharger : les `near` premières, puis les plus proches de 30, 60, 90, 180 et 365 jours. */
+export function pickExpiries(dates: number[], now = Date.now(), near = 3, targets = [30, 60, 90, 180, 365]) {
+  const fut = dates.filter((d) => d * 1000 > now - 86_400_000).sort((a, b) => a - b)
+  const out = new Set(fut.slice(0, near))
+  for (const t of targets) {
+    let best: number | null = null
+    for (const d of fut) if (best == null || Math.abs((d * 1000 - now) / 86_400_000 - t) < Math.abs((best * 1000 - now) / 86_400_000 - t)) best = d
+    if (best != null && Math.abs((best * 1000 - now) / 86_400_000 - t) < t * 0.5) out.add(best)
+  }
+  return [...out].sort((a, b) => a - b)
+}
