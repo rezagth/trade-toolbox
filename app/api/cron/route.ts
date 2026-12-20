@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server"
+import { after, NextResponse } from "next/server"
 import { timingSafeEqual } from "node:crypto"
 import { checkAlerts } from "@/lib/terminal/alerts-check"
 import { morningBriefAi } from "@/lib/terminal/brief"
@@ -8,7 +8,7 @@ import { snapshotAllBias } from "@/lib/terminal/bias"
 import { snapshotBot } from "@/lib/terminal/bot"
 import { snapshotStocks } from "@/lib/terminal/stocks-paper"
 import { warmBiasRows } from "@/lib/terminal/fxfund"
-import { warmViews } from "@/lib/terminal/views"
+import { warmSlowViews, warmViews } from "@/lib/terminal/views"
 import { runExecution } from "@/lib/terminal/exec"
 import { runStocksExecution } from "@/lib/terminal/exec-stocks"
 import { monthlyReview, snapshotEquity } from "@/lib/terminal/investor"
@@ -32,6 +32,7 @@ export async function GET(req: Request) {
   if (!authorized(req)) return NextResponse.json({ error: "Non autorisé" }, { status: 401 })
   const task = new URL(req.url).searchParams.get("task") ?? "alerts"
   if (task === "alerts") {
+    const t0 = Date.now()
     // Le tableau des biais forex est recalculé d'abord : l'archivage des biais et les fiches s'en servent.
     const fxBias = await warmBiasRows()
     const [fired, , snap, bot, views] = await Promise.all([checkAlerts(), archiveCalendar().catch(() => null), snapshotAllBias().catch(() => null), snapshotBot().catch(() => null), warmViews().catch(() => null)])
@@ -49,6 +50,8 @@ export async function GET(req: Request) {
     const weekly = await weeklyReport().catch((e: Error) => ({ sent: false, reason: e.message }))
     // Contrôle de la source de prix : signaux recalculés sur les prix de Capital.com, sans ordre (après l'exécution).
     const shadow = await runShadow().catch((e: Error) => ({ error: e.message }))
+    // Écrans lents (obligations, screeners, biais par groupe, fiches devise…) recalculés après la réponse.
+    after(() => warmSlowViews(Math.max(30_000, 270_000 - (Date.now() - t0))).then(() => undefined, () => undefined))
     return NextResponse.json({ ok: true, fired: fired.length, telegram: telegramReady(), biasRecorded: snap?.recorded ?? null, bot, stocks, views: views && { ...views, fxBias }, exec, execStocks, equity, review, watch, weekly, shadow })
   }
   // Ancienne tâche des alertes de setup (cron-job.org) : retirée avec les signaux ; répond sans erreur pour ne pas alerter le planificateur.

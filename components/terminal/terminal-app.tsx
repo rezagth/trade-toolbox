@@ -29,6 +29,8 @@ import { DriversPanel } from "./panels-drivers"
 import { GprPanel, RegimePanel } from "./panels-macroadv"
 import { CorrPanel, IntradayPanel, SizePanel, TechPanel, WatchPanel, WorldPanel } from "./panels-market"
 import { Flash, Pct, PanelMetaCtx, prefetchApi, useApi, type PanelMeta } from "./ui"
+import { ChokepointsPanel, ConsensusPanel, CountryRiskPanel, FactorsPanel, MtfPanel, NowcastPanel, OptionsPanel, PairPanel, QuestionsPanel, RelStrengthPanel, VolBoardPanel } from "./panels-pro"
+import { useGlossaryHover } from "./glossary"
 import { FnPicker, gridTemplate, KNOWN_SYMBOLS, PanelBoundary, SourcesDot, Splitters, SymbolInput } from "./chrome"
 
 const KNOWN = KNOWN_SYMBOLS
@@ -121,6 +123,17 @@ function PanelBody({ p, i, go, run }: { p: Panel; i: number; go: (s: string, fn?
     case "REV": return <ReviewPanel />
     case "AI": return <AiPanel symbol={s} />
     case "ALRT": return <AlertsPanel symbol={s} />
+    case "OPT": return <OptionsPanel symbol={s} />
+    case "VOLX": return <VolBoardPanel go={go} />
+    case "FACT": return <FactorsPanel go={go} />
+    case "PAIR": return <PairPanel go={go} />
+    case "MTF": return <MtfPanel symbol={s} go={go} />
+    case "RS": return <RelStrengthPanel symbol={s} />
+    case "NOWC": return <NowcastPanel />
+    case "EST": return <ConsensusPanel symbol={s} />
+    case "GEOR": return <CountryRiskPanel go={go} />
+    case "CHOK": return <ChokepointsPanel go={go} />
+    case "QA": return <QuestionsPanel run={run} />
     default: return <HelpPanel run={run} />
   }
 }
@@ -365,6 +378,7 @@ export function TerminalApp() {
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 8000)
   }, [])
   useAlertWatcher(push)
+  useGlossaryHover()
   usePrefetch()
   useSetupWatcher(push)
 
@@ -440,6 +454,7 @@ export function TerminalApp() {
           <WorkspaceBar />
           {([1, 2, 3, 4] as const).map((l) => <button key={l} className="t-btn" data-on={layout === l && maximized == null ? "1" : "0"} onClick={() => setLayout(l)} title={`${l} panneau${l > 1 ? "x" : ""}`}>{l}</button>)}
           <button className="t-btn" onClick={() => { if (confirm("Remettre la disposition par défaut ?")) reset() }} title="Disposition par défaut">↺</button>
+          <button className="t-btn" onClick={() => run("QA")} title="Pose ta question : le terminal ouvre les bons écrans (QA)"><b className="t-amber">?</b> Questions</button>
           <button className="t-btn" onClick={async () => { await fetch("/api/auth/logout", { method: "POST" }); location.href = "/login" }} title="Se déconnecter">Déconnexion</button>
         </div>
       </div>

@@ -43,13 +43,12 @@ export function SurpriseIndexPanel({ go }: { go: Go }) {
   const { data: d, error } = useApi<R<typeof getSurpriseIndex>>(`${D}esi`, 1_800_000)
   if (error) return <ErrorBox error={error} />
   if (!d) return <Loading text="Archive du calendrier…" />
-  const sorted = [...d.rows].sort((a, b) => (b.index ?? -9) - (a.index ?? -9))
+  const sorted = [...d.rows].sort((a, b) => (b.index ?? b.trend ?? -9) - (a.index ?? a.trend ?? -9))
   return (
     <div className="t-pad">
-      {d.total === 0 ? <div className="t-box" style={{ borderColor: "var(--t-amber)", marginBottom: 8 }}>Indice indisponible : la source gratuite du calendrier (ForexFactory) ne publie que les prévisions, pas les chiffres réels, donc aucune surprise ne peut être mesurée par devise. L&apos;onglet « États-Unis, chiffre par chiffre » reste valable : il compare les statistiques officielles américaines à leur tendance.</div>
-       : d.total < 30 && <div className="t-box" style={{ borderColor: "var(--t-amber)", marginBottom: 8 }}>Historique en construction : {d.total} annonce{d.total > 1 ? "s" : ""} archivée{d.total > 1 ? "s" : ""}{d.since ? ` depuis le ${d.since}` : ""}. Aucune source gratuite ne fournit l&apos;historique « réel contre prévision » : le terminal l&apos;enregistre lui-même chaque jour. L&apos;indice devient fiable après quelques semaines.</div>}
+      {d.total < 30 && <div className="t-box" style={{ borderColor: "var(--t-amber)", marginBottom: 8 }}>Indice « réel contre prévision » en construction : {d.total} annonce{d.total > 1 ? "s" : ""} soldée{d.total > 1 ? "s" : ""}{d.pending != null ? `, ${d.pending} prévision${d.pending > 1 ? "s" : ""} en attente de leur chiffre` : ""}. La source gratuite (ForexFactory) donne le réel avec l&apos;annonce suivante : il s&apos;accumule chaque semaine. En attendant, la colonne « Écart à la tendance » mesure les derniers chiffres officiels face à leur tendance récente.</div>}
       <table className="t-table">
-        <thead><tr><th className="l">Devise</th><th style={{ width: 140 }}>Indice de surprises</th><th>Valeur</th><th>Annonces (120 j)</th><th className="l">Dernières surprises</th></tr></thead>
+        <thead><tr><th className="l">Devise</th><th style={{ width: 140 }}>Indice de surprises</th><th>Valeur</th><th>Annonces (120 j)</th><th title="Derniers chiffres officiels (inflation, chômage ; toutes les statistiques suivies pour les États-Unis) face à leur tendance, en écarts-types">Écart à la tendance</th><th className="l">Dernières surprises</th></tr></thead>
         <tbody>
           {sorted.map((r) => (
             <tr key={r.ccy} data-click="1" onClick={() => go(r.ccy === "USD" ? "USDEUR" : `${r.ccy}USD`, "CCY")}>
@@ -57,6 +56,7 @@ export function SurpriseIndexPanel({ go }: { go: Go }) {
               <td>{r.index != null ? <Gauge pct={50 + (r.index / 2) * 50} color={r.index >= 0 ? "var(--t-up)" : "var(--t-down)"} /> : "—"}</td>
               <td className={tone(r.index)}>{r.index != null ? fmtSigned(r.index, 2) : "—"}</td>
               <td>{r.n}</td>
+              <td className={tone(r.trend)}>{r.trend != null ? fmtSigned(r.trend, 2) : "—"}</td>
               <td className="l" style={{ whiteSpace: "normal" }}>{r.recent.slice(0, 4).map((x, i) => <span key={i} className={x.z > 0.3 ? "t-up" : x.z < -0.3 ? "t-down" : "t-muted"}>{i ? " · " : ""}{x.event} {fmtSigned(x.z, 1)}</span>)}</td>
             </tr>
           ))}

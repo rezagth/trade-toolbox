@@ -27,7 +27,7 @@ import { getIndexValuation } from "@/lib/terminal/index-val"
 import { getBiasBoard, getCurrencyProfile, getEventReactions, getRateSpread, getRatePricing } from "@/lib/terminal/fxfund"
 
 export const dynamic = "force-dynamic"
-import { assetBiasView, marketBriefView } from "@/lib/terminal/views"
+import { assetBiasView, marketBriefView, slowView } from "@/lib/terminal/views"
 import { getOverview } from "@/lib/terminal/overview"
 import { getQuantStats, getRegression } from "@/lib/terminal/quant-stats"
 import { getWorldBonds } from "@/lib/terminal/bonds"
@@ -35,6 +35,8 @@ import { researchHistory } from "@/lib/terminal/lab/jobs"
 import { getStocksPaper } from "@/lib/terminal/stocks-paper"
 import { getWeeklyPlan } from "@/lib/terminal/weekly-plan"
 import { driversView, heavyEarningsView } from "@/lib/terminal/drivers"
+import { getOptions } from "@/lib/terminal/options"
+import { getConsensus, getMtf, getNowcast, getPair, getRelStrength } from "@/lib/terminal/pro"
 
 export const maxDuration = 300
 
@@ -49,7 +51,18 @@ const HANDLERS: Record<string, (q: URLSearchParams, userId: string) => Promise<u
   ov: async (q) => getOverview(sym(q)),
   qnt: async (q) => getQuantStats(sym(q)),
   hra: async (q) => getRegression(sym(q), q.get("f") ?? "DXY", num(q, "w") ?? 60),
-  wb: async () => getWorldBonds(),
+  wb: async () => slowView("wb"),
+  options: async (q) => getOptions(sym(q)),
+  volboard: async () => slowView("volboard"),
+  factors: async () => slowView("factors"),
+  pair: async (q) => getPair(q.get("a") ?? "XAUUSD", q.get("b") ?? "XAGUSD"),
+  pairscan: async () => slowView("pairscan"),
+  mtf: async (q) => getMtf(sym(q)),
+  rs: async (q) => getRelStrength(sym(q), q.get("b") || undefined),
+  nowcast: async () => getNowcast(),
+  consensus: async (q) => getConsensus(sym(q)),
+  geor: async () => slowView("geor"),
+  chok: async () => slowView("chok"),
   research: async () => researchHistory(),
   stockspaper: async () => getStocksPaper(),
   wplan: async (q) => getWeeklyPlan(q.get("w") ?? undefined),
@@ -96,11 +109,11 @@ const HANDLERS: Record<string, (q: URLSearchParams, userId: string) => Promise<u
   cot: async () => getCot(),
   risk: async () => getRisk(),
   sectors: async () => getSectors(),
-  screener: async (q) => getScreener(q.get("preset") ?? "all"),
+  screener: async (q) => slowView("screener", q.get("preset") ?? "all"),
   corr: async (q) => getCorrelation((q.get("s") ?? "").split(",").filter(Boolean), q.get("w") === "120" ? 120 : 60),
   // Sources et macro mondiale
   status: async () => getStatus(),
-  world: async () => getWorld(),
+  world: async () => slowView("world"),
   cb: async () => getCentralBanks(),
   topic: async (q) => getTopic(q.get("t") ?? "inflation"),
   liq: async () => getLiquidity(),
@@ -110,7 +123,7 @@ const HANDLERS: Record<string, (q: URLSearchParams, userId: string) => Promise<u
   sent: async () => getSentiment(),
   breadth: async () => getBreadth(),
   // Forex, matières premières, géopolitique
-  fxf: async (q) => getFxFundamentals(sym(q)),
+  fxf: async (q) => slowView("fxf", sym(q)),
   csm: async () => getStrength(),
   cmdty: async () => getCommodities(),
   geo: async () => getGeo(),
@@ -130,14 +143,14 @@ const HANDLERS: Record<string, (q: URLSearchParams, userId: string) => Promise<u
   hds: async (q) => getHolders(sym(q)),
   si: async (q) => getShortVolume(sym(q)),
   dvd: async (q) => getDividends(sym(q)),
-  fscr: async (q) => getFundScreener(q.get("preset") ?? "all"),
+  fscr: async (q) => slowView("fscr", q.get("preset") ?? "all"),
   // Synthèse
   mkt: async () => marketBriefView(),
   evts: async (q) => getEventStudy(sym(q), q.get("k") === "nfp" ? "nfp" : "fomc"),
   seas: async (q) => getSeasonality(sym(q)),
   imap: async () => getHeatmap(),
   // Analyse fondamentale forex
-  ccy: async (q) => getCurrencyProfile((q.get("c") ?? "USD").toUpperCase()),
+  ccy: async (q) => slowView("ccy", (q.get("c") ?? "USD").toUpperCase()),
   wirp: async () => getRatePricing(),
   sprd: async (q) => getRateSpread(sym(q)),
   bias: async (_q, userId) => {
@@ -149,13 +162,13 @@ const HANDLERS: Record<string, (q: URLSearchParams, userId: string) => Promise<u
   idxval: async () => getIndexValuation(),
   // Biais multi-actifs
   abias: async (q) => { const r = resolveSymbol(sym(q)); if (!r) throw new Error("Symbole inconnu"); return assetBiasView(r.symbol, q.get("deep") === "1") },
-  mbias: async (q) => getMultiBias(q.get("g") ?? "Indices"),
+  mbias: async (q) => slowView("mbias", q.get("g") ?? "Indices"),
   scan: async (q) => getScan(q.get("g") ?? "Tous"),
   hour: async (q) => getHourStats(sym(q)),
   fedpath: async () => getFedPath(),
   esi: async () => getSurpriseIndex(),
   gliq: async () => getGlobalLiquidity(),
-  regime: async () => getMacroRegimes(),
+  regime: async () => slowView("regime"),
   gpr: async () => getGpr(),
   btrack: async () => getBiasTrack(),
   bot: async () => getBot(),

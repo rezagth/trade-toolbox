@@ -1,11 +1,11 @@
 import "server-only"
 import { getBars, mapLimit, memo, yahooLast } from "./market"
 import { fredSeries } from "./macro"
-import { ffCalendar, getWorld, oecd, oecdPath } from "./world"
+import { ffCalendar, getSurprise, getWorld, oecd, oecdPath } from "./world"
 import { fomcDates } from "./synth"
 import { kvGet, kvList, kvPut } from "./kv"
 import { changeSince } from "./fxfund-calc"
-import { fedPath, ffNumber, macroRegime, surpriseIndex, zqTicker, type Archived } from "./macro-adv-calc"
+import { fedPath, macroRegime, resolvePending, surpriseIndex, zqTicker, type Archived, type Pending } from "./macro-adv-calc"
 import { changeCorrelation, changeOver } from "./world-calc"
 import type { Obs } from "./macro-calc"
 
@@ -37,20 +37,18 @@ export async function getFedPath() {
 
 // ─── Archive du calendrier et indice de surprises par devise ────────────────
 const archKey = (ym: string) => `calarch:v1:${ym}`
+const PENDING = "calpend:v1"
 
-/** Ajoute à l'archive mensuelle les annonces publiées (réel et prévision chiffrés). Idempotent. */
+/**
+ * Ajoute à l'archive mensuelle les annonces soldées (réel contre prévision). Idempotent.
+ * Le réel vient du « précédent » affiché par l'annonce suivante du même indicateur (voir resolvePending).
+ */
 export async function archiveCalendar() {
   const cal = await ffCalendar()
-  const done = cal.filter((e) => e.actual && e.forecast && e.at < Date.now() && e.impact !== "low")
+  const pend = (await kvGet<Pending[]>(PENDING)) ?? []
+  const { pending, resolved } = resolvePending(pend, cal)
   const byMonth = new Map<string, Archived[]>()
-  for (const e of done) {
-    const a = ffNumber(e.actual), f = ffNumber(e.forecast)
-    if (a == null || f == null) continue
-    const ym = new Date(e.at).toISOString().slice(0, 7)
-    const arr = byMonth.get(ym) ?? []
-    arr.push({ id: e.id || `${e.currency}${e.at}${e.event}`, at: e.at, currency: e.currency, event: e.event, impact: e.impact, actual: a, forecast: f })
-    byMonth.set(ym, arr)
-  }
+  for (const r of resolved) { const ym = new Date(r.at).toISOString().slice(0, 7); byMonth.set(ym, [...(byMonth.get(ym) ?? []), r]) }
   let added = 0
   for (const [ym, arr] of byMonth) {
     const prev = (await kvGet<Archived[]>(archKey(ym))) ?? []
@@ -58,7 +56,8 @@ export async function archiveCalendar() {
     const fresh = arr.filter((x) => !seen.has(`${x.currency}|${x.event}|${x.at}`))
     if (fresh.length) { await kvPut(archKey(ym), [...prev, ...fresh]); added += fresh.length }
   }
-  return { added }
+  await kvPut(PENDING, pending)
+  return { added, pending: pending.length }
 }
 
 /** Toutes les annonces archivées (réel et prévision chiffrés). */
@@ -68,13 +67,21 @@ export async function archivedRows() {
 }
 
 export async function getSurpriseIndex() {
-  await archiveCalendar().catch(() => null)
+  const [arch, trend] = await Promise.all([archiveCalendar().catch(() => null), getSurprise().catch(() => null)])
   const months = await kvList<Archived[]>("calarch:v1:")
   const rows = months.flatMap((m) => m.data)
   const idx = surpriseIndex(rows)
   const ccys = ["USD", "EUR", "GBP", "JPY", "CHF", "CAD", "AUD", "NZD"]
+  // Écart à la tendance (statistiques officielles, sans consensus) : disponible tout de suite, en attendant l'archive.
+  const trendOf = (c: string) => {
+    if (c === "USD") return trend?.us ?? null
+    const k = trend?.countries.find((x) => x.ccy === c)
+    const v = [k?.inflation, k?.unemployment].filter((x): x is number => x != null)
+    return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null
+  }
   return {
-    rows: ccys.map((c) => ({ ccy: c, ...(idx[c] ?? { index: null, n: 0, recent: [] }) })),
+    pending: arch?.pending ?? null,
+    rows: ccys.map((c) => ({ ccy: c, ...(idx[c] ?? { index: null, n: 0, recent: [] }), trend: trendOf(c) })),
     total: rows.length, since: rows.length ? new Date(Math.min(...rows.map((r) => r.at))).toISOString().slice(0, 10) : null,
     note: "Réel contre prévision (consensus ForexFactory) pour chaque annonce archivée par le terminal ; l'historique s'allonge chaque jour.",
   }

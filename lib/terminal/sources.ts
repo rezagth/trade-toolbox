@@ -17,7 +17,11 @@ export const SOURCES: Record<string, { label: string; site: string; what: string
   treasury: { label: "Trésor américain", site: "api.fiscaldata.treasury.gov", what: "Dette fédérale, coût de la dette" },
   ffcal: { label: "Calendrier ForexFactory", site: "nfs.faireconomy.media", what: "Calendrier économique de la semaine" },
   feeds: { label: "Banques centrales (RSS)", site: "Fed, BCE, BoE, BoJ, BoC, BNS, RBNZ", what: "Communiqués et discours" },
-  gpr: { label: "Indice de risque géopolitique", site: "matteoiacoviello.com", what: "Indice GPR quotidien (Caldara et Iacoviello, Fed)" },
+  press: { label: "Presse financière (RSS)", site: "InvestingLive, CNBC, MarketWatch, BBC, Al Jazeera", what: "Actualités des marchés et du monde" },
+  gnews: { label: "Google Actualités", site: "news.google.com", what: "Titres par thème géopolitique et par point de passage (repli de GDELT)" },
+  cboe: { label: "CBOE (options)", site: "cdn.cboe.com", what: "Chaînes d'options différées : volatilité implicite, skew, gamma" },
+  nasdaq: { label: "Nasdaq (analystes)", site: "api.nasdaq.com", what: "Consensus des analystes : bénéfices attendus, surprises, objectifs de cours" },
+  gpr: { label: "Indice de risque géopolitique", site: "matteoiacoviello.com", what: "Indice GPR quotidien et indices mensuels par pays (Caldara et Iacoviello, Fed)" },
   govyields: { label: "Taux souverains à 2 ans", site: "BCE, Banque d'Angleterre, Trésor japonais, Banque du Canada", what: "Taux à 2 ans quotidiens hors États-Unis" },
   gdelt: { label: "GDELT", site: "api.gdeltproject.org", what: "Volume et ton de la presse mondiale, titres" },
   finra: { label: "FINRA", site: "cdn.finra.org", what: "Volumes vendus à découvert" },
@@ -130,7 +134,10 @@ export async function getStatus() {
     const err = errors.get(id) ?? null
     const missingKey = s.key ? !process.env[s.key] : false
     const ageH = at ? (Date.now() - at) / 3_600_000 : null
-    const state = missingKey ? "clé manquante" : err && (!at || err.at > at) ? (at ? "en panne (dernière valeur servie)" : "en panne") : at == null ? "pas encore utilisée" : ageH! > 48 ? "ancienne" : "à jour"
+    const failing = !!err && (!at || err.at > at)
+    // Une limite de requêtes (GDELT, Yahoo…) n'est pas une panne : la source reprend seule et sa dernière valeur reste servie.
+    const throttled = failing && /limite de requêtes|HTTP 429|rate limit/i.test(err!.message)
+    const state = missingKey ? "clé manquante" : throttled ? (at ? "en pause (limite de requêtes, dernière valeur servie)" : "en pause (limite de requêtes)") : failing ? (at ? "en panne (dernière valeur servie)" : "en panne") : at == null ? "pas encore utilisée" : ageH! > 48 ? "ancienne" : "à jour"
     return { id, ...s, at, items: count.get(id) ?? 0, error: err?.message ?? null, missingKey, state }
   })
 }

@@ -16,6 +16,7 @@ export type FnCode =
   | "QNT" | "HRA" | "CORR" | "DRV" | "EVTS" | "LAB" | "BTST" | "BOT" | "RSIM"
   | "JRNL" | "PROP" | "PSY" | "REV" | "SETP" | "SIZE" | "ALRT" | "SMT" | "LIQM" | "ICT"
   | "AI" | "STAT" | "HELP"
+  | "OPT" | "VOLX" | "FACT" | "PAIR" | "MTF" | "RS" | "NOWC" | "EST" | "GEOR" | "CHOK" | "QA"
 
 export type FnDef = { code: FnCode; title: string; group: string; symbol: boolean; equityOnly?: boolean; hidden?: boolean; help: string }
 
@@ -23,6 +24,7 @@ export const FUNCTIONS: FnDef[] = [
   // ─── Vue d'ensemble ───
   { code: "OV", title: "Fiche instrument", group: "Vue d'ensemble", symbol: true, help: "Tout un instrument sur un écran : cours, performances de 1 jour à 1 an, volatilité, biais, prochaines annonces, actualités et toutes les fonctions disponibles pour lui. S'ouvre quand on tape un symbole seul" },
   { code: "MKT", title: "Tableau du matin", group: "Vue d'ensemble", symbol: false, help: "Points clés du jour : sentiment, liquidité, récession, géopolitique, devises, annonces et banques centrales" },
+  { code: "QA", title: "Questions", group: "Vue d'ensemble", symbol: false, help: "Pose ta question (« pourquoi le dollar monte ? », « quel régime macro ? »…) : le terminal ouvre les bons écrans" },
   { code: "IMAP", title: "Carte des marchés", group: "Vue d'ensemble", symbol: false, help: "Performances de toutes les classes d'actifs sur 1 jour à 3 mois et depuis janvier" },
   { code: "WEI", title: "Marchés mondiaux", group: "Vue d'ensemble", symbol: false, help: "Indices, devises, taux, matières premières, crypto" },
   { code: "W", title: "Listes de suivi", group: "Vue d'ensemble", symbol: false, help: "Tes listes avec cours et variation" },
@@ -38,6 +40,8 @@ export const FUNCTIONS: FnDef[] = [
   { code: "RISK", title: "Risk-on / risk-off", group: "Indices", symbol: false, hidden: true, help: "Onglet risk-on / risk-off de SENT" },
   { code: "VOL", title: "Volatilité", group: "Indices", symbol: false, hidden: true, help: "Onglet volatilité de SENT" },
   { code: "BRDT", title: "Largeur du marché", group: "Indices", symbol: false, hidden: true, help: "Onglet largeur du marché de SENT" },
+  { code: "VOLX", title: "Volatilité cross-asset", group: "Indices", symbol: false, help: "Structure par terme du VIX, VVIX, SKEW, MOVE, volatilités implicites 30 jours de toutes les classes d'actifs face à leur réalisée" },
+  { code: "OPT", title: "Options et volatilité implicite", group: "Indices", symbol: true, help: "Structure par terme, skew 25 delta, sourire, mouvement attendu, put/call, positionnement gamma (murs, bascule), max pain (chaînes CBOE)" },
   // ─── Actions ───
   { code: "DES", title: "Description société", group: "Actions", symbol: true, equityOnly: true, help: "Profil, valorisation, rentabilité, santé financière, score de qualité" },
   { code: "FA", title: "Analyse financière", group: "Actions", symbol: true, equityOnly: true, help: "Comptes annuels et trimestriels, marges, flux de trésorerie (SEC)" },
@@ -45,6 +49,7 @@ export const FUNCTIONS: FnDef[] = [
   { code: "VAL", title: "Valorisation", group: "Actions", symbol: true, equityOnly: true, help: "DCF en trois scénarios, DCF inversé, nombre de Graham, PEG, multiples face à leur historique" },
   { code: "QUAL", title: "Qualité et santé", group: "Actions", symbol: true, equityOnly: true, help: "Piotroski, Altman, Beneish, ROIC, qualité des bénéfices, dilution" },
   { code: "ERN", title: "Résultats", group: "Actions", symbol: true, equityOnly: true, help: "Trimestres, croissance sur un an, marges, réaction du cours aux publications" },
+  { code: "EST", title: "Consensus des analystes", group: "Actions", symbol: true, equityOnly: true, help: "Bénéfices attendus par trimestre et par an, révisions, surprises passées, objectifs de cours et recommandations" },
   { code: "DVD", title: "Dividendes et rachats", group: "Actions", symbol: true, equityOnly: true, help: "Rendement, croissance, années de hausse, taux de distribution, rachats d'actions" },
   { code: "INS", title: "Initiés", group: "Actions", symbol: true, equityOnly: true, help: "Achats et ventes des dirigeants (formulaires 4 de la SEC)" },
   { code: "HDS", title: "Actionnaires", group: "Actions", symbol: true, equityOnly: true, help: "Franchissements de 5 % (13D, 13G), ventes d'initiés prévues (144), émissions de titres" },
@@ -74,14 +79,19 @@ export const FUNCTIONS: FnDef[] = [
   { code: "REGM", title: "Régimes macro", group: "Macro", symbol: false, help: "Croissance et inflation par pays : goldilocks, surchauffe, stagflation, ralentissement" },
   { code: "ESI", title: "Surprises économiques", group: "Macro", symbol: false, help: "Statistiques comparées à leur tendance, chiffre par chiffre" },
   { code: "CAL", title: "Calendrier économique", group: "Macro", symbol: false, help: "Annonces de la semaine et de la suivante, prévisions, précédent, impact" },
+  { code: "NOWC", title: "Croissance en temps réel", group: "Macro", symbol: false, help: "GDPNow de la Fed d'Atlanta, indice économique hebdomadaire, activité de la Fed de Chicago (CFNAI), stress financier" },
   // ─── Actualités et géopolitique ───
   { code: "NEWS", title: "Actualités", group: "Actualités et géopolitique", symbol: false, help: "Banques centrales et presse financière, filtrées par actif" },
   { code: "GEO", title: "Géopolitique", group: "Actualités et géopolitique", symbol: false, help: "Thèmes suivis dans la presse mondiale (GDELT), intensité, ton, actifs exposés" },
   { code: "GPR", title: "Risque géopolitique (GPR)", group: "Actualités et géopolitique", symbol: false, help: "Indice quotidien de la Fed et réaction des actifs après chaque pic" },
+  { code: "GEOR", title: "Risque géopolitique par pays", group: "Actualités et géopolitique", symbol: false, help: "44 pays : niveau, écart à la normale, variation sur 3 mois, rang historique et actifs exposés (indices de la Fed)" },
+  { code: "CHOK", title: "Points de passage stratégiques", group: "Actualités et géopolitique", symbol: false, help: "Ormuz, mer Rouge, Suez, Malacca, Taïwan, Bosphore, Panama… : flux, intensité de l'actualité, actifs exposés et leur réaction" },
   { code: "ELEC", title: "Agenda politique", group: "Actualités et géopolitique", symbol: false, help: "Élections et décisions de banques centrales à venir" },
   // ─── Analyse technique ───
   { code: "GP", title: "Graphique", group: "Analyse technique", symbol: true, help: "Bougies multi-unités de temps, moyennes, Bollinger, VWAP, RSI, MACD, structure ICT, FVG, sessions, profil de volume, tracés" },
   { code: "TA", title: "Niveaux techniques", group: "Analyse technique", symbol: true, help: "Tendance, moyennes, RSI, ATR, plus hauts et plus bas, pivots, profil de volume : des faits, sans note ni signal" },
+  { code: "MTF", title: "Confluence multi-unités de temps", group: "Analyse technique", symbol: true, help: "Du 15 minutes au mensuel : tendance, moyennes, RSI, structure, position dans le range, alignement" },
+  { code: "RS", title: "Force relative", group: "Analyse technique", symbol: true, help: "Rapport de l'actif à une référence (S&P 500, dollar…) : tendance du rapport, rang sur un an, bêta" },
   { code: "DAY", title: "Tableau intraday", group: "Analyse technique", symbol: true, help: "Gap, ADR consommé, VWAP, range d'ouverture, niveaux de la veille" },
   { code: "SCAN", title: "Scanner technique", group: "Analyse technique", symbol: false, help: "Tendance, régime, structure, cassures, divergences et compressions sur toutes les classes d'actifs" },
   { code: "HOUR", title: "Statistiques horaires", group: "Analyse technique", symbol: true, help: "Amplitude moyenne par heure et par jour sur 2 ans" },
@@ -95,12 +105,14 @@ export const FUNCTIONS: FnDef[] = [
   // ─── Quant et algo ───
   { code: "QNT", title: "Statistiques quant", group: "Quant et algo", symbol: true, help: "Distribution des rendements, volatilité réalisée et son rang, asymétrie, queues, pertes maximales, autocorrélation, ratio de variance, exposant de Hurst, demi-vie de retour à la moyenne, rendements par jour et par session" },
   { code: "HRA", title: "Régression", group: "Quant et algo", symbol: true, help: "Régression des rendements d'un actif sur un facteur (dollar, taux, VIX, indice…) : bêta, alpha, R², corrélation glissante, résidu" },
+  { code: "FACT", title: "Facteurs cross-asset", group: "Quant et algo", symbol: false, help: "Momentum, tendance, volatilité, portage et valeur de 30 marchés, scores standardisés par classe d'actifs" },
+  { code: "PAIR", title: "Paires et cointégration", group: "Quant et algo", symbol: false, help: "Test d'Engle-Granger, rapport de couverture, demi-vie, écart en écarts-types ; balayage de paires classiques" },
   { code: "CORR", title: "Corrélations", group: "Quant et algo", symbol: false, help: "Matrice de corrélation des rendements journaliers" },
   { code: "DRV", title: "Moteurs des marchés", group: "Quant et algo", symbol: false, help: "Corrélation de tes marchés avec leurs moteurs (écarts de taux, dollar, taux réels, VIX, géopolitique) et résultats des poids lourds" },
   { code: "EVTS", title: "Étude d'événements", group: "Quant et algo", symbol: true, help: "Réaction de l'actif aux décisions de la Fed et à l'emploi américain, plus grosses séances" },
-  { code: "LAB", title: "Labo de backtest", group: "Quant et algo", symbol: false, help: "Ton historique de recherche (678 variantes, candidats, rapports) et de nouveaux tests lancés sur GitHub Actions avec ton moteur Python : grille de réglages, filtre anti-chance, ouverture unique de 2018-2026, suivi sans argent dans BOT" },
+  { code: "LAB", title: "Labo de backtest", group: "Quant et algo", symbol: false, help: "Ton historique de recherche (715 variantes, 716 essais, rapports v12 à v19) et de nouveaux tests lancés sur GitHub Actions avec ton moteur Python : grille de réglages, filtre anti-chance, ouverture unique de 2018-2026, suivi sans argent dans BOT" },
   { code: "BTST", title: "Backtests", group: "Quant et algo", symbol: false, help: "Résultats des backtests de tes stratégies par marché et par période (contrôle, sélection, validation)" },
-  { code: "BOT", title: "Robot algorithmique", group: "Quant et algo", symbol: false, help: "35 règles de retour à la moyenne sur 14 marchés, calculées chaque soir : positions, résultats comparés au backtest, exécution sur le compte démo" },
+  { code: "BOT", title: "Robot algorithmique", group: "Quant et algo", symbol: false, help: "Règles de retour à la moyenne calculées chaque soir, exécutées sur le compte démo Capital.com hors forex (forex suivi sans argent), stratégie IBS sur 99 actions US, plan de risque, fiche investisseur" },
   { code: "RSIM", title: "Simulateur Monte-Carlo", group: "Quant et algo", symbol: false, help: "Réussite, R, risque par trade : probabilité de passer ou de casser le compte" },
   // ─── Journal et compte ───
   { code: "JRNL", title: "Journal de trading", group: "Journal et compte", symbol: false, help: "Trades, import The5ers, rapport MT5, CSV et Atlas, stop, R, setups, émotions" },
@@ -164,7 +176,8 @@ const ALIASES: Record<string, FnCode> = { DRIVERS: "DRV", MOTEURS: "DRV", SEMAIN
   LIQUIDITY: "LIQ", RECESSION: "REC", FEAR: "SENT", FG: "SENT", BREADTH: "BRDT", RISKON: "SENT", SENTIMENT: "SENT", BRDTH: "BRDT", FX: "FXF", FXFUND: "FXF", STRENGTH: "CSM",
   CMDTY: "CMDT", COMMO: "CMDT", GEOPO: "GEO", GEOPOL: "GEO", TOP: "NEWS", ELECTIONS: "ELEC", EVENTS: "EVTS", SEASON: "SEAS",
   DEVISE: "CCY", CURRENCY: "CCY", FICHE: "CCY", FEDWATCH: "WIRP", PRICING: "WIRP", ANTICIPATIONS: "WIRP", SPREAD: "SPRD", ECART: "SPRD", DIFF: "SPRD", BIAIS: "BIAS", SCORE: "BIAS", THESE: "THES", THESIS: "THES", PLAN: "THES", FICHEBIAIS: "THES", THESES: "THJ", SCANNER: "SCAN", SCREENTECH: "SCAN", HEURES: "HOUR", HOURS: "HOUR", KILLZONE: "HOUR", SESSIONS: "HOUR", SURPRISES: "ESI", ECOUS: "USEC", MACROUS: "USEC", FINUS: "USFIN", CONDITIONS: "USFIN", CESI: "ESI", LIQUIDITE: "GLIQ", GLOBALLIQ: "GLIQ", REGIME: "REGM", REGIMES: "REGM", QUADRANT: "REGM",
-  DCF: "VAL", VALUATION: "VAL", PIOTROSKI: "QUAL", QUALITY: "QUAL", EARNINGS: "ERN", HOLDERS: "HDS", SHORT: "SI", DIV: "DVD", DVDS: "DVD", FUND: "FSCR" }
+  DCF: "VAL", VALUATION: "VAL", PIOTROSKI: "QUAL", QUALITY: "QUAL", EARNINGS: "ERN", HOLDERS: "HDS", SHORT: "SI", DIV: "DVD", DVDS: "DVD", FUND: "FSCR",
+  QUESTIONS: "QA", QUESTION: "QA", Q: "QA", POURQUOI: "QA", OPTIONS: "OPT", OMON: "OPT", OVDV: "OPT", GAMMA: "OPT", GEX: "OPT", SKEW: "OPT", IV: "OPT", VOLS: "VOLX", VIXCURVE: "VOLX", MOVE: "VOLX", FACTEURS: "FACT", FACTORS: "FACT", CARRY: "FACT", MOMENTUM: "FACT", PAIRS: "PAIR", PAIRES: "PAIR", COINT: "PAIR", COINTEGRATION: "PAIR", MULTI: "MTF", CONFLUENCE: "MTF", UT: "MTF", RELATIVE: "RS", FORCE: "RS", RATIO: "RS", NOWCAST: "NOWC", GDPNOW: "NOWC", CFNAI: "NOWC", CONSENSUS: "EST", ESTIMATES: "EST", ANALYSTES: "EST", TARGET: "EST", OBJECTIFS: "EST", PAYS: "GEOR", COUNTRY: "GEOR", GPRC: "GEOR", DETROITS: "CHOK", CHOKEPOINTS: "CHOK", ORMUZ: "CHOK", HORMUZ: "CHOK", SUEZ: "CHOK", SHIPPING: "CHOK" }
 const TFS = new Set(["5M", "15M", "1H", "4H", "1D", "1W", "1WK"])
 
 export type Command = { fn?: FnCode; symbol?: string; tf?: string }

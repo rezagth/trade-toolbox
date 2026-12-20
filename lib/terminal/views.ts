@@ -46,3 +46,68 @@ export async function warmViews() {
   })
   return { mkt: await brief, bias: fiches.filter(Boolean).length, of: entries.length, ms: Date.now() - t0 }
 }
+
+// ─── Écrans lents : servis tout prêts, recalculés en arrière-plan ───────────
+import { getScreener } from "./boards"
+import { getWorld } from "./world"
+import { getFxFundamentals } from "./fxgeo"
+import { getFundScreener } from "./fund"
+import { BIAS_GROUPS, getMultiBias } from "./bias"
+import { getMacroRegimes } from "./macro-adv"
+import { getCurrencyProfile } from "./fxfund"
+import { getWorldBonds } from "./bonds"
+import { getVolBoard } from "./options"
+import { getFactors, getPairScan } from "./pro"
+import { getChokepoints, getCountryRisk } from "./geo2"
+
+const SLOW: Record<string, (arg: string) => Promise<unknown>> = {
+  wb: () => getWorldBonds(),
+  world: () => getWorld(),
+  regime: () => getMacroRegimes(),
+  screener: (p) => getScreener(p || "all"),
+  fscr: (p) => getFundScreener(p || "all"),
+  fxf: (s) => getFxFundamentals(s),
+  ccy: (c) => getCurrencyProfile(c || "USD"),
+  mbias: (g) => getMultiBias(g || "Indices"),
+  volboard: () => getVolBoard(),
+  factors: () => getFactors(),
+  pairscan: () => getPairScan(),
+  geor: () => getCountryRisk(),
+  chok: () => getChokepoints(),
+}
+export type SlowName = keyof typeof SLOW
+const SLOW_RECENT = "views:slow:recent"
+const SLOW_DEFAULT = ["wb:", "world:", "regime:", "volboard:", "factors:", "pairscan:", "geor:", "chok:", "screener:all", "fscr:all", "ccy:USD", "ccy:EUR", "fxf:EURUSD", ...Object.keys(BIAS_GROUPS).map((g) => `mbias:${g}`)]
+const H = 3_600_000
+
+/** Écran lent servi aussitôt depuis la base (calculé il y a moins de 24 h), rafraîchi en arrière-plan après 15 min. */
+export async function slowView<T>(name: string, arg = ""): Promise<T> {
+  const fn = SLOW[name]
+  if (!fn) throw new Error(`Écran inconnu : ${name}`)
+  void rememberSlow(`${name}:${arg}`)
+  const r = await prepared(`slow:${name}:${arg}`, 15 * 60_000, async () => ({ v: await fn(arg) }), { maxStaleMs: 24 * H })
+  return r.v as T
+}
+
+async function rememberSlow(entry: string) {
+  if (SLOW_DEFAULT.includes(entry)) return
+  const list = (await kvGet<string[]>(SLOW_RECENT).catch(() => null)) ?? []
+  if (list[0] === entry) return
+  await kvPut(SLOW_RECENT, [entry, ...list.filter((x) => x !== entry)].slice(0, 16)).catch(() => {})
+}
+
+/** Recalcule les écrans lents (tâche planifiée, après sa réponse) : 3 à la fois, dans la limite de `budgetMs`. */
+export async function warmSlowViews(budgetMs = 200_000) {
+  const t0 = Date.now()
+  const recent = (await kvGet<string[]>(SLOW_RECENT).catch(() => null)) ?? []
+  const entries = [...new Set([...SLOW_DEFAULT, ...recent])]
+  let ok = 0
+  await mapLimit(entries, 3, async (e) => {
+    if (Date.now() - t0 > budgetMs) return
+    const i = e.indexOf(":"), name = e.slice(0, i), arg = e.slice(i + 1)
+    const fn = SLOW[name]
+    if (!fn) return
+    await refreshPrepared(`slow:${name}:${arg}`, async () => ({ v: await fn(arg) })).then(() => { ok++ }, () => {})
+  })
+  return { ok, of: entries.length, ms: Date.now() - t0 }
+}

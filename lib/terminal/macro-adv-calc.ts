@@ -93,3 +93,44 @@ export function macroRegime(cliChg3m: number | null, cpiChg3m: number | null): R
   if (!g && i) return { key: "stagflation", label: "Croissance en baisse, inflation en hausse", growthUp: g, inflUp: i, assets: "Historiquement le pire pour les actions et les obligations ; l'or et le cash résistent mieux, la devise souffre si la banque centrale hésite" }
   return { key: "ralentissement", label: "Croissance et inflation en baisse", growthUp: g, inflUp: i, assets: "Historiquement favorable aux obligations, aux valeurs défensives et aux devises refuges (yen, franc) ; la banque centrale finit par baisser ses taux" }
 }
+
+/** Prévision enregistrée avant l'annonce, en attente de son chiffre réel. */
+export type Pending = { at: number; currency: string; event: string; impact: string; forecast: number }
+type CalLike = { at: number; currency: string; event: string; impact: string; forecast: string | null; previous: string | null; actual: string | null }
+
+/**
+ * ForexFactory ne publie pas le chiffre réel, mais l'annonce suivante du même indicateur affiche le « précédent » :
+ * c'est le réel de l'annonce d'avant. On garde donc chaque prévision et on la solde dès que l'annonce suivante paraît.
+ * Renvoie les prévisions encore en attente et les annonces soldées (réel contre prévision).
+ */
+export function resolvePending(pending: Pending[], cal: CalLike[], now = Date.now()): { pending: Pending[]; resolved: Archived[] } {
+  const key = (x: { currency: string; event: string }) => `${x.currency}|${x.event}`
+  const all = new Map<string, Pending>()
+  for (const p of pending) all.set(`${key(p)}|${p.at}`, p)
+  for (const e of cal) {
+    const f = ffNumber(e.forecast)
+    if (f == null || e.impact === "low") continue
+    all.set(`${key(e)}|${e.at}`, { at: e.at, currency: e.currency, event: e.event, impact: e.impact, forecast: f })
+  }
+  const resolved: Archived[] = []
+  const done = new Set<string>()
+  for (const e of cal) {
+    // Le réel publié directement, s'il existe, prime.
+    const direct = ffNumber(e.actual)
+    const own = all.get(`${key(e)}|${e.at}`)
+    if (direct != null && own && e.at < now) { resolved.push({ id: `${key(e)}|${e.at}`, ...own, actual: direct }); done.add(`${key(e)}|${e.at}`); continue }
+    const prev = ffNumber(e.previous)
+    if (prev == null) continue
+    // La dernière prévision du même indicateur, antérieure à cette annonce (et passée).
+    let best: Pending | null = null
+    for (const p of all.values()) if (key(p) === key(e) && p.at < e.at && p.at < now && (!best || p.at > best.at)) best = p
+    if (!best) continue
+    const id = `${key(best)}|${best.at}`
+    if (done.has(id)) continue
+    // Un « précédent » vieux de plus de 100 jours appartient à une autre annonce.
+    if (e.at - best.at > 100 * 86_400_000) continue
+    resolved.push({ id, ...best, actual: prev }); done.add(id)
+  }
+  const left = [...all.entries()].filter(([id, p]) => !done.has(id) && now - p.at < 120 * 86_400_000).map(([, p]) => p)
+  return { pending: left, resolved }
+}

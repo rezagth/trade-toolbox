@@ -4,6 +4,8 @@ import type { Obs } from "./macro-calc"
 import { closesOf, getBars, mapLimit } from "./market"
 import { cached, fetchJson, fetchText } from "./sources"
 import { resolveSymbol } from "./symbols"
+import { googleNews } from "./geo2"
+import { newsHeat } from "./geo2-calc"
 import { bisRates, centralBankFeeds, euroAreaPpp, ffCalendar, oecd, worldBank } from "./world"
 import { marketRates, pairSpread, pricingOf } from "./fxrates"
 import { changeSince, pairCotIndex } from "./fxfund-calc"
@@ -190,7 +192,9 @@ async function theme(t: (typeof GEO_THEMES)[number]) {
     const vol = daily(gdeltTimeline(await gdelt(`query=${q}&mode=timelinevolraw&timespan=30d`)), "sum")
     // Ton et articles sont un plus : leur échec ne fait pas perdre le volume
     const tone = daily(gdeltTimeline(await gdelt(`query=${q}&mode=timelinetone&timespan=30d`).catch(() => null)), "avg")
-    const arts = gdeltArticles(await gdelt(`query=${q}&mode=artlist&maxrecords=8&sort=hybridrel&timespan=3d`).catch(() => null))
+    let arts = gdeltArticles(await gdelt(`query=${q}&mode=artlist&maxrecords=8&sort=hybridrel&timespan=3d`).catch(() => null))
+    // Titres de repli (Google Actualités) quand GDELT ne rend pas d'articles
+    if (!arts.length) arts = (await googleNews(t.query, 3).catch(() => [])).slice(0, 8).map((a) => ({ url: a.link, title: a.title, seendate: a.date ?? "", domain: "Google Actualités" }))
     return { vol, tone, articles: arts }
   }, { swr: true, valid: (v) => v.vol.length > 5 })
 }
@@ -204,8 +208,13 @@ export async function getGeo() {
   }))
   const [epu, gepu] = await Promise.all([fredSeries("USEPUINDXD", "2024-01-01"), fredSeries("GEPUCURRENT", "2015-01-01")])
   const paused = (G.__gdeltPauseUntil ?? 0) > Date.now()
+  // Thèmes sans données GDELT : intensité et titres de Google Actualités, en attendant (et sans bloquer plus de 3 s).
+  const fallback = new Map(await Promise.all(results.filter((x) => !x.v).map(async ({ t }) => [t.id, await quick(googleNews(t.query, 7), 3000, [] as FeedItem[])] as const)))
   const themes = results.map(({ t, v }) => {
-    if (!v) return { id: t.id, label: t.label, assets: t.assets, loading: true as const }
+    if (!v) {
+      const g = fallback.get(t.id) ?? []
+      return { id: t.id, label: t.label, assets: t.assets, loading: true as const, gheat: g.length ? newsHeat(g.map((x) => x.date)) : null, headlines: g.slice(0, 6).map((x) => ({ url: x.link, title: x.title, date: x.date })) }
+    }
     const h = heat(v.vol)
     const toneNow = v.tone.slice(-7).reduce((a, o) => a + o.value, 0) / Math.max(1, v.tone.slice(-7).length)
     const toneBase = v.tone.slice(-30, -7).reduce((a, o) => a + o.value, 0) / Math.max(1, v.tone.slice(-30, -7).length)
@@ -229,12 +238,20 @@ const MARKET_QUERY = '(stocks OR markets OR "central bank" OR inflation OR "inte
 /** Presse financière en RSS (gratuite, rapide) : ne dépend pas de GDELT, qui limite parfois les requêtes. */
 const PRESS_FEEDS = [
   { name: "InvestingLive", url: "https://investinglive.com/feed/" },
-  { name: "FXStreet", url: "https://www.fxstreet.com/rss/news" },
   { name: "CNBC Économie", url: "https://www.cnbc.com/id/20910258/device/rss/rss.html" },
+  { name: "CNBC Marchés", url: "https://www.cnbc.com/id/15839069/device/rss/rss.html" },
+  { name: "MarketWatch", url: "https://feeds.content.dowjones.io/public/rss/mw_topstories" },
+  { name: "BBC Économie", url: "https://feeds.bbci.co.uk/news/business/rss.xml" },
+  { name: "BBC Monde", url: "https://feeds.bbci.co.uk/news/world/rss.xml" },
+  { name: "Al Jazeera", url: "https://www.aljazeera.com/xml/rss/all.xml" },
 ]
+/** Un flux en panne n'en bloque aucun autre ; la source n'est signalée « en panne » que si tous échouent. */
 async function pressFeeds() {
-  const lists = await mapLimit(PRESS_FEEDS, 3, (f) => quick(cached("feeds", `press:${f.url}`, 10 * 60_000, async () => parseRss(await fetchText(f.url, 12000), f.name), { swr: true, valid: (v) => v.length > 0 }), 5000, [] as FeedItem[]).catch(() => [] as FeedItem[]))
-  return lists.flat()
+  const lists = await mapLimit(PRESS_FEEDS, 4, (f) => quick(cached("pressfeed", f.url, 10 * 60_000, async () => parseRss(await fetchText(f.url, 12000), f.name), { swr: true, valid: (v) => v.length > 0 }), 5000, [] as FeedItem[]).catch(() => [] as FeedItem[]))
+  const all = lists.flat()
+  // État global de la presse (page des sources) : un succès dès qu'au moins un flux répond.
+  void cached("press", "any", 10 * 60_000, async () => { if (!all.length) throw new Error("aucun flux de presse ne répond"); return all.length }).catch(() => {})
+  return all
 }
 
 export async function getNews(symbol?: string) {

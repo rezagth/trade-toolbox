@@ -183,7 +183,7 @@ export function GeoPanel({ go }: { go: Go }) {
             <Fragment key={t.id}>
               <tr data-click="1" onClick={() => setOpen(open === t.id ? null : t.id)}>
                 <td className="l"><b>{t.label}</b></td>
-                {t.loading ? <td colSpan={4} className="t-dim">collecte en cours…</td> : <>
+                {t.loading ? <td colSpan={4} className="t-dim">{t.gheat ? <>Google Actualités : <b className={t.gheat.level.includes("hausse") || t.gheat.saturated ? "t-down" : ""}>{t.gheat.level}</b> ({t.gheat.n1} titres en 24 h, {t.gheat.n7} en 7 j) · GDELT en collecte</> : "collecte en cours…"}</td> : <>
                   <td className={(t.heat.ratio ?? 1) >= 1.2 ? "t-down" : (t.heat.ratio ?? 1) <= 0.8 ? "t-up" : ""}>×{fmt(t.heat.ratio, 2)}</td>
                   <td className="l">{t.heat.level}</td>
                   <td className={tone(t.toneChange)}>{fmt(t.tone, 1)} <span className="t-dim">({fmtSigned(t.toneChange, 1)})</span></td>
@@ -191,6 +191,11 @@ export function GeoPanel({ go }: { go: Go }) {
                 </>}
                 <td className="l">{t.assets.map((a) => <a key={a.symbol} className="t-tag" title={a.why} onClick={(e) => { e.stopPropagation(); go(a.symbol, "GP") }} style={{ cursor: "pointer" }}>{a.symbol} {a.dir === "up" ? "↑" : a.dir === "down" ? "↓" : "↕"}</a>)}</td>
               </tr>
+              {open === t.id && t.loading && (
+                <tr><td colSpan={6} className="l" style={{ whiteSpace: "normal", background: "#0d0d0d" }}>
+                  {t.headlines.length ? t.headlines.map((a) => <div key={a.url}><span className="t-dim">{(a.date ?? "").slice(0, 16).replace("T", " ")} · Google Actualités</span> <a href={a.url} target="_blank" rel="noreferrer">{a.title}</a></div>) : <span className="t-dim">Titres en cours de collecte.</span>}
+                </td></tr>
+              )}
               {open === t.id && !t.loading && (
                 <tr><td colSpan={6} className="l" style={{ whiteSpace: "normal", background: "#0d0d0d" }}>
                   {t.articles.length ? t.articles.map((a) => <div key={a.url}><span className="t-dim">{a.seendate.slice(0, 16).replace("T", " ")} · {a.domain}</span> <a href={a.url} target="_blank" rel="noreferrer">{a.title}</a></div>) : <span className="t-dim">Aucun article récent.</span>}
