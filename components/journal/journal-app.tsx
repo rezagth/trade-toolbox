@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { BarChart3, Brain, CalendarDays, FlaskConical, Layers, LayoutDashboard, List, NotebookPen, Plus, Upload, Wallet } from "lucide-react"
 import { enrich, type Row } from "@/lib/journal/analytics"
+import { openApp } from "@/lib/os/bridge"
 import { JournalCtx, postJson, Seg, useJournalData, type Account, type Trade } from "./ui"
 import { AddTradeModal, ImportModal, TradesView } from "./view-trades"
 import { DashboardView } from "./view-dashboard"
@@ -96,7 +97,10 @@ export function JournalApp() {
             })}
             {!accounts.length && <div className="j-note" style={{ padding: "0 10px" }}>Aucun compte : crée-le dans « Comptes ».</div>}
           </div>
-          <a href="/terminal" className="j-note" style={{ marginTop: "auto", padding: "0 10px", color: "var(--muted)" }}>← Retour au terminal</a>
+          <div className="j-col" style={{ marginTop: "auto", gap: 4, padding: "0 10px" }}>
+            <button className="j-note" style={{ color: "var(--muted)", textAlign: "left" }} onClick={() => openApp("terminal", "/terminal")}>Ouvrir le terminal</button>
+            <a href="/" target="_top" className="j-note" style={{ color: "var(--muted)" }}>← Bureau</a>
+          </div>
         </aside>
 
         <main className="j-main">

@@ -1,12 +1,12 @@
 "use client"
 
-import { FormEvent, Suspense, useState } from "react"
+import { FormEvent, Suspense, useEffect, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
-import { Button } from "@/components/ui/button"
+import { readWall, WALLPAPERS, type WallId } from "@/lib/os/bridge"
+import "../os.css"
 
-function LoginForm() {
+/** Écran de verrouillage de Trade OS : même fond d'écran que le bureau, horloge, connexion ou création de compte. */
+function LockScreen() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const [mode, setMode] = useState<"login" | "register">("login")
@@ -15,177 +15,79 @@ function LoginForm() {
   const [password, setPassword] = useState("")
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [info, setInfo] = useState<string | null>(null)
+  const [wall, setWall] = useState<WallId>("nuit")
+  const [now, setNow] = useState<number | null>(null)
+
+  useEffect(() => {
+    setWall(readWall()); setNow(Date.now())
+    const t = setInterval(() => setNow(Date.now()), 15000)
+    return () => clearInterval(t)
+  }, [])
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    setLoading(true)
-    setError(null)
-
-    const res = await fetch("/api/auth/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username, password }),
-    })
-
-    if (!res.ok) {
-      setError("Identifiants invalides")
-      setLoading(false)
-      return
-    }
-
+    setLoading(true); setError(null)
+    const res = await fetch("/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username, password }) })
+    if (!res.ok) { setError("Identifiants invalides"); setLoading(false); return }
     const nextParam = searchParams.get("next")
-    const target = nextParam && nextParam.startsWith("/") ? nextParam : "/"
+    // Seulement un chemin du site (pas « //autre-site.com »)
+    const target = nextParam && nextParam.startsWith("/") && !nextParam.startsWith("//") ? nextParam : "/"
     router.replace(target)
     router.refresh()
   }
 
   async function onRegister(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    setLoading(true)
-    setError(null)
-
-    const res = await fetch("/api/auth/register", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, username, password }),
-    })
-
+    setLoading(true); setError(null)
+    const res = await fetch("/api/auth/register", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, username, password }) })
     if (!res.ok) {
       const body = (await res.json().catch(() => null)) as { error?: string } | null
-      setError(body?.error ?? "Impossible de créer le compte")
-      setLoading(false)
-      return
+      setError(body?.error ?? "Impossible de créer le compte"); setLoading(false); return
     }
-
-    setMode("login")
-    setError(null)
-    setLoading(false)
+    setMode("login"); setPassword(""); setInfo("Compte créé : connecte-toi."); setLoading(false)
   }
 
+  const d = now ? new Date(now) : null
+  const initial = (username.trim()[0] ?? "T").toUpperCase()
   return (
-    <div className="flex h-screen items-center justify-center bg-background p-4">
-      <Card className="card-elevated w-full max-w-md">
-        <CardHeader>
-          <CardTitle className="text-lg font-semibold text-foreground">
-            {mode === "login" ? "Connexion" : "Créer un compte"}
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          {mode === "login" ? (
-            <form className="space-y-3" onSubmit={onSubmit}>
-              <Input
-                value={username}
-                onChange={(event) => setUsername(event.target.value)}
-                placeholder="Identifiant"
-                autoComplete="username"
-                className="bg-secondary text-secondary-foreground border-border"
-              />
-              <Input
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                type="password"
-                placeholder="Mot de passe"
-                autoComplete="current-password"
-                className="bg-secondary text-secondary-foreground border-border"
-              />
+    <main className="lock" style={{ background: WALLPAPERS[wall].bg }}>
+      <div className="veil" aria-hidden="true" />
+      <div style={{ textAlign: "center", minHeight: 150 }}>
+        <div style={{ fontSize: 20, color: "#d7dce4" }}>{d ? d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Paris" }) : "\u00a0"}</div>
+        <div className="clock">{d ? d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" }) : "\u00a0"}</div>
+      </div>
 
-              {error && <p className="text-sm text-destructive">{error}</p>}
-
-              <Button
-                type="submit"
-                disabled={loading}
-                className="w-full bg-primary text-primary-foreground"
-              >
-                {loading ? "Connexion..." : "Se connecter"}
-              </Button>
-
-              <Button
-                type="button"
-                variant="ghost"
-                className="w-full"
-                onClick={() => {
-                  setMode("register")
-                  setError(null)
-                }}
-              >
-                Créer un compte
-              </Button>
-            </form>
-          ) : (
-            <form className="space-y-3" onSubmit={onRegister}>
-              <Input
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                placeholder="Nom"
-                autoComplete="name"
-                className="bg-secondary text-secondary-foreground border-border"
-              />
-              <Input
-                value={username}
-                onChange={(event) => setUsername(event.target.value)}
-                placeholder="Identifiant"
-                autoComplete="username"
-                className="bg-secondary text-secondary-foreground border-border"
-              />
-              <Input
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                type="password"
-                placeholder="Mot de passe (8 caractères min.)"
-                autoComplete="new-password"
-                className="bg-secondary text-secondary-foreground border-border"
-              />
-
-              {error && <p className="text-sm text-destructive">{error}</p>}
-
-              <Button
-                type="submit"
-                disabled={loading}
-                className="w-full bg-primary text-primary-foreground"
-              >
-                {loading ? "Création..." : "Créer le compte"}
-              </Button>
-
-              <Button
-                type="button"
-                variant="ghost"
-                className="w-full"
-                onClick={() => {
-                  setMode("login")
-                  setError(null)
-                }}
-              >
-                Retour à la connexion
-              </Button>
-            </form>
-          )}
-        </CardContent>
-      </Card>
-    </div>
-  )
-}
-
-function LoginFallback() {
-  return (
-    <div className="flex h-screen items-center justify-center bg-background p-4">
-      <Card className="card-elevated w-full max-w-md">
-        <CardHeader>
-          <CardTitle className="text-lg font-semibold text-foreground">
-            Connexion
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <p className="text-sm text-muted-foreground">Chargement...</p>
-        </CardContent>
-      </Card>
-    </div>
+      {mode === "login" ? (
+        <form onSubmit={onSubmit} aria-label="Connexion">
+          <span style={{ width: 74, height: 74, borderRadius: 74, display: "grid", placeItems: "center", background: "rgba(255,255,255,.12)", border: "1px solid rgba(255,255,255,.22)", fontSize: 28, fontWeight: 600 }} aria-hidden="true">{initial}</span>
+          <h1 style={{ margin: "2px 0 6px", fontSize: 17, fontWeight: 600 }}>Trade OS</h1>
+          <label style={{ width: "100%" }}><span className="sr-only">Identifiant</span><input value={username} onChange={(e) => setUsername(e.target.value)} placeholder="Identifiant" autoComplete="username" autoFocus /></label>
+          <label style={{ width: "100%" }}><span className="sr-only">Mot de passe</span><input value={password} onChange={(e) => setPassword(e.target.value)} type="password" placeholder="Mot de passe" autoComplete="current-password" /></label>
+          {error && <p className="err" role="alert" style={{ margin: 0 }}>{error}</p>}
+          {info && !error && <p style={{ margin: 0, fontSize: 13, color: "#9ff3c9" }}>{info}</p>}
+          <button className="go" type="submit" disabled={loading}>{loading ? "Ouverture…" : "Déverrouiller"}</button>
+          <button className="link" type="button" onClick={() => { setMode("register"); setError(null); setInfo(null) }}>Créer un compte</button>
+        </form>
+      ) : (
+        <form onSubmit={onRegister} aria-label="Créer un compte">
+          <h1 style={{ margin: "0 0 6px", fontSize: 17, fontWeight: 600 }}>Créer un compte</h1>
+          <label style={{ width: "100%" }}><span className="sr-only">Nom</span><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nom" autoComplete="name" /></label>
+          <label style={{ width: "100%" }}><span className="sr-only">Identifiant</span><input value={username} onChange={(e) => setUsername(e.target.value)} placeholder="Identifiant" autoComplete="username" /></label>
+          <label style={{ width: "100%" }}><span className="sr-only">Mot de passe</span><input value={password} onChange={(e) => setPassword(e.target.value)} type="password" placeholder="Mot de passe (8 caractères min.)" autoComplete="new-password" /></label>
+          {error && <p className="err" role="alert" style={{ margin: 0 }}>{error}</p>}
+          <button className="go" type="submit" disabled={loading}>{loading ? "Création…" : "Créer le compte"}</button>
+          <button className="link" type="button" onClick={() => { setMode("login"); setError(null) }}>Retour à la connexion</button>
+        </form>
+      )}
+    </main>
   )
 }
 
 export default function LoginPage() {
   return (
-    <Suspense fallback={<LoginFallback />}>
-      <LoginForm />
+    <Suspense fallback={<main className="lock" style={{ background: WALLPAPERS.nuit.bg }} />}>
+      <LockScreen />
     </Suspense>
   )
 }

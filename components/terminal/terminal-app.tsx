@@ -1,5 +1,6 @@
 "use client"
 
+import { inOs, openApp } from "@/lib/os/bridge"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { FN, FUNCTIONS, groupsInOrder, parseCommand, SECTORS, suggest, type FnCode } from "@/lib/terminal/functions"
 import { useTerminal, type LinkColor, type Panel } from "@/lib/terminal/store"
@@ -210,7 +211,7 @@ function NavBar({ run }: { run: (cmd: string) => void }) {
             <b>{f}</b>
           </button>
         ))}
-        <a className="t-btn" href="/journal" target="_blank" rel="noopener" title="Journal de trading (application à part)"><b>JOURNAL</b> ↗</a>
+        <a className="t-btn" href="/journal" target="_blank" rel="noopener" title="Journal de trading (application à part)" onClick={(e) => { if (inOs()) { e.preventDefault(); openApp("journal", "/journal") } }}><b>JOURNAL</b> ↗</a>
         {cur && cur.fn !== "MENU" && !favorites.includes(cur.fn) && <button className="t-btn t-fav-add" title="Ajouter l'écran du panneau actif aux favoris" onClick={() => setFavorites([...favorites, cur.fn])}>＋ {cur.fn}</button>}
       </div>
     </nav>
@@ -381,7 +382,7 @@ export function TerminalApp() {
 
   const run = useCallback((raw: string) => {
     // Le journal de trading vit dans son application : les anciennes commandes l'ouvrent dans un nouvel onglet
-    if (JOURNAL_CMDS.has(raw.trim().toUpperCase())) { window.open("/journal", "_blank", "noopener"); return }
+    if (JOURNAL_CMDS.has(raw.trim().toUpperCase())) { openApp("journal", "/journal", true); return }
     const c = parseCommand(raw)
     if (!c) { push(`Commande non reconnue : ${raw}. Tape HELP.`); return }
     const st = useTerminal.getState()

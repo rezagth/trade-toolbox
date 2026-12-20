@@ -1,0 +1,37 @@
+/**
+ * Pont entre les apps et le bureau Trade OS (/) : une app affichée dans une fenêtre du bureau demande au bureau
+ * d'ouvrir une autre app au lieu de naviguer. Hors du bureau, on navigue normalement.
+ */
+export const OS_MESSAGE = "tradeos:open"
+export const OS_APPS = ["terminal", "journal", "reglages"] as const
+export type OsAppId = (typeof OS_APPS)[number]
+
+/** true si la page tourne dans une fenêtre du bureau (iframe de même origine). */
+export function inOs() {
+  if (typeof window === "undefined") return false
+  try { return window.self !== window.top && window.parent.location.origin === window.location.origin } catch { return false }
+}
+
+export function openApp(id: OsAppId, url: string, newTab = false) {
+  if (inOs()) { window.parent.postMessage({ type: OS_MESSAGE, app: id }, window.location.origin); return }
+  if (newTab) window.open(url, "_blank", "noopener")
+  else window.location.href = url
+}
+
+/** Message reçu par le bureau : seulement de la même origine, et seulement une app connue. */
+export function readOsMessage(e: MessageEvent, origin: string): OsAppId | null {
+  if (e.origin !== origin) return null
+  const d = e.data as { type?: unknown; app?: unknown } | null
+  return d && d.type === OS_MESSAGE && typeof d.app === "string" && (OS_APPS as readonly string[]).includes(d.app) ? (d.app as OsAppId) : null
+}
+
+export const WALLPAPERS = {
+  nuit: { name: "Nuit", line: "#2fd48a", bg: "radial-gradient(1200px 700px at 20% 15%, #16314f 0%, rgba(22,49,79,0) 60%), radial-gradient(900px 600px at 85% 80%, #0e3a2e 0%, rgba(14,58,46,0) 55%), #070a10" },
+  graphite: { name: "Graphite", line: "#8e95a1", bg: "radial-gradient(1100px 700px at 30% 20%, #2b2f38 0%, rgba(43,47,56,0) 60%), #0c0d10" },
+  aube: { name: "Aube", line: "#ffb86b", bg: "radial-gradient(1100px 700px at 75% 10%, #4a2a1c 0%, rgba(74,42,28,0) 60%), radial-gradient(900px 600px at 10% 90%, #1d2550 0%, rgba(29,37,80,0) 55%), #0a0b12" },
+} as const
+export type WallId = keyof typeof WALLPAPERS
+export const WALL_KEY = "tradeos-wall"
+export function readWall(): WallId {
+  try { const w = localStorage.getItem(WALL_KEY); return w && w in WALLPAPERS ? (w as WallId) : "nuit" } catch { return "nuit" }
+}
