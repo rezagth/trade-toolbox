@@ -52,11 +52,18 @@ export async function POST(req: Request) {
   try {
     switch (body.action) {
       case "backtest.import": {
-        const { text, tz, ...meta } = RunMeta.extend({ text: z.string().min(1).max(15_000_000), tz: z.string().max(40).default("Europe/Paris") }).parse(body.run)
+        const { text, tz, skipExisting, ...meta } = RunMeta.extend({ text: z.string().min(1).max(15_000_000), tz: z.string().max(40).default("Europe/Paris"), skipExisting: z.boolean().optional() }).parse(body.run)
         const parsed = parseBacktest(text, { tz, symbol: meta.symbol ?? undefined, riskAmount: meta.riskAmount })
         if (!parsed.trades.length) return NextResponse.json({ error: parsed.warnings[0] ?? "Aucun trade reconnu dans ce fichier : il faut l'export « Liste des trades » de TradingView ou un CSV avec une date et un résultat (R ou $)." }, { status: 400 })
         if (parsed.trades.length > 50_000) return NextResponse.json({ error: "Plus de 50 000 trades : découpe le fichier." }, { status: 400 })
-        const run = await prisma.backtestRun.create({ data: { userId, ...meta, symbol: meta.symbol?.toUpperCase() ?? null, source: parsed.format, rMode: parsed.rMode } })
+        // Import en lot : un fichier déjà importé (même nom, même nombre de trades) est ignoré au lieu d'être doublé
+        if (skipExisting) {
+          const dup = await prisma.backtestRun.findFirst({ where: { userId, name: meta.name }, include: { _count: { select: { trades: true } } } })
+          if (dup && dup._count.trades === parsed.trades.length) return NextResponse.json({ id: dup.id, duplicate: true, trades: parsed.trades.length })
+        }
+        // Actif du backtest : celui du fichier quand il n'y en a qu'un
+        const symbols = [...new Set(parsed.trades.map((t) => t.symbol))]
+        const run = await prisma.backtestRun.create({ data: { userId, ...meta, symbol: meta.symbol?.toUpperCase() ?? (symbols.length === 1 ? symbols[0] : null), source: parsed.format, rMode: parsed.rMode } })
         await prisma.backtestTrade.createMany({ data: parsed.trades.map((t) => toRow(run.id, t)) })
         return NextResponse.json({ id: run.id, format: parsed.format, trades: parsed.trades.length, skipped: parsed.skipped, rMode: parsed.rMode, currency: parsed.currency, warnings: parsed.warnings })
       }

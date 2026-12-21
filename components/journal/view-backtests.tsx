@@ -5,8 +5,9 @@ import { BACKTEST, BT_PERIODS } from "@/lib/terminal/backtest-verdict"
 import { backtestReport, btRows, compareToBacktest, enrich, expectedVsReal, groupBy, SESSIONS, slotStats, summarize, type Row, type Slot } from "@/lib/journal/analytics"
 import { HourHeat } from "./view-analysis"
 import type { ViewProps } from "./journal-app"
-import { Bars, Card, Empty, Groups, Histogram, LineChart, Modal, num, pct, pf, rr, Seg, tone, useJ, type BtRun } from "./ui"
+import { Bars, Card, Empty, Groups, Histogram, LineChart, Modal, num, pct, pf, postJson, rr, Seg, tone, useJ, type BtRun } from "./ui"
 
+const ALL_ID = "__all"
 const R_MODE: Record<string, string> = { file: "R lus dans le fichier", risk: "R = résultat ÷ risque par trade", avgloss: "R estimés (perte moyenne = 1 R)", none: "pas de R" }
 const VERDICT_COLOR: Record<string, string> = { conforme: "var(--up)", "au-dessus": "var(--up)", "en retrait": "var(--warn)", décroche: "var(--down)", "échantillon faible": "var(--muted)" }
 const ALIASES: Record<string, string[]> = { NAS100: ["NAS100", "US100", "USTEC", "NDX", "NQ"], US500: ["US500", "SPX500", "SPX", "ES"], XAUUSD: ["XAUUSD", "GOLD"], EURUSD: ["EURUSD"], GBPUSD: ["GBPUSD"] }
@@ -115,8 +116,8 @@ function RunReport({ run, rows }: { run: BtRun; rows: Row[] }) {
   return (
     <div className="j-col" style={{ gap: 14 }}>
       <div className="j-between">
-        <div><h2 style={{ margin: 0, fontSize: 18 }}>{run.name}</h2><div className="j-sub">{[run.setup && `setup ${run.setup}`, run.symbol, run.timeframe, R_MODE[run.rMode], run.source === "tradingview" ? "export TradingView" : "CSV"].filter(Boolean).join(" · ")}</div></div>
-        <div className="j-flex"><button className="j-btn" onClick={() => setEdit(true)}>Réglages</button><button className="j-btn danger" onClick={async () => { if (window.confirm(`Supprimer le backtest « ${run.name} » ?`)) await bt({ action: "backtest.delete", id: run.id }) }}>Supprimer</button></div>
+        <div><h2 style={{ margin: 0, fontSize: 18 }}>{run.name}</h2><div className="j-sub">{[run.setup && `setup ${run.setup}`, run.symbol, run.timeframe, R_MODE[run.rMode], run.id === ALL_ID ? null : run.source === "tradingview" ? "export TradingView" : "CSV"].filter(Boolean).join(" · ")}</div></div>
+        {run.id !== ALL_ID && <div className="j-flex"><button className="j-btn" onClick={() => setEdit(true)}>Réglages</button><button className="j-btn danger" onClick={async () => { if (window.confirm(`Supprimer le backtest « ${run.name} » ?`)) await bt({ action: "backtest.delete", id: run.id }) }}>Supprimer</button></div>}
       </div>
       {run.notes && <p className="j-note" style={{ margin: 0, whiteSpace: "pre-line" }}>{run.notes}</p>}
       <div className="j-kpis">
@@ -160,6 +161,71 @@ function RunReport({ run, rows }: { run: BtRun; rows: Row[] }) {
       {run.setup ? <Comparison run={run} rows={rows} /> : <div className="j-note">Relie ce backtest à un setup du journal (Réglages) pour le comparer à tes trades réels.</div>}
       {edit && <RunForm run={run} onClose={() => setEdit(false)} />}
     </div>
+  )
+}
+
+type BatchItem = { file: File; name: string; status: "attente" | "lecture" | "ok" | "doublon" | "erreur"; msg?: string }
+const STATUS_LABEL: Record<BatchItem["status"], string> = { attente: "En attente", lecture: "Import…", ok: "Importé", doublon: "Déjà importé", erreur: "Erreur" }
+
+/** Import de plusieurs fichiers d'un coup : un backtest par fichier, mêmes réglages pour tous. */
+function BatchForm({ onClose }: { onClose: () => void }) {
+  const { data, reload } = useJ()
+  const [items, setItems] = useState<BatchItem[]>([])
+  const [setup, setSetup] = useState("")
+  const [tz, setTz] = useState("Europe/Paris")
+  const [risk, setRisk] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [ran, setRan] = useState(false)
+  const upd = (i: number, p: Partial<BatchItem>) => setItems((o) => o.map((x, k) => (k === i ? { ...x, ...p } : x)))
+  const add = (fl: FileList | null) => {
+    if (!fl) return
+    setItems((o) => {
+      const known = new Set(o.map((i) => `${i.file.name}${i.file.size}`))
+      return [...o, ...[...fl].filter((f) => /\.(csv|txt|xlsx?)$/i.test(f.name) && !known.has(`${f.name}${f.size}`)).map((file): BatchItem => ({ file, name: file.name.replace(/\.(csv|xlsx?|txt)$/i, ""), status: "attente" }))]
+    })
+  }
+  const start = async () => {
+    setBusy(true); setRan(true)
+    const r = parseFloat(risk.replace(",", "."))
+    for (let i = 0; i < items.length; i++) {
+      if (items[i].status === "ok" || items[i].status === "doublon") continue
+      upd(i, { status: "lecture", msg: undefined })
+      try {
+        const text = await fileToCsv(items[i].file)
+        if (text.length > 4_000_000) throw new Error("fichier trop gros (plus de 4 Mo une fois lu) : découpe-le en deux")
+        const res = await postJson<{ trades: number; duplicate?: boolean; skipped?: number }>("/api/journal", { action: "backtest.import", run: { name: items[i].name.trim().slice(0, 80) || items[i].file.name.slice(0, 80), setup: setup || null, riskAmount: Number.isFinite(r) && r > 0 ? r : null, text, tz, skipExisting: true } })
+        upd(i, res.duplicate ? { status: "doublon", msg: `${res.trades} trades, déjà dans tes backtests` } : { status: "ok", msg: `${res.trades} trades${res.skipped ? `, ${res.skipped} lignes ignorées` : ""}` })
+      } catch (e) { upd(i, { status: "erreur", msg: (e as Error).message }) }
+    }
+    await reload()
+    setBusy(false)
+  }
+  const ok = items.filter((i) => i.status === "ok").length, bad = items.filter((i) => i.status === "erreur").length
+  const pending = items.some((i) => i.status === "attente" || i.status === "erreur")
+  return (
+    <Modal title="Importer plusieurs backtests" onClose={onClose} width={760}>
+      <p className="j-note" style={{ margin: 0 }}>Choisis autant de fichiers que tu veux (.csv ou .xlsx, export TradingView ou journal). Chaque fichier devient un backtest, nommé comme le fichier. Les réglages ci-dessous s'appliquent à tous ; tu pourras renommer ou relier chaque backtest ensuite.</p>
+      <label className="j-drop"><b>{items.length ? `${items.length} fichier${items.length > 1 ? "s" : ""} choisi${items.length > 1 ? "s" : ""} · ajouter d'autres` : "Choisir les fichiers"}</b><span className="j-note">sélection multiple : Cmd+A dans le dossier pour tout prendre</span><input type="file" multiple accept=".csv,.txt,.xlsx,.xls" disabled={busy} onChange={(e) => { add(e.target.files); e.target.value = "" }} /></label>
+      <div className="j-form">
+        <label><span>Setup du journal (pour tous)</span><select value={setup} onChange={(e) => setSetup(e.target.value)} disabled={busy}><option value="">— aucun —</option>{data.setups.map((s) => <option key={s.id} value={s.name}>{s.name}</option>)}</select></label>
+        <label><span>Heure des fichiers</span><select value={tz} onChange={(e) => setTz(e.target.value)} disabled={busy}><option value="Europe/Paris">Heure de Paris</option><option value="America/New_York">Heure de New York</option><option value="UTC">UTC</option></select></label>
+        <label><span>Risque par trade (si pas de colonne R)</span><input inputMode="decimal" value={risk} onChange={(e) => setRisk(e.target.value)} placeholder="ex. 100" disabled={busy} /></label>
+      </div>
+      {items.length > 0 && (
+        <div className="j-scroll" style={{ maxHeight: 280, overflowY: "auto" }}><table className="j-t">
+          <thead><tr><th>Fichier</th><th style={{ width: 130 }}>État</th><th /></tr></thead>
+          <tbody>{items.map((it, i) => (
+            <tr key={`${it.file.name}${it.file.size}`}>
+              <td><input aria-label={`Nom du backtest ${it.file.name}`} value={it.name} disabled={busy || it.status === "ok" || it.status === "doublon"} onChange={(e) => upd(i, { name: e.target.value })} style={{ width: "100%" }} /><div className="j-dim" style={{ fontSize: 11 }}>{it.file.name}</div></td>
+              <td className={it.status === "ok" ? "j-up" : it.status === "erreur" ? "j-down" : "j-muted"}>{STATUS_LABEL[it.status]}<div className="j-dim" style={{ fontSize: 11 }}>{it.msg}</div></td>
+              <td className="r">{!busy && it.status !== "ok" && it.status !== "doublon" && <button className="j-btn" onClick={() => setItems((o) => o.filter((_, k) => k !== i))}>Retirer</button>}</td>
+            </tr>
+          ))}</tbody>
+        </table></div>
+      )}
+      {ran && !busy && <div className={bad ? "j-err" : "j-up"} style={{ fontSize: 13 }}>{ok} backtest{ok > 1 ? "s" : ""} importé{ok > 1 ? "s" : ""}{bad ? `, ${bad} en erreur (corrige le fichier puis relance : les fichiers déjà importés sont ignorés)` : ""}.</div>}
+      <div className="j-flex" style={{ justifyContent: "flex-end" }}><button className="j-btn" onClick={onClose}>{ran && !busy ? "Fermer" : "Annuler"}</button>{(!ran || (pending && !busy)) && <button className="j-btn pri" disabled={busy || !items.length} onClick={start}>{busy ? "Import en cours…" : ran ? "Relancer" : `Importer ${items.length || ""} fichier${items.length > 1 ? "s" : ""}`}</button>}</div>
+    </Modal>
   )
 }
 
@@ -225,10 +291,21 @@ export function BacktestsView(_: ViewProps) {
   const ids = new Set(data.accounts.filter((a) => !a.archived).map((a) => a.id))
   const rows = useMemo(() => enrich(data.trades.filter((t) => ids.has(t.accountId))), [data.trades]) // eslint-disable-line react-hooks/exhaustive-deps
   const runs = data.backtests
-  const cur = runs.find((r) => r.id === sel) ?? runs[0]
+  const [fSetup, setFSetup] = useState("")
+  const [batch, setBatch] = useState(false)
+  const all = sel === ALL_ID
+  const pool = useMemo(() => runs.filter((r) => !fSetup || r.setup === fSetup), [runs, fSetup])
+  const allRun = useMemo<BtRun>(() => ({ id: ALL_ID, name: fSetup ? `Tous les backtests · ${fSetup}` : "Tous les backtests", setup: fSetup || null, symbol: null, timeframe: null, source: "csv", riskAmount: null, rMode: "file", notes: null, createdAt: "", trades: pool.flatMap((r) => r.trades) }), [pool, fSetup])
+  const cur = all ? allRun : runs.find((r) => r.id === sel) ?? runs[0]
   return (
     <div className="j-col" style={{ gap: 16 }}>
-      <div className="j-between"><p className="j-note" style={{ margin: 0 }}>Importe tes backtests (TradingView ou CSV), analyse-les comme tes trades réels, et vérifie si ton exécution suit le backtest, setup par setup. La comparaison porte sur tous tes comptes actifs.</p><button className="j-btn pri" onClick={() => setCreate(true)}>+ Importer un backtest</button></div>
+      <div className="j-between"><p className="j-note" style={{ margin: 0 }}>Importe tes backtests (TradingView ou CSV), analyse-les comme tes trades réels, et vérifie si ton exécution suit le backtest, setup par setup. La comparaison porte sur tous tes comptes actifs.</p><div className="j-flex"><button className="j-btn" onClick={() => setCreate(true)}>+ Un fichier</button><button className="j-btn pri" onClick={() => setBatch(true)}>+ Importer plusieurs fichiers</button></div></div>
+      {runs.length > 1 && (
+        <div className="j-flex" style={{ flexWrap: "wrap" }}>
+          <button className={`j-btn${all ? " pri" : ""}`} onClick={() => setSel(all ? runs[0].id : ALL_ID)}>{all ? "Analyse globale ✓" : "Analyse globale de tous les backtests"}</button>
+          {all && <label className="j-flex j-note">setup <select aria-label="Filtrer par setup" value={fSetup} onChange={(e) => setFSetup(e.target.value)} style={{ width: "auto" }}><option value="">tous</option>{[...new Set(runs.map((r) => r.setup).filter(Boolean))].map((n) => <option key={n!} value={n!}>{n}</option>)}</select> · {pool.length} backtest{pool.length > 1 ? "s" : ""}, {allRun.trades.length} trades</label>}
+        </div>
+      )}
       {!runs.length ? <Empty>Aucun backtest importé. Exporte la « Liste des trades » du testeur de stratégie TradingView, ou un CSV de ton moteur Python, puis relie-le au setup correspondant.</Empty> : (
         <section className="j-card" style={{ padding: 0, overflow: "hidden" }}>
           <div className="j-scroll"><table className="j-t" style={{ minWidth: 900 }}>
@@ -236,7 +313,7 @@ export function BacktestsView(_: ViewProps) {
             <tbody>{runs.map((r) => {
               const s = summarize(r.trades.map((t) => ({ net: t.profit, r: t.r })))
               return (
-                <tr key={r.id} data-click onClick={() => setSel(r.id)} style={cur?.id === r.id ? { background: "#14161a" } : undefined}>
+                <tr key={r.id} data-click onClick={() => setSel(r.id)} style={!all && cur?.id === r.id ? { background: "#14161a" } : undefined}>
                   <td><b>{r.name}</b><div className="j-dim" style={{ fontSize: 11.5 }}>{[r.symbol, r.timeframe].filter(Boolean).join(" · ") || "—"}</div></td>
                   <td className="j-muted">{r.setup ?? "—"}</td><td className="r mo">{s.n}</td><td className="r mo">{pct(s.winRate)}</td><td className={`r mo ${tone(s.avgR)}`}>{rr(s.avgR)}</td><td className="r mo">{pf(s.profitFactorR)}</td><td className={`r mo ${tone(s.totalR)}`}>{rr(s.totalR, 1)}</td><td className="r mo j-down">{rr(-(s.maxDDR ?? 0), 1)}</td>
                 </tr>
@@ -245,9 +322,10 @@ export function BacktestsView(_: ViewProps) {
           </table></div>
         </section>
       )}
-      {cur && <RunReport key={cur.id} run={cur} rows={rows} />}
+      {cur && cur.trades.length > 0 && <RunReport key={`${cur.id}${fSetup}${pool.length}`} run={cur} rows={rows} />}
       <Reference rows={rows} />
       {create && <RunForm run={null} onClose={() => setCreate(false)} />}
+      {batch && <BatchForm onClose={() => setBatch(false)} />}
     </div>
   )
 }
