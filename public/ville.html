@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trade Toolbox Capital</title>
+<meta name="claude:search" content="Expérience 3D plein écran façon jeu vidéo : une petite ville au coucher du soleil autour du siège vitré d'un fonds de trading, vu en coupe, où l'équipe travaille en salle des marchés, au laboratoire quant et dans le bureau du directeur. Voitures, piétons, réverbères et tours de verre ; on clique un bâtiment pour voir ce qui s'y passe et ouvrir l'outil correspondant. Rendu réaliste avec reflets, ciel et lueurs.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--red:#e8251a;--hud:rgba(12,15,19,.72);--edge:rgba(255,255,255,.14);--ink:#f1f4f6;--soft:#aab4bc}
+:root[data-theme=light]{color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#0b0d10;color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow:hidden}
+button{font:inherit;cursor:pointer;color:inherit}
+:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.glass{background:var(--hud);border:1px solid var(--edge);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-radius:12px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#app{position:fixed;inset:0}
+#c{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.lab{position:absolute;transform:translate(-50%,-100%);font:600 12px/1 Inter,sans-serif;color:#fff;background:rgba(10,12,15,.55);border:1px solid rgba(255,255,255,.18);padding:6px 9px;border-radius:999px;white-space:nowrap;pointer-events:auto;cursor:pointer;transition:background .2s,border-color .2s,opacity .3s}
+.lab::after{content:"";position:absolute;left:50%;top:100%;width:1px;height:10px;background:rgba(255,255,255,.35)}
+.lab:hover,.lab.on{background:var(--red);border-color:var(--red)}
+.lab.side{transform:translate(0,-50%)}.lab.side::after{display:none}
+</style>
+<div id="app">
+  <canvas id="c" aria-label="Ville 3D de Trade Toolbox Capital"></canvas>
+  <div id="labels"></div>
+
+  <style>
+  .brand{position:absolute;left:18px;top:16px;padding:10px 14px;display:flex;gap:14px;align-items:center}
+  .brand b{font:800 15px/1 "Inter Tight",Inter,sans-serif;letter-spacing:.02em}
+  .brand b i{font-style:normal;color:var(--red)}
+  .brand span{font-size:12px;color:var(--soft);border-left:1px solid var(--edge);padding-left:12px;line-height:1.35}
+  .dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;vertical-align:1px}
+  .tools{position:absolute;right:18px;top:16px;display:flex;gap:6px}
+  .tools button{min-height:40px;min-width:40px;padding:0 12px;font-size:13px}
+  </style>
+  <div class="brand glass"><b>TRADE TOOLBOX <i>CAPITAL</i></b><span id="clock">New York —<br>séance —</span></div>
+  <div class="tools"><button class="glass" id="cut" type="button" title="Ouvrir ou fermer la façade du siège">Façade</button><button class="glass" id="spin" type="button" title="Rotation automatique">Rotation</button><button class="glass" id="full" type="button" title="Plein écran">⤢</button></div>
+
+  <style>
+  .card{position:absolute;left:18px;bottom:86px;width:min(380px,calc(100% - 36px));padding:16px 18px 18px;transform:translateY(12px);opacity:0;pointer-events:none;transition:opacity .35s,transform .35s}
+  .card.show{opacity:1;transform:none;pointer-events:auto}
+  .card small{color:var(--red);font-weight:600;font-size:12px}
+  .card h2{font:700 24px/1.1 "Inter Tight",Inter,sans-serif;margin:4px 0 8px}
+  .card p{margin:0 0 8px;color:#d6dce1}
+  .card ul{margin:0 0 12px;padding-left:18px;color:#d6dce1}.card li{margin:2px 0}
+  .card .x{position:absolute;right:8px;top:8px;width:36px;height:36px;border:0;background:transparent;font-size:20px;color:var(--soft)}
+  .open{display:flex;align-items:center;justify-content:center;min-height:46px;border-radius:10px;background:var(--red);color:#fff;font-weight:600;text-decoration:none}
+  .open[hidden]{display:none}
+  .chips{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);max-width:calc(100% - 36px);display:flex;gap:6px;padding:6px;overflow-x:auto;scrollbar-width:none}
+  .chips button{flex:none;min-height:40px;padding:0 13px;border:0;border-radius:8px;background:transparent;font-size:13px;color:#dfe4e8;white-space:nowrap}
+  .chips button.on{background:var(--red);color:#fff}
+  .hint{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:14px 20px;text-align:center;transition:opacity .6s;pointer-events:none}
+  .hint b{display:block;font:700 22px/1.1 "Inter Tight",Inter,sans-serif;margin-bottom:4px}
+  .hint span{color:var(--soft);font-size:13px}
+  </style>
+  <div class="card glass" id="card" aria-live="polite">
+    <button class="x" id="close" type="button" aria-label="Fermer">×</button>
+    <small id="c-k"></small><h2 id="c-t"></h2><div id="c-b"></div>
+    <a class="open" id="c-go" href="#" target="_blank" rel="noopener" hidden>Ouvrir</a>
+  </div>
+  <div class="chips glass" id="chips"></div>
+  <div class="hint glass" id="hint"><b>Bienvenue chez Trade Toolbox Capital</b><span id="hint-s">Construction de la ville…</span></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/objects/Sky.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/MaskPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+<script>
+{
+const APP = "https://trade-toolbox-wheat.vercel.app"
+const FH = 3.6 // hauteur d'étage du siège
+
+// ─── Lieux ─────────────────────────────────────────────────────────────────
+const PLACES = [
+  { id: "boss", short: "Ton bureau", k: "Siège · dernier étage", t: "Bureau du directeur",
+    b: `<p>Tu fixes le cap : marchés, risque, règles autorisées. Au mur, la fiche investisseur et ses deux feux.</p><ul><li>1 % de risque par trade, arrêt automatique à −25 R</li><li>Feu 1 : 3 mois de démo et 60 trades · Feu 2 : Sharpe au-dessus de 1</li></ul>`,
+    go: [`${APP}/terminal?go=BOT`, "Ouvrir le robot et la fiche investisseur ↗"], f: [0, 3 * FH + 1.6, 0], cam: [10, 3 * FH + 5.5, 15] },
+  { id: "floor", short: "Salle des marchés", k: "Siège · 1er étage", t: "La salle des marchés",
+    b: `<p>Ton équipe lit le terminal : macro, géopolitique, technique, options, facteurs. Un biais, jamais un signal.</p><ul><li>12 secteurs, environ 90 écrans</li><li>Espaces Matin, Macro, Analyse, Quant, Géopolitique, Volatilité</li></ul>`,
+    go: [`${APP}/terminal`, "Ouvrir le terminal ↗"], f: [0, FH + 1.6, 0], cam: [9, FH + 5.5, 16] },
+  { id: "lab", short: "Labo quant", k: "Siège · 2e étage", t: "Le laboratoire quant",
+    b: `<p>Aucune règle ne touche l'argent sans avoir été testée sur des années jamais vues.</p><ul><li>716 essais, recherches v12 à v19</li><li>Retenu : retour à la moyenne sur indices US</li><li>Rejeté : scalping et intraday</li></ul>`,
+    go: [`${APP}/terminal?go=LAB`, "Ouvrir le labo de backtest ↗"], f: [0, 2 * FH + 1.6, 0], cam: [-10, 2 * FH + 5.5, 15] },
+  { id: "lobby", short: "Surveillance", k: "Siège · rez-de-chaussée", t: "Accueil et surveillance",
+    b: `<p>Le mur d'écrans veille : si quelque chose cloche, une alerte part sur Telegram.</p><ul><li>Toutes les heures : courtier, passage manqué, dérive</li><li>Point du lundi, revue du mois</li></ul>`,
+    go: [`${APP}/terminal?go=ALRT`, "Ouvrir les alertes ↗"], f: [0, 1.6, 0], cam: [-7, 4.5, 16] },
+  { id: "journal", short: "Journal", k: "Les archives", t: "Ton journal de trading",
+    b: `<p>Chaque trade rangé, annoté, analysé : statistiques avancées, backtests, psychologie, revue.</p>`,
+    go: [`${APP}/journal`, "Ouvrir le journal ↗"], f: [28, 3.5, 0], cam: [42, 11, 15] },
+  { id: "data", short: "Centre de données", k: "Vercel et la base", t: "Le centre de données",
+    b: `<p>Le terminal tourne ici. Les camions bleus livrent les données au siège.</p><ul><li>17 sources : Fed, BCE, OCDE, Yahoo, CFTC, SEC, EIA…</li><li>Dernière valeur servie si une source tombe</li></ul>`,
+    go: [`${APP}/terminal?go=STAT`, "Ouvrir l'état des sources ↗"], f: [-28, 3, 0], cam: [-41, 12, 16] },
+  { id: "factory", short: "Usine GitHub", k: "Automatisation", t: "L'usine GitHub",
+    b: `<ul><li><b>terminal-cron</b> : toutes les 15 min, alertes et robot</li><li><b>market-snapshot</b> : options, analystes, pétrole</li><li><b>lab-backtest</b> : ton moteur Python à la demande</li></ul>`,
+    go: ["https://github.com/rezagth/trade-toolbox/actions", "Voir les tâches sur GitHub ↗"], f: [-28, 3, -22], cam: [-42, 14, -6] },
+  { id: "bank", short: "Banque du courtier", k: "Capital.com · démo", t: "La banque du courtier",
+    b: `<p>Le fourgon blindé porte les ordres du robot jusqu'au coffre. Compte de démonstration uniquement.</p><ul><li>≈ 1 000 € · risque ouvert plafonné à 10 %</li><li>Actions US : ordres entre 15 h 30 et 15 h 58 à New York</li></ul>`,
+    go: [`${APP}/terminal?go=BOT`, "Ouvrir le robot ↗"], f: [15, 4, 26], cam: [33, 11, 42] },
+  { id: "news", short: "Tour des nouvelles", k: "Géopolitique", t: "La tour des nouvelles",
+    b: `<p>L'antenne capte le monde : actualités, 44 pays, détroits stratégiques.</p>`,
+    go: [`${APP}/terminal?ws=G%C3%A9opolitique`, "Ouvrir l'espace Géopolitique ↗"], f: [0, 12, -24], cam: [16, 18, -4] },
+  { id: "vol", short: "Observatoire", k: "Volatilité et options", t: "L'observatoire de la volatilité",
+    b: `<p>La coupole scrute la peur du marché : VIX, MOVE, options, murs et zone de bascule.</p>`,
+    go: [`${APP}/terminal?ws=Volatilit%C3%A9`, "Ouvrir l'espace Volatilité ↗"], f: [28, 3, -22], cam: [41, 13, -6] },
+]
+const P = Object.fromEntries(PLACES.map((p) => [p.id, p]))
+const HOME = { cam: [34, 22, 40], f: [0, 6, 0] }
+
+// Horloge de New York
+const clockEl = document.getElementById("clock")
+function tickClock() {
+  const now = new Date(), ny = new Date(now.toLocaleString("en-US", { timeZone: "America/New_York" }))
+  const mins = ny.getHours() * 60 + ny.getMinutes(), wk = ny.getDay() > 0 && ny.getDay() < 6
+  const open = wk && mins >= 570 && mins < 960
+  clockEl.innerHTML = `New York ${String(ny.getHours()).padStart(2, "0")}:${String(ny.getMinutes()).padStart(2, "0")}<br><i class="dot" style="background:${open ? "#31d17c" : "#e8251a"}"></i>séance ${open ? "ouverte" : "fermée"}`
+}
+tickClock(); setInterval(tickClock, 20000)
+
+const canvas = document.getElementById("c"), app = document.getElementById("app"), hint = document.getElementById("hint")
+if (!window.THREE) document.getElementById("hint-s").textContent = "La 3D n'a pas pu se charger (réseau)."
+else {
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" })
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6))
+renderer.shadowMap.enabled = true
+renderer.shadowMap.type = THREE.PCFSoftShadowMap
+renderer.outputEncoding = THREE.sRGBEncoding
+renderer.toneMapping = THREE.ACESFilmicToneMapping
+renderer.toneMappingExposure = 0.62
+const scene = new THREE.Scene()
+const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 2000)
+camera.position.set(90, 60, 110)
+const controls = new THREE.OrbitControls(camera, canvas)
+controls.target.set(0, 6, 0)
+controls.enableDamping = true; controls.dampingFactor = 0.06
+controls.maxPolarAngle = Math.PI * 0.485
+controls.minDistance = 4; controls.maxDistance = 150
+controls.autoRotateSpeed = 0.22
+
+// ─── Ciel de fin de journée, reflets ───────────────────────────────────────
+const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(86), THREE.MathUtils.degToRad(215))
+let sky = null
+if (THREE.Sky) {
+  sky = new THREE.Sky(); sky.scale.setScalar(1500); scene.add(sky)
+  const u = sky.material.uniforms
+  u.turbidity.value = 7; u.rayleigh.value = 2.2; u.mieCoefficient.value = 0.006; u.mieDirectionalG.value = 0.86; u.sunPosition.value.copy(sunDir)
+  try { const pm = new THREE.PMREMGenerator(renderer); const sk = new THREE.Scene(); const s2 = new THREE.Sky(); s2.scale.setScalar(1500); Object.keys(u).forEach((k) => s2.material.uniforms[k].value = u[k].value); sk.add(s2); scene.environment = pm.fromScene(sk).texture } catch (e) { /* sans reflets */ }
+} else scene.background = new THREE.Color(0x2b3a52)
+scene.fog = new THREE.FogExp2(0x8a7f86, 0.0072)
+
+scene.add(new THREE.HemisphereLight(0x9db7d9, 0x3a3128, 0.45))
+const sun = new THREE.DirectionalLight(0xffb27a, 2.2)
+sun.position.copy(sunDir).multiplyScalar(80); sun.castShadow = true
+sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02
+Object.assign(sun.shadow.camera, { left: -55, right: 55, top: 55, bottom: -55, near: 1, far: 220 })
+scene.add(sun)
+
+// ─── Matériaux et outils ───────────────────────────────────────────────────
+const STEEL = 0xd5dbe0, RED = 0xe8251a, CYAN = 0x57c7d4
+const std = (c, r = 0.6, m = 0.05, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m, ...o })
+const emi = (c, i = 2) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: i, roughness: 0.4 })
+const MAT = {
+  concrete: std(0xb9b3a8, 0.85), darkConcrete: std(0x5f6268, 0.9), asphalt: std(0x23262b, 0.82), sidewalk: std(0x8f8b86, 0.9),
+  steel: std(0x9aa4ad, 0.35, 0.8), darkSteel: std(0x2a2f35, 0.4, 0.7), white: std(0xeef0f2, 0.5), wood: std(0x6b4a33, 0.55),
+  glass: new THREE.MeshStandardMaterial({ color: 0x9fc0d6, roughness: 0.05, metalness: 0.9, transparent: true, opacity: 0.32, envMapIntensity: 1.6, depthWrite: false }),
+  carpet: std(0x3c4651, 0.95), leaf: std(0x3e6b3a, 0.8, 0, { flatShading: true }), bark: std(0x4a3a2c, 0.9),
+}
+const BOX = new THREE.BoxGeometry(1, 1, 1)
+function box(w, h, d, m, x, y, z, parent = scene, shadow = true) { const o = new THREE.Mesh(BOX, m); o.scale.set(w, h, d); o.position.set(x, y, z); o.castShadow = shadow; o.receiveShadow = true; parent.add(o); return o }
+function cyl(rt, rb, h, m, x, y, z, parent = scene, seg = 20) { const o = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; parent.add(o); return o }
+function canvasTex(w, h, draw, color = true) { const cv = document.createElement("canvas"); cv.width = w; cv.height = h; const g = cv.getContext("2d"); draw(g, w, h); const t = new THREE.CanvasTexture(cv); if (color) t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; t.userData = { cv, g, draw }; return t }
+const rnd = ((s) => () => ((s = (s * 9301 + 49297) % 233280) / 233280))(7)
+
+// Écrans (graphiques en chandeliers)
+function drawChart(g, w, h, title, seed) {
+  let s = seed * 97 + 11; const r = () => ((s = (s * 9301 + 49297) % 233280) / 233280)
+  g.fillStyle = "#070a0d"; g.fillRect(0, 0, w, h)
+  g.fillStyle = "#e8251a"; g.fillRect(0, 0, w, h * 0.12); g.fillStyle = "#fff"; g.font = `600 ${Math.round(h * 0.08)}px Inter, sans-serif`; g.fillText(title, w * 0.03, h * 0.09)
+  g.strokeStyle = "rgba(255,255,255,.07)"; for (let i = 1; i < 5; i++) { g.beginPath(); g.moveTo(0, h * 0.12 + i * h * 0.17); g.lineTo(w, h * 0.12 + i * h * 0.17); g.stroke() }
+  let y = h * 0.6; const n = 36, cw = (w - w * 0.06) / n
+  for (let i = 0; i < n; i++) { const c = Math.min(h * 0.92, Math.max(h * 0.2, y + (r() - 0.5) * h * 0.16)); g.fillStyle = c < y ? "#3fd0c0" : "#ff4a3d"; g.fillRect(w * 0.03 + i * cw, Math.min(y, c), cw * 0.7, Math.max(2, Math.abs(c - y))); g.fillRect(w * 0.03 + i * cw + cw * 0.3, Math.min(y, c) - h * 0.03, 1, Math.abs(c - y) + h * 0.06); y = c }
+}
+const SCREEN_TEX = Array.from({ length: 8 }, (_, i) => canvasTex(256, 160, (g, w, h) => drawChart(g, w, h, ["EURUSD", "US500", "XAUUSD", "NAS100", "DXY", "US10Y", "BTCUSD", "VIX"][i], i + 1)))
+const screenMat = (i) => new THREE.MeshBasicMaterial({ map: SCREEN_TEX[i % SCREEN_TEX.length], toneMapped: false })
+function monitor(parent, x, y, z, ry, i, w = 0.62, h = 0.38) {
+  const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; parent.add(g)
+  box(w + 0.03, h + 0.03, 0.025, MAT.darkSteel, 0, 0, 0, g)
+  const s = new THREE.Mesh(new THREE.PlaneGeometry(w, h), screenMat(i)); s.position.z = 0.014; g.add(s)
+  box(0.04, 0.2, 0.04, MAT.darkSteel, 0, -h / 2 - 0.1, -0.03, g); box(0.2, 0.015, 0.14, MAT.darkSteel, 0, -h / 2 - 0.2, -0.02, g)
+  return g
+}
+
+// ─── Personnages ───────────────────────────────────────────────────────────
+const team = []
+const SKINS = [0xf1cfb4, 0xd9a882, 0xa8714d, 0x6f4a33, 0xe8bfa0]
+const HAIRS = [0x1d1612, 0x3b2a1e, 0x7a5232, 0xb89060, 0x111111, 0x5a5a5a]
+const SUITS = [0x1f2a38, 0x2b2f36, 0x3a3f48, 0x283a52, 0x3d3330, 0xe9ecef]
+let hid = 0
+function human(o = {}) {
+  const k = hid++
+  const skin = std(o.skin ?? SKINS[k % SKINS.length], 0.65), suit = std(o.suit ?? SUITS[k % SUITS.length], 0.75)
+  const pants = std(o.pants ?? 0x1c2026, 0.8), shoe = std(0x121316, 0.35, 0.1), hairM = std(o.hair ?? HAIRS[k % HAIRS.length], 0.7)
+  const g = new THREE.Group()
+  const hips = new THREE.Group(); hips.position.y = 0.95; g.add(hips)
+  const pelvis = cyl(0.17, 0.18, 0.22, pants, 0, 0, 0, hips, 12); pelvis.scale.z = 0.65
+  const torso = new THREE.Group(); torso.position.y = 0.08; hips.add(torso)
+  const chest = cyl(0.25, 0.18, 0.62, suit, 0, 0.32, 0, torso, 14); chest.scale.z = 0.6
+  if (!o.casual) { box(0.11, 0.26, 0.01, std(o.shirt ?? 0xf4f6f8, 0.6), 0, 0.5, 0.105, torso, false); if (o.tie !== false) box(0.045, 0.24, 0.012, o.tie === "red" ? emi(RED, 0.35) : std(0x5a1f2a, 0.5), 0, 0.46, 0.115, torso, false) }
+  cyl(0.055, 0.06, 0.1, skin, 0, 0.67, 0, torso, 10)
+  const head = new THREE.Group(); head.position.y = 0.84; torso.add(head)
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.125, 20, 16), skin); skull.scale.set(0.9, 1.08, 1); skull.castShadow = true; head.add(skull)
+  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.133, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), hairM); hair.scale.set(0.92, 1.05, 1.02); hair.position.set(0, 0.02, -0.01); head.add(hair)
+  if (o.long) { const l = box(0.22, 0.3, 0.08, hairM, 0, -0.12, -0.08, head); l.castShadow = true }
+  ;[-1, 1].forEach((s) => { const ear = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 6), skin); ear.position.set(s * 0.112, 0, 0); head.add(ear) })
+  const arm = (s) => {
+    const sh = new THREE.Group(); sh.position.set(s * 0.27, 0.56, 0); torso.add(sh)
+    cyl(0.055, 0.05, 0.3, suit, 0, -0.15, 0, sh, 10)
+    const el = new THREE.Group(); el.position.y = -0.3; sh.add(el)
+    cyl(0.048, 0.042, 0.27, suit, 0, -0.135, 0, el, 10)
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.048, 10, 8), skin); hand.position.y = -0.29; hand.scale.set(0.8, 1.1, 0.6); el.add(hand)
+    return { sh, el }
+  }
+  const leg = (s) => {
+    const hp = new THREE.Group(); hp.position.set(s * 0.095, -0.05, 0); hips.add(hp)
+    cyl(0.078, 0.065, 0.45, pants, 0, -0.225, 0, hp, 10)
+    const kn = new THREE.Group(); kn.position.y = -0.45; hp.add(kn)
+    cyl(0.062, 0.05, 0.44, pants, 0, -0.22, 0, kn, 10)
+    box(0.1, 0.07, 0.25, shoe, 0, -0.46, 0.05, kn)
+    return { hp, kn }
+  }
+  const p = { g, hips, torso, head, L: arm(-1), R: arm(1), LL: leg(-1), RL: leg(1), ph: rnd() * 10, ...o }
+  team.push(p); return p
+}
+function chair(parent, x, z, ry) {
+  const c = new THREE.Group(); c.position.set(x, 0, z); c.rotation.y = ry; parent.add(c)
+  box(0.5, 0.07, 0.48, std(0x15181c, 0.6), 0, 0.5, 0, c); box(0.48, 0.55, 0.06, std(0x15181c, 0.6), 0, 0.82, -0.24, c)
+  cyl(0.025, 0.025, 0.4, MAT.steel, 0, 0.28, 0, c, 8)
+  for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; const l = box(0.32, 0.03, 0.04, MAT.darkSteel, Math.cos(a) * 0.16, 0.06, Math.sin(a) * 0.16, c, false); l.rotation.y = -a }
+  return c
+}
+// Pose assise à un poste : face au bureau (−z local du poste)
+function seat(parent, x, z, ry, o = {}) {
+  chair(parent, x, z, ry)
+  const p = human(o); p.g.position.set(x, 0, z); p.g.rotation.y = ry; parent.add(p.g)
+  p.mode = o.mode ?? "type"; p.hips.position.y = 0.58
+  ;[p.LL, p.RL].forEach((l) => { l.hp.rotation.x = -Math.PI / 2; l.kn.rotation.x = Math.PI / 2 })
+  p.torso.rotation.x = 0.08
+  return p
+}
+function walker(parent, path, o = {}) { const p = human(o); p.mode = "walk"; p.path = path; p.i = 1; p.speed = o.speed ?? 1.1; p.g.position.set(path[0][0], o.y ?? 0, path[0][1]); parent.add(p.g); return p }
+function stander(parent, x, z, ry, mode, o = {}) { const p = human(o); p.mode = mode; p.g.position.set(x, o.y ?? 0, z); p.g.rotation.y = ry; parent.add(p.g); return p }
+
+// ─── Sol, rues, trottoirs ──────────────────────────────────────────────────
+const groundM = std(0x3b3f45, 0.95)
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), groundM); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground)
+const ROADS = [{ x: 0, z: 13.5, w: 200, d: 8 }, { x: 0, z: -13, w: 200, d: 8 }, { x: -18, z: 0, w: 8, d: 200 }, { x: 18, z: 0, w: 8, d: 200 }]
+ROADS.forEach((r) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(r.w, r.d), MAT.asphalt); m.rotation.x = -Math.PI / 2; m.position.set(r.x, 0.02, r.z); m.receiveShadow = true; scene.add(m) })
+// Îlots de trottoir (bordures surélevées)
+const blocks = [[-80, -9, -22, 9.5], [-14, 9.5, -9, 9.5], [-14, 14, 9.5, 14], [22, 80, -9, 9.5], [-80, -22, 17.5, 80], [-14, 14, 17.5, 80], [22, 80, 17.5, 80], [-80, -22, -80, -17], [-14, 14, -80, -17], [22, 80, -80, -17], [-80, -22, -9, 9.5]]
+;[[-14, 14, -9, 9.5], [22, 80, -9, 9.5], [-80, -22, -9, 9.5], [-80, -22, 17.5, 80], [-14, 14, 17.5, 80], [22, 80, 17.5, 80], [-80, -22, -80, -17], [-14, 14, -80, -17], [22, 80, -80, -17]].forEach(([x0, x1, z0, z1]) => box(x1 - x0, 0.18, z1 - z0, MAT.sidewalk, (x0 + x1) / 2, 0.09, (z0 + z1) / 2, scene, false))
+const paint = new THREE.MeshStandardMaterial({ color: 0xe9e6dc, roughness: 0.7 })
+const strip = (w, d, x, z) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), paint); m.rotation.x = -Math.PI / 2; m.position.set(x, 0.035, z); scene.add(m) }
+for (let i = -90; i < 90; i += 5) { if (Math.abs(i - (-18)) > 5 && Math.abs(i - 18) > 5) { strip(2.2, 0.16, i, 13.5); strip(2.2, 0.16, i, -13) } if (Math.abs(i - 13.5) > 5 && Math.abs(i + 13) > 5) { strip(0.16, 2.2, -18, i); strip(0.16, 2.2, 18, i) } }
+// Passages piétons
+;[[-18, 13.5], [18, 13.5], [-18, -13], [18, -13]].forEach(([x, z]) => { for (let i = -3; i <= 3; i++) { strip(0.55, 3.6, x + 5.2 + i * 0.85 - 2.6 + 2.6, z) ; strip(3.6, 0.55, x, z + 5.2 + i * 0.85 - 2.6 + 2.6) } })
+// Parvis du siège : dalles
+box(26, 0.22, 17, std(0xa8a29a, 0.8), 0, 0.11, 0.3, scene, false)
+
+// ─── Arbres, réverbères, bancs ─────────────────────────────────────────────
+const leafG = new THREE.IcosahedronGeometry(1, 0)
+function tree(x, z, s = 1) {
+  const g = new THREE.Group(); g.position.set(x, 0.18, z); g.scale.setScalar(s); scene.add(g)
+  cyl(0.12, 0.18, 2.2, MAT.bark, 0, 1.1, 0, g, 8)
+  ;[[0, 2.6, 0, 1.15], [0.55, 2.2, 0.2, 0.8], [-0.5, 2.3, -0.2, 0.85], [0.1, 3.2, -0.1, 0.8]].forEach(([a, b, c, r]) => { const l = new THREE.Mesh(leafG, MAT.leaf); l.position.set(a, b, c); l.scale.setScalar(r); l.rotation.set(rnd() * 3, rnd() * 3, 0); l.castShadow = l.receiveShadow = true; g.add(l) })
+}
+const bulbs = []
+function lamp(x, z, ry) {
+  const g = new THREE.Group(); g.position.set(x, 0.18, z); g.rotation.y = ry; scene.add(g)
+  cyl(0.07, 0.1, 5.5, MAT.darkSteel, 0, 2.75, 0, g, 8); box(1.3, 0.08, 0.1, MAT.darkSteel, 0.6, 5.45, 0, g)
+  const b = box(0.5, 0.1, 0.25, emi(0xffd9a0, 3), 1.15, 5.38, 0, g, false); bulbs.push(b)
+}
+for (let i = -60; i <= 60; i += 15) { if (Math.abs(i) > 6) { lamp(i, 9.2, Math.PI / 2 * 0 + Math.PI); lamp(i, 17.8, 0) } }
+;[-6, 6].forEach((x) => { tree(x - 4, 8.6, 1.1); tree(x + 4, 8.6, 1) })
+;[-50, -36, 36, 50, -30, 30].forEach((x, i) => tree(x, i < 4 ? 18.6 : -18.4, 0.9 + (i % 3) * 0.15))
+;[[-11, 4], [11, 4], [-11, -6], [11, -6]].forEach(([x, z]) => tree(x, z, 0.95))
+function bench(x, z, ry) { const g = new THREE.Group(); g.position.set(x, 0.18, z); g.rotation.y = ry; scene.add(g); box(1.8, 0.08, 0.45, MAT.wood, 0, 0.45, 0, g); box(1.8, 0.4, 0.06, MAT.wood, 0, 0.7, -0.2, g); [-0.8, 0.8].forEach((a) => box(0.06, 0.45, 0.45, MAT.darkSteel, a, 0.22, 0, g)) }
+bench(-3, 8.4, Math.PI); bench(3, 8.4, Math.PI)
+
+// ─── Tours de verre (Wall Street) ──────────────────────────────────────────
+function towerTex(seed, cols, rows, warm) {
+  let s = seed; const r = () => ((s = (s * 9301 + 49297) % 233280) / 233280)
+  return canvasTex(256, 512, (g, w, h) => {
+    g.fillStyle = "#0e141b"; g.fillRect(0, 0, w, h)
+    const cw = w / cols, rh = h / rows
+    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+      const on = r() > 0.55
+      g.fillStyle = on ? (warm ? (r() > 0.7 ? "#fff1cf" : "#ffc977") : (r() > 0.6 ? "#e9f3ff" : "#9fc6ff")) : "#1b2733"
+      g.globalAlpha = on ? 0.6 + r() * 0.4 : 1; g.fillRect(x * cw + 1.5, y * rh + 2, cw - 3, rh - 4)
+    }
+    g.globalAlpha = 1
+  })
+}
+function glassTower(x, z, w, d, h, seed) {
+  const t = towerTex(seed, 10, 40, seed % 2 === 0); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(Math.max(1, w / 8), h / 30)
+  const m = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.9, roughness: 0.12, metalness: 0.75, envMapIntensity: 1.2 })
+  const tw = box(w, h, d, m, x, h / 2, z, scene, true)
+  box(w * 0.7, 1.4, d * 0.7, MAT.darkConcrete, x, h + 0.7, z, scene, false)
+  if (h > 34) { box(w * 0.5, h * 0.12, d * 0.5, m, x, h + 1.4 + h * 0.06, z, scene, false); cyl(0.12, 0.12, 6, MAT.steel, x, h * 1.12 + 4.5, z, scene, 6); box(0.3, 0.3, 0.3, emi(RED, 5), x, h * 1.12 + 7.6, z, scene, false) }
+  return tw
+}
+const SITES = []
+for (let gx = -4; gx <= 4; gx++) for (let gz = -4; gz <= 4; gz++) {
+  const x = gx * 22, z = gz * 22
+  if (Math.abs(x) < 46 && Math.abs(z) < 46) continue
+  if (rnd() < 0.18) continue
+  const d = Math.hypot(x, z), h = 14 + rnd() * 34 + Math.max(0, 70 - d) * 0.25
+  SITES.push([x + (rnd() - 0.5) * 4, z + (rnd() - 0.5) * 4, 10 + rnd() * 6, 10 + rnd() * 6, h])
+}
+SITES.forEach(([x, z, w, d, h], i) => glassTower(x, z, w, d, h, i + 5))
+
+// ─── Le siège : Trade Toolbox Capital ──────────────────────────────────────
+const HQ = new THREE.Group(); scene.add(HQ)
+const W = 18, D = 11, floors = []
+for (let f = 0; f < 4; f++) {
+  const y = 0.22 + f * FH, fl = new THREE.Group(); fl.position.y = y; HQ.add(fl); floors.push(fl)
+  box(W + 0.4, 0.28, D + 0.4, MAT.concrete, 0, 0.14, 0, fl)
+  box(W - 0.3, 0.02, D - 0.3, f === 3 ? std(0x4a3b32, 0.6) : MAT.carpet, 0, 0.29, 0, fl, false)
+  box(W, FH, 0.3, std(0xdfe2e5, 0.85), 0, FH / 2 + 0.14, -D / 2, fl) // mur du fond
+  // côtés vitrés avec meneaux
+  ;[-1, 1].forEach((s) => { const gl = new THREE.Mesh(new THREE.PlaneGeometry(D, FH - 0.3), MAT.glass); gl.rotation.y = s * Math.PI / 2; gl.position.set(s * W / 2, FH / 2 + 0.2, 0); fl.add(gl); for (let i = -2; i <= 2; i++) box(0.08, FH, 0.08, MAT.darkSteel, s * W / 2, FH / 2 + 0.14, i * 2.6, fl, false) })
+  // dalles lumineuses au plafond
+  for (let i = -2; i <= 2; i++) for (let j = -1; j <= 1; j++) box(1.6, 0.04, 0.8, emi(0xfff3e0, 1.4), i * 3.4, FH + 0.1, j * 3, fl, false)
+  const pl = new THREE.PointLight(0xffe7c8, 1.2, 16, 2); pl.position.set(0, FH - 0.4, 1.5); fl.add(pl)
+}
+// Façade vitrée côté avenue (s'ouvre au clic sur un étage)
+const facade = new THREE.Group(); HQ.add(facade)
+const fGlass = new THREE.Mesh(new THREE.PlaneGeometry(W, 4 * FH), MAT.glass); fGlass.position.set(0, 2 * FH + 0.3, D / 2 + 0.05); facade.add(fGlass)
+for (let i = -4; i <= 4; i++) box(0.09, 4 * FH, 0.09, MAT.darkSteel, i * 2.2, 2 * FH + 0.3, D / 2 + 0.06, facade, false)
+for (let f = 1; f < 4; f++) box(W + 0.4, 0.3, 0.3, MAT.concrete, 0, 0.22 + f * FH + 0.14, D / 2 + 0.05, HQ)
+facade.visible = false
+// Couronne et enseigne lumineuse
+box(W + 1, 0.6, D + 1, MAT.concrete, 0, 4 * FH + 0.52, 0, HQ)
+box(W - 4, 2.2, D - 3, MAT.darkConcrete, 0, 4 * FH + 1.9, -1, HQ)
+const signTex = canvasTex(1024, 160, (g, w, h) => { g.clearRect(0, 0, w, h); g.fillStyle = "#ffffff"; g.font = "800 92px 'Inter Tight', Inter, sans-serif"; g.fillText("TRADE TOOLBOX", 30, 104); g.fillStyle = "#ff3527"; g.font = "700 40px Inter, sans-serif"; g.fillText("CAPITAL", 730, 104) })
+const sign = new THREE.Mesh(new THREE.PlaneGeometry(12, 1.9), new THREE.MeshBasicMaterial({ map: signTex, transparent: true, toneMapped: false })); sign.position.set(0, 4 * FH + 1.9, D / 2 - 1.45); HQ.add(sign)
+// Bandeau des cours (illustratif)
+const TICK = ["US500 7 301 ▲0,8 %", "NAS100 25 410 ▲1,1 %", "XAUUSD 3 340 ▼0,3 %", "EURUSD 1,0669 ▼0,02 %", "USOIL 80,69 ▼1,0 %", "US10Y 4,98 % ▲", "BTCUSD 47 210 ▲0,4 %", "VIX 17,4"]
+const tickTex = canvasTex(2048, 64, (g, w, h) => { g.fillStyle = "#020304"; g.fillRect(0, 0, w, h); g.font = "700 38px Inter, sans-serif"; let x = 20; for (let k = 0; k < 2; k++) TICK.forEach((s) => { g.fillStyle = s.includes("▲") ? "#3fe0cf" : s.includes("▼") ? "#ff5043" : "#ffd27a"; g.fillText(s, x, 46); x += g.measureText(s).width + 60 }) })
+tickTex.wrapS = THREE.RepeatWrapping; tickTex.repeat.set(0.55, 1)
+const ticker = new THREE.Mesh(new THREE.PlaneGeometry(W, 0.75), new THREE.MeshBasicMaterial({ map: tickTex, toneMapped: false })); ticker.position.set(0, FH - 0.2, D / 2 + 0.36); HQ.add(ticker)
+box(W + 0.2, 0.85, 0.2, MAT.darkSteel, 0, FH - 0.2, D / 2 + 0.24, HQ, false)
+// Entrée : auvent
+box(7, 0.15, 2.2, MAT.darkSteel, 0, 3.1, D / 2 + 1.2, HQ); ;[-3.2, 3.2].forEach((x) => cyl(0.07, 0.07, 2.9, MAT.steel, x, 1.6, D / 2 + 2.1, HQ, 8))
+
+// Rez-de-chaussée : accueil et surveillance
+const wallScreens = []
+{
+  const f = floors[0]
+  box(5, 1.05, 1.1, MAT.white, 0, 0.82, 2.6, f); box(5.2, 0.06, 1.3, std(0x2a2f35, 0.3, 0.5), 0, 1.36, 2.6, f)
+  seat(f, 0, 2.0, 0, { mode: "type", suit: 0x283a52, long: true })
+  const al = canvasTex(512, 256, (g, w, h) => { g.fillStyle = "#06090c"; g.fillRect(0, 0, w, h); g.fillStyle = "#e8251a"; g.fillRect(0, 0, w, 32); g.fillStyle = "#fff"; g.font = "700 18px Inter, sans-serif"; g.fillText("SURVEILLANCE · tout est normal", 12, 22); g.font = "17px Inter, sans-serif"; ["Courtier connecté", "Passage du soir effectué", "Écart au modèle faible", "Alertes Telegram actives", "Point du lundi programmé"].forEach((s, i) => { g.fillStyle = "#3fe0cf"; g.beginPath(); g.arc(20, 60 + i * 40, 6, 0, 7); g.fill(); g.fillStyle = "#dfe6ea"; g.fillText(s, 36, 66 + i * 40) }) })
+  for (let i = -1; i <= 1; i++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 2.2), i === 0 ? new THREE.MeshBasicMaterial({ map: al, toneMapped: false }) : screenMat(i + 3)); m.position.set(i * 4.5, 2.05, -D / 2 + 0.17); f.add(m); box(4.35, 2.35, 0.05, MAT.darkSteel, i * 4.5, 2.05, -D / 2 + 0.15, f, false) }
+  stander(f, -3, -2, Math.PI, "phone", { suit: 0x3a3f48 })
+  stander(f, 3.6, -1.6, Math.PI, "watch", { suit: 0x1f2a38 })
+  walker(f, [[-7.5, 4.3], [7.5, 4.3]], { speed: 0.9, suit: 0x3d3330 })
+  ;[-7.8, 7.8].forEach((x) => { cyl(0.35, 0.28, 0.6, std(0x2a2f35, 0.4), x, 0.6, 4.4, f, 16); const l = new THREE.Mesh(leafG, MAT.leaf); l.scale.set(0.6, 0.9, 0.6); l.position.set(x, 1.4, 4.4); f.add(l) })
+}
+// 1er : salle des marchés
+const bigScreens = []
+{
+  const f = floors[1]
+  const term = canvasTex(1280, 320, (g, w, h) => { g.fillStyle = "#05080b"; g.fillRect(0, 0, w, h); const names = ["GP · US500", "GEOR · tensions", "OPT · S&P 500", "BIAS · biais", "VOLX · volatilité"]; names.forEach((n, i) => { const c = document.createElement("canvas"); c.width = 248; c.height = 284; drawChart(c.getContext("2d"), 248, 284, n, i + (Date.now() / 3000 | 0)); g.drawImage(c, 6 + i * 255, 30) }); g.fillStyle = "#e8251a"; g.fillRect(0, 0, w, 24); g.fillStyle = "#fff"; g.font = "700 15px Inter, sans-serif"; g.fillText("TRADE TOOLBOX ▸ TERMINAL", 10, 17) })
+  const big = new THREE.Mesh(new THREE.PlaneGeometry(15, 2.6), new THREE.MeshBasicMaterial({ map: term, toneMapped: false })); big.position.set(0, 2.15, -D / 2 + 0.17); f.add(big); bigScreens.push(term)
+  box(15.3, 2.9, 0.06, MAT.darkSteel, 0, 2.15, -D / 2 + 0.15, f, false)
+  const rows = [-2.4, 0.4, 3.2], cols = [-6.2, -2.1, 2.1, 6.2]
+  let k = 0
+  rows.forEach((z) => cols.forEach((x) => {
+    box(3.4, 0.05, 1.05, MAT.white, x, 0.76, z, f); ;[-1.6, 1.6].forEach((dx) => box(0.05, 0.74, 0.95, MAT.white, x + dx, 0.4, z, f, false))
+    box(3.4, 0.35, 0.04, std(0xcfd5da, 0.5), x, 0.95, z - 0.5, f, false) // cloison basse
+    ;[-0.85, 0, 0.85].forEach((dx, j) => monitor(f, x + dx, 1.08, z - 0.28, -dx * 0.25, k * 3 + j, 0.72, 0.42))
+    box(0.45, 0.02, 0.15, std(0x111317, 0.5), x, 0.79, z + 0.15, f, false)
+    cyl(0.04, 0.035, 0.1, std(k % 2 ? 0xe8251a : 0xeef0f2, 0.5), x + 1.1, 0.83, z + 0.2, f, 10)
+    if (k !== 6 && k !== 9) seat(f, x, z + 0.75, Math.PI, { long: k % 4 === 1, suit: k === 2 ? 0xe9ecef : undefined, casual: k === 7, tie: k % 3 !== 0 })
+    else chair(f, x, z + 0.75, Math.PI)
+    k++
+  }))
+  walker(f, [[-8.2, 4.7], [8.2, 4.7], [8.2, -4.1], [-8.2, -4.1]], { speed: 1.15 })
+  walker(f, [[8.2, -4.1], [-8.2, -4.1], [-8.2, 4.7], [8.2, 4.7]], { speed: 0.85, long: true, suit: 0x3d3330 })
+  stander(f, -8, 1.7, Math.PI / 2, "phone", { suit: 0x283a52 })
+  stander(f, 4.3, 1.8, -0.4, "talk", { suit: 0x2b2f36 })
+  stander(f, 5, 2.4, Math.PI + 0.6, "listen", { suit: 0xe9ecef, long: true })
+}
+// 2e : laboratoire quant
+const leds = []
+{
+  const f = floors[2]
+  for (let i = 0; i < 5; i++) { box(0.9, 2.7, 1.3, std(0x0d1013, 0.4, 0.6), -8.2, 1.65, -3.8 + i * 1.7, f); for (let j = 0; j < 10; j++) leds.push(box(0.03, 0.05, 0.05, emi(j % 4 ? CYAN : RED, 4), -7.73, 0.6 + j * 0.24, -3.8 + i * 1.7 + ((j % 3) - 1) * 0.35, f, false)) }
+  const wb = canvasTex(768, 300, (g, w, h) => { g.fillStyle = "#f6f7f8"; g.fillRect(0, 0, w, h); g.fillStyle = "#1a2733"; g.font = "26px 'Inter', sans-serif"; ["Sharpe dégonflé · 716 essais", "IBS < 0,1  ⇒  sortie au-dessus du plus haut", "risque = 1 % × capital, arrêt à −25 R", "z = (x − μ) / σ    t-ADF < −3,34"].forEach((s, i) => g.fillText(s, 24, 50 + i * 58)); g.strokeStyle = "#e8251a"; g.lineWidth = 3; g.beginPath(); for (let i = 0; i < 80; i++) g.lineTo(540 + i * 2.6, 260 - Math.sqrt(i) * 22 - Math.sin(i / 4) * 8); g.stroke() })
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(7, 2.6), new THREE.MeshStandardMaterial({ map: wb, roughness: 0.4 })); board.position.set(1.8, 2.05, -D / 2 + 0.17); f.add(board)
+  box(7.2, 2.8, 0.05, MAT.steel, 1.8, 2.05, -D / 2 + 0.15, f, false)
+  stander(f, 1.8, -4.3, Math.PI, "board", { suit: 0xe9ecef, casual: true })
+  stander(f, -1.5, -2.6, Math.PI, "listen", { suit: 0x283a52, casual: true })
+  ;[[4, 1.4], [0, 1.8], [-4, 1.6], [6.5, 3.8]].forEach(([x, z], i) => {
+    box(2.6, 0.05, 1.05, MAT.white, x, 0.76, z, f); ;[-1.2, 1.2].forEach((dx) => box(0.05, 0.74, 0.95, MAT.white, x + dx, 0.4, z, f, false))
+    ;[-0.45, 0.45].forEach((dx, j) => monitor(f, x + dx, 1.08, z - 0.28, -dx * 0.3, 20 + i * 2 + j, 0.75, 0.44))
+    seat(f, x, z + 0.75, Math.PI, { casual: i % 2 === 0, long: i === 1 })
+  })
+}
+// 3e : bureau du directeur (toi)
+const lights = []
+let boss
+{
+  const f = floors[3]
+  box(4.6, 0.09, 1.9, MAT.wood, 0, 0.78, -2.4, f); box(4.4, 0.7, 0.08, MAT.wood, 0, 0.42, -3.3, f, false); ;[-2.2, 2.2].forEach((x) => box(0.09, 0.74, 1.8, MAT.wood, x, 0.4, -2.4, f, false))
+  ;[-1.2, 0, 1.2].forEach((dx, i) => monitor(f, dx, 1.12, -2.95, -dx * 0.28, 40 + i, 0.95, 0.55))
+  chair(f, 0, -1.4, Math.PI)
+  const plq = canvasTex(256, 64, (g, w, h) => { g.fillStyle = "#cfa951"; g.fillRect(0, 0, w, h); g.fillStyle = "#2a1f12"; g.font = "800 30px 'Inter Tight', Inter, sans-serif"; g.fillText("DIRECTEUR", 36, 44) })
+  const pq = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.22), new THREE.MeshStandardMaterial({ map: plq, metalness: 0.6, roughness: 0.3 })); pq.position.set(0, 0.92, -1.44); pq.rotation.x = -0.35; f.add(pq)
+  const fiche = canvasTex(640, 320, (g, w, h) => { g.fillStyle = "#05080b"; g.fillRect(0, 0, w, h); g.fillStyle = "#fff"; g.font = "800 34px 'Inter Tight', Inter, sans-serif"; g.fillText("Fiche investisseur", 26, 52); g.font = "21px Inter, sans-serif"; g.fillStyle = "#b9c3ca"; ["Feu 1 · 3 mois de démo, 60 trades", "Feu 2 · Sharpe > 1, mois positifs > 60 %", "Risque · 1 % par trade · arrêt −25 R", "Compte démo · ≈ 1 000 €"].forEach((s, i) => g.fillText(s, 86, 116 + i * 52)) })
+  const fm = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 2.7), new THREE.MeshBasicMaterial({ map: fiche, toneMapped: false })); fm.position.set(-5.4, 2.05, -D / 2 + 0.17); f.add(fm)
+  ;[0, 1].forEach((i) => { const l = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 12), emi(0xffa21b, 3)); l.position.set(-7.6, 2.62 - i * 0.52, -D / 2 + 0.32); f.add(l); lights.push(l) })
+  // salon
+  box(3.4, 0.45, 1.1, std(0x5b2a24, 0.8), 5.6, 0.52, 3.1, f); box(3.4, 0.75, 0.28, std(0x5b2a24, 0.8), 5.6, 0.95, 3.6, f)
+  box(1.5, 0.06, 0.9, std(0x1a1c1f, 0.2, 0.4), 5.6, 0.52, 1.6, f); ;[[4.9, 1.2], [6.3, 1.2], [4.9, 2], [6.3, 2]].forEach(([x, z]) => cyl(0.025, 0.025, 0.48, MAT.steel, x, 0.26, z, f, 6))
+  const bk = canvasTex(256, 256, (g, w, h) => { g.fillStyle = "#2a1d16"; g.fillRect(0, 0, w, h); for (let r = 0; r < 5; r++) for (let i = 0; i < 18; i++) { g.fillStyle = ["#7a2e2e", "#2e4057", "#c9a227", "#3b5f3b", "#5b6470", "#e9e2d3"][(r * 5 + i) % 6]; g.fillRect(8 + i * 13.5, 8 + r * 50, 11, 42) } })
+  const sh = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3), new THREE.MeshStandardMaterial({ map: bk, roughness: 0.8 })); sh.position.set(5.6, 1.8, -D / 2 + 0.17); f.add(sh)
+  const plant = cyl(0.4, 0.3, 0.7, std(0xeceae6, 0.5), 8, 0.62, -4.3, f, 16); const pl = new THREE.Mesh(leafG, MAT.leaf); pl.scale.set(0.7, 1.1, 0.7); pl.position.set(8, 1.55, -4.3); f.add(pl)
+  boss = walker(f, [[0, -0.8], [0, 4], [-5.5, 4.4], [-5.5, -3.6], [0, -0.8]], { speed: 0.55, suit: 0x111318, shirt: 0xffffff, tie: "red", hair: 0x111111 })
+  boss.pause = 0
+  stander(f, -3.2, 2.2, 2.4, "listen", { suit: 0x2b2f36 }) // conseiller
+}
+// Toit : antenne et parabole
+let dish
+{
+  dish = new THREE.Group(); dish.position.set(5.5, 4 * FH + 0.8, -2.5); HQ.add(dish)
+  cyl(0.15, 0.22, 1.5, MAT.steel, 0, 0.75, 0, dish, 10)
+  const d = new THREE.Mesh(new THREE.SphereGeometry(1.2, 28, 12, 0, Math.PI * 2, 0, Math.PI / 3.2), std(0xeef0f2, 0.4, 0.3, { side: THREE.DoubleSide })); d.rotation.x = Math.PI * 0.75; d.position.y = 1.8; dish.add(d)
+  box(0.14, 0.14, 0.14, emi(RED, 6), 0, 2.6, 0.35, dish, false)
+  cyl(0.06, 0.06, 6, MAT.steel, -6, 4 * FH + 3.8, -3.5, HQ, 6); box(0.2, 0.2, 0.2, emi(RED, 6), -6, 4 * FH + 6.9, -3.5, HQ, false)
+}
+
+// ─── Les bâtiments du fonds ────────────────────────────────────────────────
+const groups = {}
+const place = (id, x, z) => { const g = new THREE.Group(); g.position.set(x, 0.18, z); scene.add(g); groups[id] = g; return g }
+const plate = (g, txt, w, y, z, bg, fg, ry = 0) => { const t = canvasTex(512, 96, (c, cw, ch) => { c.fillStyle = bg; c.fillRect(0, 0, cw, ch); c.fillStyle = fg; c.font = "800 50px 'Inter Tight', Inter, sans-serif"; const m = c.measureText(txt).width; c.fillText(txt, (cw - m) / 2, 66) }); const s = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 96 / 512), new THREE.MeshBasicMaterial({ map: t, toneMapped: false })); s.position.set(0, y, z); s.rotation.y = ry; g.add(s); return s }
+// Centre de données
+const fans = []
+{
+  const g = place("data", -28, 0)
+  box(13, 5.5, 11, std(0x4a5058, 0.6, 0.3), 0, 2.75, 0, g)
+  for (let i = -5; i <= 5; i++) box(0.12, 5.5, 0.12, MAT.darkSteel, i * 1.2, 2.75, 5.52, g, false)
+  const rk = canvasTex(512, 128, (c, w, h) => { c.fillStyle = "#06090c"; c.fillRect(0, 0, w, h); for (let i = 0; i < 16; i++) { c.fillStyle = "#121a22"; c.fillRect(6 + i * 31.6, 8, 26, 112); for (let j = 0; j < 10; j++) { c.fillStyle = (i * 3 + j) % 5 ? "#3fe0cf" : "#ff4a3d"; c.fillRect(10 + i * 31.6, 16 + j * 10.5, 5, 3) } } })
+  const win = new THREE.Mesh(new THREE.PlaneGeometry(11, 2.6), new THREE.MeshBasicMaterial({ map: rk, toneMapped: false })); win.position.set(0, 2.5, 5.53); g.add(win)
+  plate(g, "DATA · VERCEL", 4.6, 4.7, 5.54, "#3fe0cf", "#05282d")
+  for (let i = -1; i <= 1; i++) { cyl(1.1, 1.1, 0.6, MAT.steel, i * 3.8, 5.8, -1.5, g, 24); fans.push(box(2, 0.05, 0.28, MAT.darkSteel, i * 3.8, 6.15, -1.5, g, false)) }
+}
+// Usine GitHub
+const gears = [], smoke = []
+{
+  const g = place("factory", -28, -22)
+  box(13, 4.5, 11, std(0x6a4c3c, 0.85), 0, 2.25, 0, g)
+  for (let i = 0; i < 4; i++) { const r = box(3.2, 0.15, 4, std(0x4c3a30, 0.8), -4.8 + i * 3.2, 5.5, 0, g); r.rotation.x = -0.55; box(3.2, 1.7, 0.12, emi(0xffc66b, 1.2), -4.8 + i * 3.2, 5.2, -1.75, g, false) }
+  cyl(0.7, 0.9, 8, std(0x7a5a48, 0.85), 4.8, 4, -3.5, g, 16)
+  for (let i = 0; i < 12; i++) { const p = new THREE.Mesh(new THREE.SphereGeometry(0.6, 10, 8), new THREE.MeshStandardMaterial({ color: 0xd6d9dc, transparent: true, opacity: 0.4, depthWrite: false, roughness: 1 })); p.userData.t = i / 12; g.add(p); smoke.push(p) }
+  ;[-3.5, 0, 3.5].forEach((x, i) => { const ge = new THREE.Mesh(new THREE.TorusGeometry(0.85, 0.24, 8, 12), emi(i === 1 ? CYAN : RED, 1.6)); ge.position.set(x, 2.3, 5.6); g.add(ge); gears.push(ge) })
+  plate(g, "GITHUB ACTIONS", 5, 4.0, 5.52, "#1d1511", "#ffcf7a")
+}
+// Archives : journal
+{
+  const g = place("journal", 28, 0)
+  for (let i = 0; i < 3; i++) box(12 - i * 0.6, 0.25, 10.5 - i * 0.5, std(0xd8d0c0, 0.8), 0, 0.12 + i * 0.25, 0.2, g)
+  box(10, 6.5, 8.5, std(0xe8dfcf, 0.8), 0, 4, -0.4, g)
+  for (let i = 0; i < 6; i++) { const c = cyl(0.34, 0.38, 6, std(0xf3ede2, 0.6), -4 + i * 1.6, 3.75, 4.3, g, 18); box(0.85, 0.2, 0.85, std(0xf3ede2, 0.6), -4 + i * 1.6, 6.8, 4.3, g, false) }
+  box(11, 0.6, 1.4, std(0xe8dfcf, 0.8), 0, 7.2, 4.3, g)
+  const fr = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 6.2, 2, 3, 1), std(0xe0d7c6, 0.8)); fr.rotation.set(Math.PI / 2, 0, Math.PI / 2); fr.scale.set(1, 0.35, 1); fr.position.set(0, 8.3, 2.6); g.add(fr)
+  plate(g, "JOURNAL", 3.6, 6.4, 5.05, "#2a2016", "#f3ede2")
+  const bk = canvasTex(512, 256, (c, w, h) => { c.fillStyle = "#3a2a20"; c.fillRect(0, 0, w, h); for (let r = 0; r < 4; r++) for (let i = 0; i < 38; i++) { c.fillStyle = ["#7a2e2e", "#2e4057", "#c9a227", "#3b5f3b", "#5b6470", "#e9e2d3"][(r * 7 + i) % 6]; c.fillRect(6 + i * 13.2, 8 + r * 62, 11, 52) } })
+  const sh = new THREE.Mesh(new THREE.PlaneGeometry(7, 3.4), new THREE.MeshStandardMaterial({ map: bk, emissiveMap: bk, emissive: 0xffffff, emissiveIntensity: 0.25 })); sh.position.set(0, 2.9, 3.86); g.add(sh)
+  walker(g, [[-4.5, 6.2], [4.5, 6.2]], { speed: 0.6, casual: true, long: true, y: 0.6 })
+}
+// Banque du courtier
+{
+  const g = place("bank", 15, 26)
+  for (let i = 0; i < 3; i++) box(16 - i * 0.6, 0.3, 11 - i * 0.5, std(0xc9c0ae, 0.8), 0, 0.15 + i * 0.3, -0.2 - i * 0.25, g)
+  box(14, 8, 9, std(0xdbd2c1, 0.75), 0, 4.9, 0.6, g)
+  for (let i = 0; i < 8; i++) cyl(0.38, 0.42, 7, std(0xf1eadb, 0.55), -5.95 + i * 1.7, 4.4, -4.2, g, 18)
+  box(15, 1.2, 1.6, std(0xdbd2c1, 0.75), 0, 8.4, -4.2, g); box(15, 0.8, 10, std(0xc9c0ae, 0.8), 0, 9.3, 0.4, g)
+  const door = cyl(1.3, 1.3, 0.3, std(0xa38955, 0.25, 0.9), 0, 2.6, -3.85, g, 40); door.rotation.x = Math.PI / 2
+  for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; box(0.08, 0.9, 0.08, std(0xc7ab6a, 0.3, 0.9), Math.cos(a) * 0.4, 2.6 + Math.sin(a) * 0.4, -4.05, g, false).rotation.z = a }
+  plate(g, "BANQUE · COURTIER", 6.5, 8.4, -5.02, "#1c1710", "#ecd7a0", Math.PI)
+  stander(g, -3, -5.6, Math.PI, "guard", { suit: 0x15171b, y: 0.9 }); stander(g, 3, -5.6, Math.PI, "guard", { suit: 0x15171b, y: 0.9 })
+}
+// Tour des nouvelles
+let ring
+{
+  const g = place("news", 0, -24)
+  const t = towerTex(77, 8, 40, true); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1, 0.8)
+  box(7, 24, 7, new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.9, roughness: 0.12, metalness: 0.75 }), 0, 12, 0, g)
+  box(5, 2, 5, MAT.darkConcrete, 0, 25, 0, g)
+  cyl(0.15, 0.3, 7, MAT.steel, 0, 29.5, 0, g, 8); box(0.3, 0.3, 0.3, emi(RED, 6), 0, 33.1, 0, g, false)
+  const nt = canvasTex(2048, 80, (c, w, h) => { c.fillStyle = "#020304"; c.fillRect(0, 0, w, h); c.font = "700 44px Inter, sans-serif"; c.fillStyle = "#ffd27a"; c.fillText("ORMUZ · MER ROUGE · TAÏWAN · 44 PAYS · BANQUES CENTRALES · TARIFS DOUANIERS · ÉLECTIONS · ", 10, 56) })
+  nt.wrapS = THREE.RepeatWrapping
+  ring = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 4.4, 1.3, 64, 1, true), new THREE.MeshBasicMaterial({ map: nt, side: THREE.DoubleSide, toneMapped: false })); ring.position.y = 20; g.add(ring)
+}
+// Observatoire
+let dome
+{
+  const g = place("vol", 28, -22)
+  cyl(5.6, 6, 3.4, std(0xd0d5da, 0.6), 0, 1.7, 0, g, 48)
+  dome = new THREE.Group(); dome.position.y = 3.4; g.add(dome)
+  const d = new THREE.Mesh(new THREE.SphereGeometry(5.2, 48, 24, 0, Math.PI * 2, 0, Math.PI / 2), std(0xeef1f3, 0.25, 0.6)); d.castShadow = d.receiveShadow = true; dome.add(d)
+  box(1.3, 5.3, 0.3, std(0x0d1013, 0.4), 0, 2.4, 3.8, dome).rotation.x = -0.75
+  const tl = cyl(0.55, 0.75, 4.6, std(0x5d6670, 0.4, 0.6), 0, 3.6, 2.4, dome, 16); tl.rotation.x = -0.9
+  plate(g, "VOLATILITÉ", 3.6, 2.5, 6.02, "#0d1013", "#3fe0cf")
+}
+
+// ─── Voitures ──────────────────────────────────────────────────────────────
+const cars = []
+const profile = (() => { const s = new THREE.Shape(); s.moveTo(-2.2, 0.35); s.lineTo(2.2, 0.35); s.quadraticCurveTo(2.35, 0.6, 2.25, 0.85); s.lineTo(1.2, 0.95); s.quadraticCurveTo(0.7, 1.45, 0.1, 1.48); s.lineTo(-1.0, 1.45); s.quadraticCurveTo(-1.6, 1.15, -2.15, 1.0); s.quadraticCurveTo(-2.35, 0.7, -2.2, 0.35); return s })()
+const carG = new THREE.ExtrudeGeometry(profile, { depth: 1.7, bevelEnabled: true, bevelSize: 0.08, bevelThickness: 0.08, bevelSegments: 2 }); carG.translate(0, 0, -0.85); carG.rotateY(-Math.PI / 2)
+const winShape = (() => { const s = new THREE.Shape(); s.moveTo(1.1, 0.98); s.quadraticCurveTo(0.65, 1.38, 0.1, 1.4); s.lineTo(-0.95, 1.38); s.quadraticCurveTo(-1.45, 1.12, -1.75, 1.0); s.lineTo(1.1, 0.98); return s })()
+const winG = new THREE.ExtrudeGeometry(winShape, { depth: 1.74, bevelEnabled: false }); winG.translate(0, 0, -0.87); winG.rotateY(-Math.PI / 2)
+const wheelG = new THREE.CylinderGeometry(0.36, 0.36, 0.26, 18); wheelG.rotateZ(Math.PI / 2)
+const tyre = std(0x0d0e10, 0.8), glassDark = new THREE.MeshStandardMaterial({ color: 0x0c1218, roughness: 0.05, metalness: 0.9 })
+function car(color, path, speed, o = {}) {
+  const g = new THREE.Group(); scene.add(g)
+  const paint = new THREE.MeshPhysicalMaterial({ color, roughness: 0.25, metalness: 0.6, clearcoat: 1, clearcoatRoughness: 0.08 })
+  const body = new THREE.Mesh(carG, paint); body.castShadow = true; g.add(body)
+  const w = new THREE.Mesh(winG, glassDark); w.scale.set(1.03, 1, 1.0); g.add(w)
+  ;[[-0.92, 1.4], [0.92, 1.4], [-0.92, -1.35], [0.92, -1.35]].forEach(([x, z]) => { const wh = new THREE.Mesh(wheelG, tyre); wh.position.set(x, 0.36, z); g.add(wh) })
+  ;[-0.6, 0.6].forEach((x) => { box(0.38, 0.12, 0.05, emi(0xfff4d6, 6), x, 0.72, 2.28, g, false); box(0.38, 0.1, 0.05, emi(0xff1a10, 4), x, 0.78, -2.22, g, false) })
+  if (o.cargo) { box(1.9, 1.2, 2.6, std(o.cargo, 0.5, 0.2), 0, 1.6, -0.9, g); box(1.92, 0.12, 2.62, emi(o.glow ?? o.cargo, 2.5), 0, 2.25, -0.9, g, false) }
+  if (o.scale) g.scale.setScalar(o.scale)
+  const curve = new THREE.CatmullRomCurve3(path.map(([x, z]) => new THREE.Vector3(x, 0.02, z)), true, "catmullrom", 0.02)
+  const c = { g, curve, t: rnd(), speed: speed / curve.getLength() }; cars.push(c); return c
+}
+const LOOP_IN = [[-16, 11.5], [16, 11.5], [16, -11], [-16, -11]]
+const LOOP_OUT = [[20, 15.5], [-20, 15.5], [-20, -15], [20, -15]]
+;[0xb8bec5, 0x1d2b3d, 0x7d1d1a, 0x101215, 0xe8e9eb].forEach((c, i) => car(c, LOOP_IN, 6 + i * 0.6).t = i / 5)
+;[0xc6a23a, 0x3b4a5a, 0xdfe2e5, 0x26292e].forEach((c, i) => car(c, LOOP_OUT, 5.5 + i * 0.5).t = i / 4)
+for (let i = 0; i < 6; i++) { const lane = i % 2 ? 12.4 : 14.6, dir = i % 2 ? 1 : -1; car([0x9aa4ad, 0x2e4057, 0x111111, 0x8a1c17, 0xe9ecef, 0x4d5a40][i], [[-95 * dir, lane], [95 * dir, lane], [95 * dir, lane + 0.01], [-95 * dir, lane + 0.01]], 9 + i).t = i / 6 }
+const dataTruck = car(0x1f3a48, [[-26, 14.8], [-4, 14.8], [-4, 12.2], [-26, 12.2]], 4.5, { cargo: 0x1a5f69, glow: CYAN, scale: 1.05 })
+const armored = car(0x3a1210, [[-2, 14.8], [15, 14.8], [15, 19.5], [15, 14.8], [-2, 12.2]], 3.6, { cargo: 0x4a1612, glow: RED, scale: 1.1 })
+
+// Piétons dans les rues
+;[[[-24, 8.8], [24, 8.8]], [[24, 18.2], [-24, 18.2]], [[-22.5, -8], [-22.5, 8]], [[22.5, 8], [22.5, -8]], [[-12, -9.6], [12, -9.6]], [[30, 18.4], [60, 18.4]], [[-60, 9], [-30, 9]]].forEach((path, i) => walker(scene, path, { speed: 1 + (i % 3) * 0.25, casual: i % 2 === 0, long: i % 3 === 1, y: 0.18 }))
+
+// ─── Faisceaux de données vers l'antenne ───────────────────────────────────
+const beams = []
+function beam(a, b, color, n = 7, lift = 7, speed = 0.14) {
+  const mid = a.clone().add(b).multiplyScalar(0.5); mid.y += lift
+  const curve = new THREE.QuadraticBezierCurve3(a, mid, b)
+  scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(curve.getPoints(80)), new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.18 })))
+  const dots = Array.from({ length: n }, (_, i) => { const d = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), new THREE.MeshBasicMaterial({ color, toneMapped: false })); scene.add(d); return { d, t: i / n } })
+  beams.push({ curve, dots, speed })
+}
+const ant = new THREE.Vector3(5.5, 4 * FH + 3, -2.5)
+beam(new THREE.Vector3(-28, 6.6, 0), ant, CYAN, 9)
+beam(new THREE.Vector3(0, 33, -24), ant, 0xffc66b, 7, 3)
+beam(new THREE.Vector3(-28, 7, -22), new THREE.Vector3(-28, 6.6, 0), 0xffffff, 4, 3, 0.1)
+beam(new THREE.Vector3(28, 8.6, -22), ant, 0xc77dff, 6, 6)
+beam(new THREE.Vector3(5, 2 * FH + 1.5, -1), new THREE.Vector3(15, 9.6, 26), RED, 6, 9, 0.11)
+beam(new THREE.Vector3(15, 9.6, 26), new THREE.Vector3(28, 8.6, 0), 0xf3ede2, 5, 7, 0.09)
+
+// ─── Post-traitement : lueurs ──────────────────────────────────────────────
+let composer = null, bloom = null
+try {
+  if (THREE.EffectComposer && THREE.UnrealBloomPass) {
+    const rt = new (THREE.WebGLMultisampleRenderTarget || THREE.WebGLRenderTarget)(1, 1, { format: THREE.RGBAFormat, encoding: THREE.sRGBEncoding })
+    composer = new THREE.EffectComposer(renderer, rt)
+    composer.addPass(new THREE.RenderPass(scene, camera))
+    bloom = new THREE.UnrealBloomPass(new THREE.Vector2(1, 1), 0.7, 0.55, 0.86)
+    composer.addPass(bloom)
+  }
+} catch (e) { composer = null }
+
+// ─── Sélection, étiquettes, HUD ────────────────────────────────────────────
+const pickables = []
+const tagAll = (o, id) => o.traverse((m) => { if (m.isMesh) { m.userData.id = id; pickables.push(m) } })
+tagAll(floors[0], "lobby"); tagAll(floors[1], "floor"); tagAll(floors[2], "lab"); tagAll(floors[3], "boss")
+Object.entries(groups).forEach(([id, g]) => tagAll(g, id))
+tagAll(armored.g, "bank"); tagAll(dataTruck.g, "data")
+
+const labelsEl = document.getElementById("labels")
+const LABELS = [
+  ["boss", "Ton bureau", [W / 2 + 0.8, 3 * FH + 2, 3.5], 1], ["lab", "Labo quant", [W / 2 + 0.8, 2 * FH + 2, 3.5], 1],
+  ["floor", "Salle des marchés", [W / 2 + 0.8, FH + 2, 3.5], 1], ["lobby", "Surveillance", [W / 2 + 0.8, 2, 3.5], 1],
+  ["data", "Centre de données", [-28, 8.5, 0]], ["factory", "Usine GitHub", [-28, 12.5, -22]], ["journal", "Journal", [28, 10, 0]],
+  ["bank", "Banque du courtier", [15, 11, 26]], ["news", "Tour des nouvelles", [0, 34.5, -24]], ["vol", "Observatoire", [28, 10, -22]],
+].map(([id, text, p, side]) => { const el = document.createElement("button"); el.type = "button"; el.className = "lab" + (side ? " side" : ""); el.textContent = text; el.addEventListener("click", () => select(id)); labelsEl.appendChild(el); return { id, el, p: new THREE.Vector3(...p) } })
+
+const chips = document.getElementById("chips")
+chips.innerHTML = `<button type="button" data-id="home">La ville</button>` + PLACES.map((p) => `<button type="button" data-id="${p.id}">${p.short}</button>`).join("")
+chips.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) select(b.dataset.id) })
+const card = document.getElementById("card")
+document.getElementById("close").addEventListener("click", () => select("home"))
+
+let current = "home", flying = false
+const camGoal = new THREE.Vector3(...HOME.cam), tgtGoal = new THREE.Vector3(...HOME.f)
+function select(id) {
+  const p = P[id]; current = p ? id : "home"
+  chips.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.id === current))
+  LABELS.forEach((l) => l.el.classList.toggle("on", l.id === current))
+  if (p) {
+    document.getElementById("c-k").textContent = p.k; document.getElementById("c-t").textContent = p.t; document.getElementById("c-b").innerHTML = p.b
+    const go = document.getElementById("c-go"); go.href = p.go[0]; go.textContent = p.go[1]; go.hidden = false
+    card.classList.add("show")
+    if (["boss", "lab", "floor", "lobby"].includes(id)) setFacade(false)
+    camGoal.set(...p.cam); tgtGoal.set(...p.f)
+  } else { card.classList.remove("show"); camGoal.set(...HOME.cam); tgtGoal.set(...HOME.f) }
+  flying = true; controls.autoRotate = false; hideHint()
+}
+function setFacade(v) { facade.visible = v; document.getElementById("cut").textContent = v ? "Façade fermée" : "Façade ouverte" }
+setFacade(false)
+document.getElementById("cut").addEventListener("click", () => setFacade(!facade.visible))
+document.getElementById("spin").addEventListener("click", () => { controls.autoRotate = !controls.autoRotate; flying = false })
+document.getElementById("full").addEventListener("click", () => { try { document.fullscreenElement ? document.exitFullscreen() : app.requestFullscreen().catch(() => {}) } catch (e) { /* refusé */ } })
+controls.addEventListener("start", () => { flying = false; hideHint() })
+let hintGone = false
+function hideHint() { if (!hintGone) { hintGone = true; hint.style.opacity = 0 } }
+document.getElementById("hint-s").textContent = "Fais glisser pour tourner, molette pour zoomer, clique un bâtiment ou un étage."
+
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2()
+let down = null
+canvas.addEventListener("pointerdown", (e) => { down = [e.clientX, e.clientY]; canvas.style.cursor = "grabbing" })
+function hitId(e) { const r = canvas.getBoundingClientRect(); mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(mouse, camera); return ray.intersectObjects(pickables, false)[0]?.object.userData.id ?? null }
+canvas.addEventListener("pointerup", (e) => { canvas.style.cursor = "grab"; if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 6) { const id = hitId(e); if (id) select(id) } })
+canvas.addEventListener("pointermove", (e) => { if (e.buttons) return; const id = hitId(e); canvas.style.cursor = id ? "pointer" : "grab"; LABELS.forEach((l) => l.el.classList.toggle("on", l.id === id || l.id === current)) })
+addEventListener("keydown", (e) => { if (e.key === "Escape") select("home") })
+
+// ─── Animation ─────────────────────────────────────────────────────────────
+function resize() { const w = app.clientWidth, h = app.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); if (composer) { composer.setSize(w, h); bloom.setSize(w, h) } }
+const ro = new ResizeObserver(resize); ro.observe(app); resize()
+function walk(p, dt) {
+  if (p.pause > 0) { p.pause -= dt; return false }
+  const [tx, tz] = p.path[p.i], dx = tx - p.g.position.x, dz = tz - p.g.position.z, d = Math.hypot(dx, dz)
+  if (d < 0.08) { p.i = (p.i + 1) % p.path.length; if (p === boss) p.pause = 2 + rnd() * 3; return true }
+  const s = Math.min(d, p.speed * dt)
+  p.g.position.x += (dx / d) * s; p.g.position.z += (dz / d) * s
+  const ry = Math.atan2(dx, dz); let dr = ry - p.g.rotation.y; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); p.g.rotation.y += dr * Math.min(1, dt * 8)
+  return true
+}
+function pose(p, t, dt) {
+  const k = t + p.ph
+  const { L, R, LL, RL, head, torso, hips } = p
+  if (p.mode === "type") {
+    L.sh.rotation.x = R.sh.rotation.x = -0.55; L.el.rotation.x = -1.15 + Math.sin(k * 14) * 0.06; R.el.rotation.x = -1.15 + Math.cos(k * 13) * 0.06
+    L.sh.rotation.z = 0.1; R.sh.rotation.z = -0.1
+    head.rotation.y = Math.sin(k * 0.3) * 0.25 + (Math.sin(k * 0.11) > 0.8 ? 0.6 : 0); head.rotation.x = 0.08
+    torso.rotation.y = Math.sin(k * 0.2) * 0.05
+  } else if (p.mode === "walk") {
+    const moving = walk(p, dt), ph = k * 6.2 * (p.speed / 1.1)
+    const sw = moving ? Math.sin(ph) : 0
+    LL.hp.rotation.x = sw * 0.45; RL.hp.rotation.x = -sw * 0.45
+    LL.kn.rotation.x = moving ? Math.max(0, Math.sin(ph + 1.6)) * 0.8 : 0; RL.kn.rotation.x = moving ? Math.max(0, -Math.sin(ph + 1.6)) * 0.8 : 0
+    L.sh.rotation.x = -sw * 0.38; R.sh.rotation.x = sw * 0.38; L.el.rotation.x = R.el.rotation.x = -0.25
+    hips.position.y = 0.95 + (moving ? Math.abs(Math.cos(ph)) * 0.035 : 0)
+    head.rotation.y = moving ? 0 : Math.sin(k * 0.6) * 0.4
+  } else if (p.mode === "phone") {
+    R.sh.rotation.x = -0.3; R.sh.rotation.z = -0.5; R.el.rotation.x = -2.5; L.sh.rotation.x = 0.05; L.el.rotation.x = -0.9
+    head.rotation.z = 0.12; head.rotation.y = Math.sin(k * 0.5) * 0.4; p.g.rotation.y += Math.sin(k * 0.25) * 0.004
+  } else if (p.mode === "talk") {
+    const a = Math.sin(k * 2.4)
+    R.sh.rotation.x = -0.6 + a * 0.25; R.el.rotation.x = -1.0 + a * 0.3; L.sh.rotation.x = -0.4 - a * 0.15; L.el.rotation.x = -0.9
+    head.rotation.y = Math.sin(k * 0.8) * 0.25
+  } else if (p.mode === "listen") {
+    L.sh.rotation.x = R.sh.rotation.x = 0.05; L.el.rotation.x = R.el.rotation.x = -0.15; head.rotation.x = Math.sin(k * 1.1) * 0.08; head.rotation.y = 0.15
+  } else if (p.mode === "board") {
+    p.g.position.x = 1.8 + Math.sin(k * 0.22) * 2.6
+    R.sh.rotation.x = -2.2 + Math.sin(k * 5) * 0.12; R.sh.rotation.z = -0.2; R.el.rotation.x = -0.5; L.el.rotation.x = -0.4
+    head.rotation.y = Math.sin(k * 0.22) * 0.2
+  } else if (p.mode === "watch") {
+    L.sh.rotation.x = R.sh.rotation.x = -0.25; L.el.rotation.x = R.el.rotation.x = -1.2; L.sh.rotation.z = 0.35; R.sh.rotation.z = -0.35
+    head.rotation.x = -0.12
+  } else if (p.mode === "guard") {
+    L.sh.rotation.x = R.sh.rotation.x = 0.15; L.el.rotation.x = R.el.rotation.x = -0.6; head.rotation.y = Math.sin(k * 0.35) * 0.7
+  }
+}
+const clock = new THREE.Clock(), tmp = new THREE.Vector3(), tan = new THREE.Vector3()
+let redraw = 0, intro = reduce ? 1 : 0
+function frame() {
+  const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime
+  if (intro < 1) { intro = Math.min(1, intro + dt / 4.5); const e = 1 - Math.pow(1 - intro, 3); camera.position.set(90 + (HOME.cam[0] - 90) * e, 60 + (HOME.cam[1] - 60) * e, 110 + (HOME.cam[2] - 110) * e); if (intro === 1) controls.autoRotate = !reduce }
+  else if (flying) { camera.position.lerp(camGoal, reduce ? 1 : 0.045); controls.target.lerp(tgtGoal, reduce ? 1 : 0.06); if (camera.position.distanceTo(camGoal) < 0.06) flying = false }
+  if (!reduce) {
+    for (const p of team) pose(p, t, dt)
+    for (const c of cars) { c.t = (c.t + dt * c.speed) % 1; c.curve.getPointAt(c.t, c.g.position); c.curve.getTangentAt(c.t, tan); c.g.rotation.y = Math.atan2(tan.x, tan.z) }
+    for (const b of beams) for (const o of b.dots) { o.t = (o.t + dt * b.speed) % 1; b.curve.getPoint(o.t, o.d.position) }
+    tickTex.offset.x = (tickTex.offset.x + dt * 0.035) % 1
+    ring.material.map.offset.x = (ring.material.map.offset.x + dt * 0.025) % 1; ring.rotation.y += dt * 0.08
+    dish.rotation.y = Math.sin(t * 0.25) * 0.9; dome.rotation.y += dt * 0.06
+    fans.forEach((f, i) => { f.rotation.y += dt * (7 + i) })
+    gears.forEach((g, i) => { g.rotation.z += dt * (1 + i * 0.4) * (i % 2 ? -1 : 1) })
+    smoke.forEach((s) => { s.userData.t = (s.userData.t + dt * 0.1) % 1; const u = s.userData.t; s.position.set(4.8 + Math.sin(u * 6) * 0.8 + u * 2, 8 + u * 9, -3.5 + u * 2.5); s.scale.setScalar(0.6 + u * 2.4); s.material.opacity = 0.5 * (1 - u) })
+    leds.forEach((l, i) => { l.visible = Math.sin(t * (3 + (i % 7)) + i * 1.7) > -0.4 })
+    lights.forEach((l, i) => { l.material.emissiveIntensity = 1.6 + Math.abs(Math.sin(t * 1.3 + i)) * 2 })
+    if ((redraw += dt) > 3) { redraw = 0; const x = bigScreens[0]; x.userData.draw(x.userData.g, x.userData.cv.width, x.userData.cv.height); x.needsUpdate = true }
+  } else for (const p of team) if (p.mode === "type") pose(p, 0, 0)
+  controls.update()
+  if (composer) { try { composer.render() } catch (e) { composer = null; renderer.render(scene, camera) } } else renderer.render(scene, camera)
+  const w = app.clientWidth, h = app.clientHeight
+  for (const l of LABELS) {
+    tmp.copy(l.p).project(camera)
+    const vis = tmp.z < 1 && Math.abs(tmp.x) < 1.02 && Math.abs(tmp.y) < 1.02
+    l.el.style.display = vis ? "" : "none"
+    if (vis) { l.el.style.left = `${(tmp.x * 0.5 + 0.5) * w}px`; l.el.style.top = `${(-tmp.y * 0.5 + 0.5) * h}px` }
+  }
+  requestAnimationFrame(frame)
+}
+chips.querySelector('[data-id="home"]').classList.add("on")
+frame()
+}
+}
+</script>
+<script>
+/* Dans le bureau Trade OS : « Ouvrir » demande au bureau d'ouvrir l'app dans une fenêtre (même origine uniquement). */
+document.getElementById("c-go").addEventListener("click",function(e){try{
+  if(window.self!==window.top&&window.parent.location.origin===location.origin){
+    var u=new URL(this.href),app=u.pathname.indexOf("/journal")===0?"journal":"terminal";
+    e.preventDefault();window.parent.postMessage({type:"tradeos:open",app:app,qs:u.search},location.origin);}
+}catch(_){}});
+</script>
+</body>
+</html>

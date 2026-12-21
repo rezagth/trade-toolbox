@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent, type ReactNode } from "react"
-import { Lock, Plus, Search, Settings, SquareTerminal, TrendingUp } from "lucide-react"
+import { Building2, Lock, Plus, Search, Settings, SquareTerminal, TrendingUp } from "lucide-react"
 import { enrich, summarize, type JTrade } from "@/lib/journal/analytics"
 import { readOsMessage, readWall, WALL_KEY, WALLPAPERS, type OsAppId, type WallId } from "@/lib/os/bridge"
 
@@ -12,11 +12,12 @@ type AppDef = { id: OsAppId; name: string; url: string | null; hint: string; til
 const APPS: AppDef[] = [
   { id: "terminal", name: "Terminal", url: "/terminal", hint: "Marchés, macro, quant, robot", tile: { background: "#0b0b0b", border: "1px solid rgba(255,176,0,.35)" }, fg: "#ffb000", icon: (s) => <SquareTerminal size={s} strokeWidth={1.7} />, geo: [110, 52, 1180, 720] },
   { id: "journal", name: "Journal", url: "/journal", hint: "Trades, analyses, setups, backtests", tile: { background: "#0f2a1e", border: "1px solid rgba(47,212,138,.4)" }, fg: "#2fd48a", icon: (s) => <TrendingUp size={s} strokeWidth={1.8} />, geo: [190, 72, 1220, 740] },
+  { id: "ville", name: "Ville", url: "/ville.html", hint: "Ton hedge fund en 3D : équipe, salle de marché, bâtiments", tile: { background: "#1b2438", border: "1px solid rgba(110,168,255,.45)" }, fg: "#6ea8ff", icon: (s) => <Building2 size={s} strokeWidth={1.7} />, geo: [150, 60, 1240, 740] },
   { id: "reglages", name: "Réglages", url: null, hint: "Fond d'écran, démarrage, session", tile: { background: "#2a2e36", border: "1px solid rgba(255,255,255,.18)" }, fg: "#dfe3ea", icon: (s) => <Settings size={s} strokeWidth={1.7} />, geo: [420, 130, 560, 460] },
 ]
 const APP = Object.fromEntries(APPS.map((a) => [a.id, a])) as Record<OsAppId, AppDef>
 
-type Win = { id: OsAppId; x: number; y: number; w: number; h: number; z: number; max: boolean; min: boolean }
+type Win = { id: OsAppId; x: number; y: number; w: number; h: number; z: number; max: boolean; min: boolean; qs?: string }
 type Saved = { wins: Win[]; reopen: boolean }
 const STATE_KEY = "tradeos-v1"
 const BAR = 30, DOCK = 88
@@ -108,15 +109,15 @@ export function TradeOS() {
     setWins((ws) => { const cur = ws.find((w) => w.id === id); if (!cur || (cur.z === topZ.current && !cur.min)) return ws; topZ.current += 1; return ws.map((w) => (w.id === id ? { ...w, z: topZ.current, min: false } : w)) })
   }, [])
 
-  const open = useCallback((id: OsAppId) => {
+  const open = useCallback((id: OsAppId, qs?: string) => {
     setSpot(false); setQ(""); setMenu(false)
-    if (window.innerWidth < 760) { const u = APP[id].url; if (u) window.location.href = u; return }
+    if (window.innerWidth < 760) { const u = APP[id].url; if (u) window.location.href = u + (qs ?? ""); return }
     setWins((ws) => {
       topZ.current += 1
       const cur = ws.find((w) => w.id === id)
-      if (cur) return ws.map((w) => (w.id === id ? { ...w, z: topZ.current, min: false } : w))
+      if (cur) return ws.map((w) => (w.id === id ? { ...w, z: topZ.current, min: false, ...(qs !== undefined ? { qs } : {}) } : w))
       const [x, y, w, h] = APP[id].geo
-      return [...ws, fit({ id, x: x + ws.length * 24, y: y + ws.length * 20, w, h, z: topZ.current, max: false, min: false })]
+      return [...ws, fit({ id, x: x + ws.length * 24, y: y + ws.length * 20, w, h, z: topZ.current, max: false, min: false, qs })]
     })
   }, [fit])
 
@@ -125,7 +126,7 @@ export function TradeOS() {
 
   // Une app (terminal, journal) demande au bureau d'en ouvrir une autre
   useEffect(() => {
-    const h = (e: MessageEvent) => { const id = readOsMessage(e, window.location.origin); if (id) open(id) }
+    const h = (e: MessageEvent) => { const m = readOsMessage(e, window.location.origin); if (m) open(m.app, m.qs) }
     window.addEventListener("message", h)
     return () => window.removeEventListener("message", h)
   }, [open])
@@ -269,7 +270,7 @@ export function TradeOS() {
                 <span className="name">{a.name}</span>
                 {a.url && <a href={a.url} target="_blank" rel="noopener" className="mo" title="Ouvrir dans un onglet" style={{ marginLeft: "auto", fontSize: 11, color: "#8e95a1", textDecoration: "none" }}>{a.url} ↗</a>}
               </div>
-              {a.url ? <iframe data-app={w.id} src={a.url} title={a.name} style={{ pointerEvents: drag ? "none" : "auto" }} /> : <SettingsApp wall={wall} setWall={setWall} reopen={reopen} setReopen={setReopen} lock={lock} />}
+              {a.url ? <iframe data-app={w.id} src={a.url + (w.qs ?? "")} title={a.name} style={{ pointerEvents: drag ? "none" : "auto" }} /> : <SettingsApp wall={wall} setWall={setWall} reopen={reopen} setReopen={setReopen} lock={lock} />}
               {!w.max && <div className="os-resize" onPointerDown={(e) => startDrag(e, w.id, "resize")} aria-hidden="true" />}
             </section>
           )

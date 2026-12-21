@@ -3,7 +3,7 @@
  * d'ouvrir une autre app au lieu de naviguer. Hors du bureau, on navigue normalement.
  */
 export const OS_MESSAGE = "tradeos:open"
-export const OS_APPS = ["terminal", "journal", "reglages"] as const
+export const OS_APPS = ["terminal", "journal", "ville", "reglages"] as const
 export type OsAppId = (typeof OS_APPS)[number]
 
 /** true si la page tourne dans une fenêtre du bureau (iframe de même origine). */
@@ -18,11 +18,13 @@ export function openApp(id: OsAppId, url: string, newTab = false) {
   else window.location.href = url
 }
 
-/** Message reçu par le bureau : seulement de la même origine, et seulement une app connue. */
-export function readOsMessage(e: MessageEvent, origin: string): OsAppId | null {
+/** Message reçu par le bureau : seulement de la même origine, une app connue et, au plus, des paramètres d'adresse simples (?go=BOT). */
+export function readOsMessage(e: MessageEvent, origin: string): { app: OsAppId; qs: string } | null {
   if (e.origin !== origin) return null
-  const d = e.data as { type?: unknown; app?: unknown } | null
-  return d && d.type === OS_MESSAGE && typeof d.app === "string" && (OS_APPS as readonly string[]).includes(d.app) ? (d.app as OsAppId) : null
+  const d = e.data as { type?: unknown; app?: unknown; qs?: unknown } | null
+  if (!d || d.type !== OS_MESSAGE || typeof d.app !== "string" || !(OS_APPS as readonly string[]).includes(d.app)) return null
+  const qs = typeof d.qs === "string" && d.qs.length <= 120 && /^\?[\w=%&.\-]*$/.test(d.qs) ? d.qs : ""
+  return { app: d.app as OsAppId, qs }
 }
 
 export const WALLPAPERS = {
