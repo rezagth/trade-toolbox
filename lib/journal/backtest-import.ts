@@ -89,6 +89,9 @@ function parseTradingView(r: string[][], tz: string, symbol: string): BtParse {
   return { format: "tradingview", trades, skipped, rMode: "none", currency, warnings: [] }
 }
 
+/** « EURUSD-oanda » ou « OANDA:EURUSD » deviennent « EURUSD ». */
+const cleanSymbol = (raw: string) => { const s = clean(raw); return (s.includes(":") ? s.split(":").pop()! : s.split(/[-\s]/)[0]).toUpperCase() }
+
 /** CSV maison : une ligne par trade. */
 function parseGeneric(r: string[][], tz: string, symbol: string): BtParse {
   const head = r[0].map((h) => h.toLowerCase())
@@ -99,8 +102,8 @@ function parseGeneric(r: string[][], tz: string, symbol: string): BtParse {
     side: find(head, ["side", "direction", "sens", "type"]),
     entry: find(head, ["entry", "entry price", "open price", "prix d'entrée", "entrée"]),
     exit: find(head, ["exit", "exit price", "close price", "prix de sortie", "sortie"]),
-    r: find(head, ["r", "r multiple", "result r", "résultat r", "rr", "r_multiple", "pnl_r", "r résultat"]),
-    profit: find(head, ["profit", "pnl", "p&l", "net", "résultat", "gain", "net profit"]),
+    r: find(head, ["r", "r multiple", "result r", "résultat r", "rr", "r_multiple", "pnl_r", "r résultat", /^r[-_ ]?multiples?$/]),
+    profit: find(head, ["profit", "pnl", "p&l", "net", "résultat", "gain", "net profit", "net p&l", "net pnl", "profit net", "résultat net"]),
   }
   const warnings: string[] = []
   if (c.open < 0) warnings.push("Colonne de date introuvable (date, open time, entry time).")
@@ -113,7 +116,7 @@ function parseGeneric(r: string[][], tz: string, symbol: string): BtParse {
     const profit = c.profit >= 0 ? num(row[c.profit]) : null
     if (!openTime || (rv == null && profit == null)) { skipped++; continue }
     trades.push({
-      symbol: (c.symbol >= 0 && row[c.symbol] ? row[c.symbol] : symbol).toUpperCase(), side: sideOf(c.side >= 0 ? row[c.side] : "") ?? "long",
+      symbol: cleanSymbol(c.symbol >= 0 && row[c.symbol] ? row[c.symbol] : symbol), side: sideOf(c.side >= 0 ? row[c.side] : "") ?? "long",
       openTime, closeTime: c.close >= 0 ? dateOf(row[c.close], tz) : null, openPrice: c.entry >= 0 ? num(row[c.entry]) : null, closePrice: c.exit >= 0 ? num(row[c.exit]) : null,
       profit: profit ?? rv ?? 0, r: rv, runUp: null, drawdown: null,
     })

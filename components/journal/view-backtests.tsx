@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from "react"
 import { BACKTEST, BT_PERIODS } from "@/lib/terminal/backtest-verdict"
-import { backtestReport, compareToBacktest, enrich, expectedVsReal, groupBy, SESSIONS, summarize, type Row } from "@/lib/journal/analytics"
+import { backtestReport, btRows, compareToBacktest, enrich, expectedVsReal, groupBy, SESSIONS, slotStats, summarize, type Row, type Slot } from "@/lib/journal/analytics"
+import { HourHeat } from "./view-analysis"
 import type { ViewProps } from "./journal-app"
 import { Bars, Card, Empty, Groups, Histogram, LineChart, Modal, num, pct, pf, rr, Seg, tone, useJ, type BtRun } from "./ui"
 
@@ -108,8 +109,9 @@ function RunReport({ run, rows }: { run: BtRun; rows: Row[] }) {
   const { bt } = useJ()
   const [edit, setEdit] = useState(false)
   const rep = useMemo(() => backtestReport(run.trades), [run])
+  const heat = useMemo(() => btRows(run.trades), [run])
   const s = rep.stats
-  const [tab, setTab] = useState<"temps" | "contexte">("temps")
+  const [tab, setTab] = useState<"temps" | "contexte" | "heures">("heures")
   return (
     <div className="j-col" style={{ gap: 14 }}>
       <div className="j-between">
@@ -128,8 +130,20 @@ function RunReport({ run, rows }: { run: BtRun; rows: Row[] }) {
         <Card title="Courbe en R" style={{ flex: "3 1 440px" }}><LineChart label="Courbe du backtest" series={[{ values: [0, ...rep.curve.map((c) => c.equityR)], color: "#b48cff", fill: true }]} labels={rep.curve.length ? [rep.curve[0].date, rep.curve[rep.curve.length - 1].date] : undefined} /></Card>
         <Card title="Répartition des R" style={{ flex: "2 1 300px" }}><Histogram bins={rep.histogram} /></Card>
       </div>
-      <div className="j-flex"><Seg label="Découpage" value={tab} onChange={setTab} options={[["temps", "Années et mois"], ["contexte", "Sessions, jours, sens"]]} /></div>
-      {tab === "temps" ? (
+      <EdgeSlots rep={rep} run={run} rows={rows} />
+      <div className="j-flex"><Seg label="Découpage" value={tab} onChange={setTab} options={[["heures", "Heures et marchés"], ["contexte", "Sessions, jours, sens"], ["temps", "Années et mois"]]} /></div>
+      {tab === "heures" ? (
+        <div className="j-col" style={{ gap: 14 }}>
+          <Card title="Résultat par jour et heure d'ouverture (Paris)" sub="Le chiffre dans chaque case est le nombre de trades ; la couleur, le résultat en R"><HourHeat rows={heat} useR={rep.stats.useR} /></Card>
+          <div className="j-row">
+            <Card title="Par heure d'ouverture (Paris)" style={{ flex: "2 1 420px" }}><Groups groups={rep.byHour} min={20} /></Card>
+            <div className="j-col" style={{ flex: "1 1 300px", gap: 14 }}>
+              <Card title="Par type de marché"><Groups groups={rep.byMarket} min={20} /></Card>
+              <Card title="Par durée du trade"><Groups groups={rep.byDuration} min={20} empty="Pas d'heure de clôture dans ce fichier" /></Card>
+            </div>
+          </div>
+        </div>
+      ) : tab === "temps" ? (
         <div className="j-row">
           <Card title="Par année"><Groups groups={rep.byYear} min={20} /></Card>
           <Card title="R par mois" style={{ flex: "2 1 420px" }}><Bars label="R par mois" items={rep.byMonth.map((m) => ({ label: m.key, value: m.totalR ?? 0, title: `${m.key} : ${rr(m.totalR, 1)} · ${m.n} trades` }))} /></Card>
@@ -146,6 +160,37 @@ function RunReport({ run, rows }: { run: BtRun; rows: Row[] }) {
       {run.setup ? <Comparison run={run} rows={rows} /> : <div className="j-note">Relie ce backtest à un setup du journal (Réglages) pour le comparer à tes trades réels.</div>}
       {edit && <RunForm run={run} onClose={() => setEdit(false)} />}
     </div>
+  )
+}
+
+/** Où est l'edge : les meilleurs et les pires créneaux du backtest, avec ce que tes trades réels y font. */
+function EdgeSlots({ rep, run, rows }: { rep: ReturnType<typeof backtestReport>; run: BtRun; rows: Row[] }) {
+  const { best, worst, minN, tested } = rep.slots
+  const real = useMemo(() => rows.filter((x) => (!run.setup || x.t.setup === run.setup) && (!run.symbol || x.t.symbol === run.symbol)).map((x) => ({ ...x, symbol: x.t.symbol, side: x.t.side })), [rows, run])
+  const unit = rep.stats.useR ? "R" : "$"
+  const line = (g: Slot) => {
+    const m = slotStats(real, g)
+    const v = g.value
+    return (
+      <tr key={g.dim + g.key}>
+        <td><b>{g.key}</b><div className="j-sub">{g.dim}</div></td>
+        <td className="r mo">{g.n}</td>
+        <td className="r mo">{num(g.winRate, 0)} %</td>
+        <td className={`r mo ${v >= 0 ? "j-up" : "j-down"}`}>{v >= 0 ? "+" : ""}{num(v, 2)} {unit}</td>
+        <td className="r mo j-dim">{m && m.n ? `${m.n} trade${m.n > 1 ? "s" : ""} · ${m.useR && m.avgR != null ? `${m.avgR >= 0 ? "+" : ""}${num(m.avgR, 2)} R` : `${num(m.expectancy, 0)} $`}` : "aucun"}</td>
+      </tr>
+    )
+  }
+  const head = <thead><tr><th>Créneau</th><th className="r">Trades</th><th className="r">Réussite</th><th className="r">Moyenne par trade</th><th className="r">Mes trades réels</th></tr></thead>
+  if (!best.length && !worst.length) return <div className="j-note">Pas assez de trades pour classer les créneaux : il en faut au moins {minN} par créneau.</div>
+  return (
+    <Card title="Où est l'edge" sub={`${tested} créneaux testés (heure, session, killzone, jour, actif, marché, sens, durée, croisements) · seuls ceux avec au moins ${minN} trades sont classés`}>
+      <div className="j-row">
+        {best.length > 0 && <div style={{ flex: "1 1 460px", minWidth: 0 }}><div className="j-lb" style={{ marginBottom: 6 }}>Les plus rentables</div><div className="j-scroll"><table className="j-t" style={{ minWidth: 460 }}>{head}<tbody>{best.map(line)}</tbody></table></div></div>}
+        {worst.length > 0 && <div style={{ flex: "1 1 460px", minWidth: 0 }}><div className="j-lb" style={{ marginBottom: 6 }}>À éviter</div><div className="j-scroll"><table className="j-t" style={{ minWidth: 460 }}>{head}<tbody>{worst.map(line)}</tbody></table></div></div>}
+      </div>
+      <p className="j-note" style={{ margin: "10px 0 0" }}>Plus on teste de créneaux, plus certains paraissent bons par hasard. Considère un créneau comme fiable seulement s'il reste bon d'une année à l'autre, ou s'il est confirmé par tes trades réels.</p>
+    </Card>
   )
 }
 

@@ -9,7 +9,7 @@ import { Card, Dot, Empty, Groups, Histogram, num, rr, Seg, signed, usd, useJ } 
 const TONE = { up: "#2fd48a", down: "#ff6b73", warn: "#f5b546", info: "#5b9dff" }
 
 /** Carte de chaleur jour × heure (Paris). */
-function HourHeat({ rows, useR }: { rows: Row[]; useR: boolean }) {
+export function HourHeat({ rows, useR }: { rows: { net: number; r: number | null; hour: number; weekday: number }[]; useR: boolean }) {
   const cells = new Map<string, { n: number; v: number }>()
   for (const x of rows) { const k = `${x.weekday}-${x.hour}`; const c = cells.get(k) ?? { n: 0, v: 0 }; c.n++; c.v += useR ? x.r ?? 0 : x.net; cells.set(k, c) }
   const hours = [...new Set(rows.map((x) => x.hour))].sort((a, b) => a - b)

@@ -149,3 +149,18 @@ describe("import de backtest", () => {
     expect(rep.bySide.map((g) => g.key)).toEqual(["Achats", "Ventes"])
   })
 })
+
+describe("backtest : meilleurs créneaux", () => {
+  const mk = (n: number, symbol: string, hourUtc: number, r: number) =>
+    Array.from({ length: n }, (_, i) => ({ symbol, side: "Long", openTime: `2024-03-${String(1 + (i % 20)).padStart(2, "0")}T${String(hourUtc).padStart(2, "0")}:00:00Z`, closeTime: `2024-03-${String(1 + (i % 20)).padStart(2, "0")}T${String(hourUtc).padStart(2, "0")}:30:00Z`, profit: r * 100, r }))
+  it("classe les créneaux, ignore les échantillons faibles et type les marchés", async () => {
+    const { backtestReport, marketOf } = await import("@/lib/journal/analytics")
+    const rep = backtestReport([...mk(40, "XAUUSD", 8, 1), ...mk(40, "NAS100", 14, -0.5), ...mk(5, "EURUSD", 9, 3)])
+    expect(rep.slots.best[0].value).toBeGreaterThan(0)
+    expect(rep.slots.best.every((x) => x.n >= 30)).toBe(true)
+    expect(rep.slots.worst.some((x) => x.key === "NAS100")).toBe(true)
+    expect(rep.byMarket.map((g) => g.key)).toEqual(expect.arrayContaining(["Or et métaux", "Indices", "Forex"]))
+    expect(rep.byDuration[0].key).toBe("15 min à 1 h")
+    expect(marketOf("US30")).toBe("Indices"); expect(marketOf("GBPJPY")).toBe("Forex"); expect(marketOf("BTCUSD")).toBe("Crypto")
+  })
+})

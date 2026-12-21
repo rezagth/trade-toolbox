@@ -377,9 +377,11 @@ export function btRows(trades: BtTrade[], tz = "Europe/Paris") {
   return [...trades].sort((a, b) => ms(a.openTime) - ms(b.openTime)).map((t) => {
     const at = t.closeTime ?? t.openTime
     const p = localParts(at, tz), o = localParts(t.openTime, tz)
+    const dur = t.closeTime ? (ms(t.closeTime) - ms(t.openTime)) / 60000 : NaN
     return {
       net: round2(t.profit), r: t.r, win: t.profit > 0 || (t.r ?? 0) > 0, date: p.date, week: mondayOf(p.date), month: p.date.slice(0, 7), year: p.date.slice(0, 4),
       weekday: o.weekday, hour: o.hour, session: sessionOf(t.openTime), killzone: killzoneOf(t.openTime), symbol: t.symbol, side: t.side,
+      durationMin: Number.isFinite(dur) && dur >= 0 ? dur : null,
     }
   })
 }
@@ -397,8 +399,66 @@ export function backtestReport(trades: BtTrade[]) {
     byWeekday: groupBy(rows, (x) => WEEKDAYS[x.weekday], WEEKDAYS),
     bySide: groupBy(rows, (x) => (/short|sell|vente/i.test(x.side) ? "Ventes" : "Achats"), ["Achats", "Ventes"]),
     bySymbol: groupBy(rows, (x) => x.symbol),
+    byHour: groupBy(rows, (x) => hourLabel(x.hour), HOURS),
+    byMarket: groupBy(rows, (x) => marketOf(x.symbol), MARKETS),
+    byDuration: groupBy(rows, (x) => durationBucket(x.durationMin), DURATIONS),
+    slots: bestSlots(rows),
     histogram: rHistogram(rows.map((x) => x.r).filter((x): x is number => x != null)),
   }
+}
+
+
+const HOURS = Array.from({ length: 24 }, (_, h) => `${String(h).padStart(2, "0")} h`)
+const hourLabel = (h: number) => `${String(h).padStart(2, "0")} h`
+export const MARKETS = ["Forex", "Or et métaux", "Indices", "Crypto", "Autre"]
+
+/** Type de marché d'un symbole (Forex, métaux, indices, crypto). */
+export function marketOf(symbol: string) {
+  const s = symbol.toUpperCase().replace(/[^A-Z0-9]/g, "")
+  if (/^(XAU|XAG|XPT|XPD|GOLD|SILVER)/.test(s)) return "Or et métaux"
+  if (/^(BTC|ETH|SOL|XRP|LTC|ADA|DOGE)/.test(s)) return "Crypto"
+  if (/(NAS|NDX|US100|USTEC|US30|DJ|DOW|US500|SPX|SP500|GER|DE40|DE30|DAX|UK100|FTSE|JP225|NIK|FRA40|CAC|HK50|AUS200|ES|NQ|YM|RTY)/.test(s) && !/^[A-Z]{6}$/.test(s)) return "Indices"
+  if (/^[A-Z]{6}$/.test(s)) return "Forex"
+  return "Autre"
+}
+
+type SlotRow = { net: number; r: number | null; win: boolean; hour: number; weekday: number; session: string; killzone: string | null; symbol: string; side: string; durationMin: number | null }
+const sideLabel = (side: string) => (/short|sell|vente/i.test(side) ? "Ventes" : "Achats")
+
+/** Les dimensions testées pour trouver les meilleurs créneaux, avec la valeur de chaque trade. */
+export const SLOT_DIMS: { dim: string; of: (x: SlotRow) => string | null }[] = [
+  { dim: "Heure d'ouverture (Paris)", of: (x) => hourLabel(x.hour) },
+  { dim: "Session", of: (x) => x.session },
+  { dim: "Killzone", of: (x) => x.killzone },
+  { dim: "Jour", of: (x) => WEEKDAYS[x.weekday] },
+  { dim: "Actif", of: (x) => x.symbol },
+  { dim: "Type de marché", of: (x) => marketOf(x.symbol) },
+  { dim: "Sens", of: (x) => sideLabel(x.side) },
+  { dim: "Durée du trade", of: (x) => durationBucket(x.durationMin) },
+  { dim: "Session et actif", of: (x) => `${x.session} · ${x.symbol}` },
+  { dim: "Jour et session", of: (x) => `${WEEKDAYS[x.weekday]} · ${x.session}` },
+]
+
+export type Slot = Summary & { dim: string; key: string; value: number }
+
+/** Classe tous les créneaux (heure, session, jour, actif, croisements…) par R moyen par trade, en ignorant ceux qui ont trop peu de trades. */
+export function bestSlots(rows: SlotRow[], minN = 30) {
+  const all: Slot[] = []
+  for (const d of SLOT_DIMS) {
+    for (const g of groupBy(rows, d.of)) {
+      if (g.n < minN) continue
+      const value = g.useR && g.avgR != null ? g.avgR : g.expectancy
+      all.push({ ...g, dim: d.dim, value })
+    }
+  }
+  const sorted = [...all].sort((a, b) => b.value - a.value)
+  return { minN, best: sorted.filter((x) => x.value > 0).slice(0, 8), worst: sorted.filter((x) => x.value < 0).reverse().slice(0, 5), tested: all.length }
+}
+
+/** Les mêmes créneaux, mesurés sur tes trades réels (pour voir si tu trades là où le backtest est fort). */
+export function slotStats(rows: SlotRow[], slot: { dim: string; key: string }) {
+  const d = SLOT_DIMS.find((x) => x.dim === slot.dim)
+  return d ? summarize(rows.filter((x) => d.of(x) === slot.key)) : null
 }
 
 export type Verdict = "conforme" | "en retrait" | "décroche" | "au-dessus" | "échantillon faible"
