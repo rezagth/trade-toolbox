@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react"
 import { BACKTEST, BT_PERIODS } from "@/lib/terminal/backtest-verdict"
-import { backtestReport, btRows, compareToBacktest, enrich, expectedVsReal, groupBy, SESSIONS, slotStats, summarize, type Row, type Slot } from "@/lib/journal/analytics"
+import { backtestReport, btRows, coverage, shortDate, compareToBacktest, enrich, expectedVsReal, groupBy, SESSIONS, slotStats, summarize, type Row, type Slot } from "@/lib/journal/analytics"
 import { HourHeat } from "./view-analysis"
 import type { ViewProps } from "./journal-app"
 import { Bars, Card, Empty, Groups, Histogram, LineChart, Modal, num, pct, pf, postJson, rr, Seg, tone, useJ, type BtRun } from "./ui"
@@ -229,6 +229,53 @@ function BatchForm({ onClose }: { onClose: () => void }) {
   )
 }
 
+const canon = (sym: string) => Object.entries(ALIASES).find(([, a]) => a.includes(sym.toUpperCase()))?.[0] ?? sym.toUpperCase()
+const MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."]
+const fr = (d: string) => `${shortDate(d)} ${d.slice(0, 4)}`
+
+/** Ce que couvrent les backtests : jours, mois, marchés, et ce qu'il reste pour un jeu complet. */
+function Coverage({ trades }: { trades: BtRun["trades"] }) {
+  const cov = useMemo(() => coverage(trades.map((t) => ({ ...t, symbol: canon(t.symbol) })), Object.keys(BACKTEST)), [trades])
+  const [sym, setSym] = useState("")
+  const mx = Math.max(1, ...cov.years.flatMap((y) => MOIS.map((_, m) => cov.monthCount(sym || null, `${y}-${String(m + 1).padStart(2, "0")}`))))
+  const todo = cov.checks.filter((c) => !c.done)
+  return (
+    <Card title="Couverture : ce que tu as testé, ce qu'il reste" sub={`${cov.n} trades sur ${cov.days} jour${cov.days > 1 ? "s" : ""} de marché${cov.first ? `, du ${fr(cov.first)} au ${fr(cov.last!)}` : ""} · ${cov.checks.length - todo.length} critères sur ${cov.checks.length} remplis`}>
+      <div className="j-col" style={{ gap: 16 }}>
+        <div className="j-scroll"><table className="j-t" style={{ minWidth: 640 }}>
+          <thead><tr><th>Marché</th><th className="r">Trades</th><th className="r">Jours</th><th className="r">Mois</th><th>Années</th><th className="r">Du</th><th className="r">Au</th></tr></thead>
+          <tbody>{cov.markets.map((m) => (
+            <tr key={m.symbol}><td><b>{m.symbol}</b></td><td className="r mo">{m.n}</td><td className="r mo">{m.days}</td><td className="r mo">{m.months}</td><td className="mo">{m.years.join(" · ")}</td><td className="r mo j-dim">{fr(m.first)}</td><td className="r mo j-dim">{fr(m.last)}</td></tr>
+          ))}
+          {Object.keys(BACKTEST).filter((k) => !cov.markets.some((m) => m.symbol === k)).map((k) => <tr key={k}><td><b>{k}</b></td><td colSpan={6} className="j-down">Jamais testé</td></tr>)}</tbody>
+        </table></div>
+        <div>
+          <div className="j-between" style={{ marginBottom: 8 }}><div className="j-lb">Mois couverts (nombre de trades par mois)</div>
+            <select aria-label="Marché affiché" value={sym} onChange={(e) => setSym(e.target.value)} style={{ width: "auto" }}><option value="">Tous les marchés</option>{cov.markets.map((m) => <option key={m.symbol} value={m.symbol}>{m.symbol}</option>)}</select></div>
+          <div className="j-scroll"><div style={{ display: "grid", gridTemplateColumns: "48px repeat(12, minmax(34px, 1fr))", gap: 3, minWidth: 520 }}>
+            <div />{MOIS.map((m) => <div key={m} className="mo j-dim" style={{ fontSize: 10.5, textAlign: "center" }}>{m}</div>)}
+            {cov.years.flatMap((y) => [<div key={y} className="mo j-muted" style={{ fontSize: 12, alignSelf: "center" }}>{y}</div>, ...MOIS.map((_, m) => {
+              const n = cov.monthCount(sym || null, `${y}-${String(m + 1).padStart(2, "0")}`)
+              return <div key={`${y}${m}`} title={`${MOIS[m]} ${y} : ${n} trade${n > 1 ? "s" : ""}`} className="mo" style={{ height: 24, borderRadius: 4, display: "grid", placeItems: "center", fontSize: 10, background: n ? `rgba(180,140,255,${(0.2 + (n / mx) * 0.6).toFixed(2)})` : "#121317" }}>{n || ""}</div>
+            })])}
+          </div></div>
+        </div>
+        <div>
+          <div className="j-lb" style={{ marginBottom: 6 }}>Pour un backtest complet</div>
+          {cov.checks.map((c) => (
+            <div key={c.label + c.need} style={{ display: "flex", gap: 10, padding: "7px 0", borderTop: "1px solid #1b1d22", alignItems: "baseline" }}>
+              <span style={{ width: 16, color: c.done ? "var(--up)" : "var(--warn)" }}>{c.done ? "✓" : "○"}</span>
+              <div style={{ flex: 1, minWidth: 0 }}><b>{c.label}</b><div className="j-sub">{c.detail ?? ""}</div></div>
+              <div className="mo" style={{ fontSize: 12, textAlign: "right" }}><span className={c.done ? "j-up" : ""}>{c.have}</span><div className="j-dim" style={{ fontSize: 11 }}>objectif : {c.need}</div></div>
+            </div>
+          ))}
+        </div>
+        <p className="j-note" style={{ margin: 0 }}>Ces objectifs sont des repères pour un jeu varié (plusieurs marchés, régimes et saisons), pas une garantie statistique. Plus il y a de marchés et d'années différents, plus le résultat a de chances de tenir dans le temps.</p>
+      </div>
+    </Card>
+  )
+}
+
 /** Où est l'edge : les meilleurs et les pires créneaux du backtest, avec ce que tes trades réels y font. */
 function EdgeSlots({ rep, run, rows }: { rep: ReturnType<typeof backtestReport>; run: BtRun; rows: Row[] }) {
   const { best, worst, minN, tested } = rep.slots
@@ -322,6 +369,7 @@ export function BacktestsView(_: ViewProps) {
           </table></div>
         </section>
       )}
+      {all && allRun.trades.length > 0 && <Coverage trades={allRun.trades} />}
       {cur && cur.trades.length > 0 && <RunReport key={`${cur.id}${fSetup}${pool.length}`} run={cur} rows={rows} />}
       <Reference rows={rows} />
       {create && <RunForm run={null} onClose={() => setCreate(false)} />}

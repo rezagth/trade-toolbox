@@ -461,6 +461,63 @@ export function slotStats(rows: SlotRow[], slot: { dim: string; key: string }) {
   return d ? summarize(rows.filter((x) => d.of(x) === slot.key)) : null
 }
 
+// ─── Couverture d'un jeu de backtests ───────────────────────────────────────
+export const COVERAGE_TARGETS = { perMarket: 100, yearsPerMarket: 3, perWeekday: 20, perSession: 30, minSideShare: 0.3 }
+
+export type CoverageCheck = { label: string; have: string; need: string; done: boolean; detail?: string }
+
+/**
+ * Ce que couvrent les backtests : jours, mois, années, marchés, sessions, jours de semaine, sens, et ce qu'il manque pour un jeu « complet ».
+ * `wanted` : les marchés qu'on veut avoir testés. Les critères sont des repères, pas une garantie statistique.
+ */
+export function coverage(trades: BtTrade[], wanted: string[] = []) {
+  const rows = btRows(trades)
+  const nowYear = new Date().getFullYear()
+  const markets = new Map<string, typeof rows>()
+  for (const x of rows) markets.set(x.symbol, [...(markets.get(x.symbol) ?? []), x])
+  const list = [...markets.entries()].map(([symbol, rs]) => {
+    const dates = rs.map((x) => x.date).sort()
+    return {
+      symbol, n: rs.length, days: new Set(dates).size, first: dates[0], last: dates[dates.length - 1],
+      years: [...new Set(rs.map((x) => x.year))].sort(), months: new Set(rs.map((x) => x.month)).size,
+      sessions: new Set(rs.map((x) => x.session)).size, stats: summarize(rs),
+    }
+  }).sort((a, b) => b.n - a.n)
+  const cells = new Map<string, number>()
+  for (const x of rows) { const k = `${x.symbol}|${x.month}`; cells.set(k, (cells.get(k) ?? 0) + 1) }
+  const monthCount = (symbol: string | null, month: string) => (symbol ? cells.get(`${symbol}|${month}`) ?? 0 : [...markets.keys()].reduce((a, m) => a + (cells.get(`${m}|${month}`) ?? 0), 0))
+  const years = rows.map((x) => +x.year)
+  const y0 = years.length ? Math.min(...years) : nowYear, y1 = Math.max(nowYear, ...(years.length ? years : [nowYear]))
+  const yearList = Array.from({ length: y1 - y0 + 1 }, (_, i) => String(y0 + i))
+  const T = COVERAGE_TARGETS
+  const monthOfYear = Array.from({ length: 12 }, (_, m) => rows.filter((x) => +x.month.slice(5, 7) === m + 1).length)
+  const weekdays = WEEKDAYS.slice(0, 5).map((k, i) => ({ key: k, n: rows.filter((x) => x.weekday === i).length }))
+  const sessions = (["Asie", "Londres", "New York"] as const).map((k) => ({ key: k, n: rows.filter((x) => x.session === k).length }))
+  const buys = rows.filter((x) => !/short|sell|vente/i.test(x.side)).length
+  const checks: CoverageCheck[] = []
+  for (const w of wanted) {
+    const m = list.find((x) => x.symbol === w)
+    checks.push({ label: `${w} testé`, have: `${m?.n ?? 0} trades`, need: `${T.perMarket} trades`, done: (m?.n ?? 0) >= T.perMarket })
+  }
+  for (const m of list) {
+    if (wanted.includes(m.symbol)) continue
+    checks.push({ label: `${m.symbol} testé`, have: `${m.n} trades`, need: `${T.perMarket} trades`, done: m.n >= T.perMarket })
+  }
+  for (const m of list) checks.push({ label: `${m.symbol} sur plusieurs années`, have: `${m.years.length} année${m.years.length > 1 ? "s" : ""} (${m.years.join(", ")})`, need: `${T.yearsPerMarket} années différentes (régimes de marché variés)`, done: m.years.length >= T.yearsPerMarket })
+  const missingMonths = monthOfYear.map((n, i) => (n ? null : MONTHS[i])).filter(Boolean) as string[]
+  checks.push({ label: "Les 12 mois de l'année", have: `${12 - missingMonths.length} sur 12`, need: "12 sur 12 (saisonnalité)", done: !missingMonths.length, detail: missingMonths.length ? `Jamais testés : ${missingMonths.join(", ")}` : undefined })
+  const thinDays = weekdays.filter((d) => d.n < T.perWeekday)
+  checks.push({ label: "Les 5 jours de la semaine", have: weekdays.map((d) => `${d.key.slice(0, 3)}. ${d.n}`).join(" · "), need: `${T.perWeekday} trades par jour`, done: !thinDays.length, detail: thinDays.length ? `Trop peu : ${thinDays.map((d) => d.key.toLowerCase()).join(", ")}` : undefined })
+  const thinSessions = sessions.filter((d) => d.n < T.perSession)
+  checks.push({ label: "Les 3 sessions", have: sessions.map((d) => `${d.key} ${d.n}`).join(" · "), need: `${T.perSession} trades par session`, done: !thinSessions.length, detail: thinSessions.length ? `Trop peu : ${thinSessions.map((d) => d.key).join(", ")}` : undefined })
+  const share = rows.length ? Math.min(buys, rows.length - buys) / rows.length : 0
+  checks.push({ label: "Achats et ventes équilibrés", have: `${buys} achats · ${rows.length - buys} ventes`, need: `au moins ${T.minSideShare * 100} % de chaque`, done: share >= T.minSideShare })
+  return {
+    n: rows.length, days: new Set(rows.map((x) => x.date)).size, first: rows.map((x) => x.date).sort()[0] ?? null, last: rows.map((x) => x.date).sort().slice(-1)[0] ?? null,
+    markets: list, years: yearList, monthCount, monthOfYear, checks, score: checks.length ? checks.filter((c) => c.done).length / checks.length : 0,
+  }
+}
+
 export type Verdict = "conforme" | "en retrait" | "décroche" | "au-dessus" | "échantillon faible"
 
 /**

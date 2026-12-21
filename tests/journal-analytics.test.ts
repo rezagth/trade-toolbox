@@ -164,3 +164,18 @@ describe("backtest : meilleurs créneaux", () => {
     expect(marketOf("US30")).toBe("Indices"); expect(marketOf("GBPJPY")).toBe("Forex"); expect(marketOf("BTCUSD")).toBe("Crypto")
   })
 })
+
+describe("couverture des backtests", () => {
+  it("compte marchés, années, mois et liste ce qui manque", async () => {
+    const { coverage } = await import("@/lib/journal/analytics")
+    const t = (symbol: string, date: string, side = "Long") => ({ symbol, side, openTime: `${date}T10:00:00Z`, closeTime: `${date}T11:00:00Z`, profit: 10, r: 1 })
+    const c = coverage([t("XAUUSD", "2026-11-04"), t("XAUUSD", "2026-11-05", "Short"), t("XAUUSD", "2021-09-01"), t("EURUSD", "2026-01-02")], ["XAUUSD", "US500"])
+    expect(c.n).toBe(4); expect(c.days).toBe(4)
+    expect(c.markets.find((m) => m.symbol === "XAUUSD")!.years).toEqual(["2021", "2026"])
+    expect(c.checks.find((x) => x.label === "US500 testé")!.done).toBe(false)
+    expect(c.checks.find((x) => x.label === "XAUUSD sur plusieurs années")!.done).toBe(false)
+    expect(c.checks.find((x) => x.label === "Les 12 mois de l'année")!.detail).toContain("mars")
+    expect(c.monthCount("XAUUSD", "2026-11")).toBe(2); expect(c.monthCount(null, "2026-01")).toBe(1)
+    expect(c.score).toBeLessThan(1)
+  })
+})
