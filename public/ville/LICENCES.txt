@@ -1,0 +1,4 @@
+Personnages, vêtements, peaux et cheveux : MakeHuman (makehumancommunity.org), ressources publiées en CC0 1.0 (domaine public).
+Mouvements : base de capture de mouvement de l'université Carnegie Mellon (mocap.cs.cmu.edu), libre d'usage, conversion BVH de Bruce Hahne.
+  "The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217."
+Moteur 3D : three.js (threejs.org), licence MIT, regroupé dans three.js avec les modules utilisés.

@@ -20,6 +20,12 @@ async function fileToCsv(f: File): Promise<string> {
   return XLSX.utils.sheet_to_csv(wb.Sheets[name])
 }
 
+/** « journal-XAUUSD-oanda_·_2026-11-04_18-00-2026-12-21 » devient « XAUUSD · replay du 04/11/2026 ». */
+export function cleanName(raw: string) {
+  const m = raw.match(/^journal-([A-Za-z0-9]+)-[A-Za-z]+[_\s·.-]*(\d{4})-(\d{2})-(\d{2})[_\s](\d{2})-\d{2}/)
+  return m ? `${m[1].toUpperCase()} · replay du ${m[4]}/${m[3]}/${m[2]} ${m[5]}h` : raw
+}
+
 function RunForm({ run, onClose }: { run: BtRun | null; onClose: () => void }) {
   const { data, bt } = useJ()
   const [f, setF] = useState({ name: run?.name ?? "", setup: run?.setup ?? "", symbol: run?.symbol ?? "", timeframe: run?.timeframe ?? "", riskAmount: run?.riskAmount ? String(run.riskAmount) : "", notes: run?.notes ?? "", tz: "Europe/Paris" })
@@ -181,7 +187,7 @@ function BatchForm({ onClose }: { onClose: () => void }) {
     if (!fl) return
     setItems((o) => {
       const known = new Set(o.map((i) => `${i.file.name}${i.file.size}`))
-      return [...o, ...[...fl].filter((f) => /\.(csv|txt|xlsx?)$/i.test(f.name) && !known.has(`${f.name}${f.size}`)).map((file): BatchItem => ({ file, name: file.name.replace(/\.(csv|xlsx?|txt)$/i, ""), status: "attente" }))]
+      return [...o, ...[...fl].filter((f) => /\.(csv|txt|xlsx?)$/i.test(f.name) && !known.has(`${f.name}${f.size}`)).map((file): BatchItem => ({ file, name: cleanName(file.name.replace(/\.(csv|xlsx?|txt)$/i, "")), status: "attente" }))]
     })
   }
   const start = async () => {
@@ -332,7 +338,7 @@ function Reference({ rows }: { rows: Row[] }) {
 }
 
 export function BacktestsView(_: ViewProps) {
-  const { data } = useJ()
+  const { data, reload } = useJ()
   const [create, setCreate] = useState(false)
   const [sel, setSel] = useState<string | null>(null)
   const ids = new Set(data.accounts.filter((a) => !a.archived).map((a) => a.id))
@@ -340,6 +346,29 @@ export function BacktestsView(_: ViewProps) {
   const runs = data.backtests
   const [fSetup, setFSetup] = useState("")
   const [batch, setBatch] = useState(false)
+  const [picked, setPicked] = useState<Set<string>>(new Set())
+  const [bulkSetup, setBulkSetup] = useState("")
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const [bulkMsg, setBulkMsg] = useState<string | null>(null)
+  const togglePick = (id: string) => setPicked((o) => { const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id); return n })
+  const bulkUpdate = async (targets: BtRun[], patch: (r: BtRun) => { name?: string; setup?: string | null; symbol?: string | null }) => {
+    setBulkBusy(true); setBulkMsg(null)
+    let n = 0
+    try {
+      for (const r of targets) {
+        const p = patch(r)
+        const meta = { id: r.id, name: p.name ?? r.name, setup: p.setup !== undefined ? p.setup : r.setup, symbol: p.symbol !== undefined ? p.symbol : r.symbol, timeframe: r.timeframe, notes: r.notes, riskAmount: r.riskAmount }
+        if (meta.name === r.name && meta.setup === r.setup && meta.symbol === r.symbol) continue
+        await postJson("/api/journal", { action: "backtest.update", run: meta }); n++
+      }
+      await reload()
+      setBulkMsg(n ? `${n} backtest${n > 1 ? "s" : ""} mis à jour.` : "Rien à changer.")
+    } catch (e) { setBulkMsg(`Erreur : ${(e as Error).message}`) } finally { setBulkBusy(false) }
+  }
+  const tidy = () => bulkUpdate(runs, (r) => {
+    const syms = [...new Set(r.trades.map((t) => t.symbol.toUpperCase()))]
+    return { name: cleanName(r.name), symbol: r.symbol ?? (syms.length === 1 ? syms[0] : null) }
+  })
   const all = sel === ALL_ID
   const pool = useMemo(() => runs.filter((r) => !fSetup || r.setup === fSetup), [runs, fSetup])
   const allRun = useMemo<BtRun>(() => ({ id: ALL_ID, name: fSetup ? `Tous les backtests · ${fSetup}` : "Tous les backtests", setup: fSetup || null, symbol: null, timeframe: null, source: "csv", riskAmount: null, rMode: "file", notes: null, createdAt: "", trades: pool.flatMap((r) => r.trades) }), [pool, fSetup])
@@ -347,6 +376,16 @@ export function BacktestsView(_: ViewProps) {
   return (
     <div className="j-col" style={{ gap: 16 }}>
       <div className="j-between"><p className="j-note" style={{ margin: 0 }}>Importe tes backtests (TradingView ou CSV), analyse-les comme tes trades réels, et vérifie si ton exécution suit le backtest, setup par setup. La comparaison porte sur tous tes comptes actifs.</p><div className="j-flex"><button className="j-btn" onClick={() => setCreate(true)}>+ Un fichier</button><button className="j-btn pri" onClick={() => setBatch(true)}>+ Importer plusieurs fichiers</button></div></div>
+      {runs.length > 0 && (
+        <div className="j-flex" style={{ flexWrap: "wrap" }}>
+          <button className="j-btn" disabled={bulkBusy} onClick={tidy}>Nettoyer les noms et les actifs</button>
+          <label className="j-flex j-note">{picked.size ? `${picked.size} coché${picked.size > 1 ? "s" : ""} → setup` : "Coche des backtests → setup"}
+            <select aria-label="Setup à appliquer" value={bulkSetup} onChange={(e) => setBulkSetup(e.target.value)} style={{ width: "auto" }}><option value="">— choisir —</option>{data.setups.map((x) => <option key={x.id} value={x.name}>{x.name}</option>)}</select></label>
+          <button className="j-btn" disabled={bulkBusy || !picked.size || !bulkSetup} onClick={() => bulkUpdate(runs.filter((r) => picked.has(r.id)), () => ({ setup: bulkSetup }))}>Appliquer</button>
+          <button className="j-btn" onClick={() => setPicked(picked.size === runs.length ? new Set() : new Set(runs.map((r) => r.id)))}>{picked.size === runs.length ? "Tout décocher" : "Tout cocher"}</button>
+          {bulkMsg && <span className="j-note">{bulkMsg}</span>}
+        </div>
+      )}
       {runs.length > 1 && (
         <div className="j-flex" style={{ flexWrap: "wrap" }}>
           <button className={`j-btn${all ? " pri" : ""}`} onClick={() => setSel(all ? runs[0].id : ALL_ID)}>{all ? "Analyse globale ✓" : "Analyse globale de tous les backtests"}</button>
@@ -356,11 +395,12 @@ export function BacktestsView(_: ViewProps) {
       {!runs.length ? <Empty>Aucun backtest importé. Exporte la « Liste des trades » du testeur de stratégie TradingView, ou un CSV de ton moteur Python, puis relie-le au setup correspondant.</Empty> : (
         <section className="j-card" style={{ padding: 0, overflow: "hidden" }}>
           <div className="j-scroll"><table className="j-t" style={{ minWidth: 900 }}>
-            <thead><tr><th style={{ width: "26%" }}>Backtest</th><th style={{ width: "14%" }}>Setup</th><th className="r" style={{ width: "8%" }}>Trades</th><th className="r" style={{ width: "9%" }}>Réussite</th><th className="r" style={{ width: "10%" }}>Espérance</th><th className="r" style={{ width: "9%" }}>Fact. profit</th><th className="r" style={{ width: "11%" }}>R total</th><th className="r" style={{ width: "11%" }}>Drawdown</th></tr></thead>
+            <thead><tr><th style={{ width: "4%" }} /><th style={{ width: "24%" }}>Backtest</th><th style={{ width: "14%" }}>Setup</th><th className="r" style={{ width: "8%" }}>Trades</th><th className="r" style={{ width: "9%" }}>Réussite</th><th className="r" style={{ width: "10%" }}>Espérance</th><th className="r" style={{ width: "9%" }}>Fact. profit</th><th className="r" style={{ width: "11%" }}>R total</th><th className="r" style={{ width: "11%" }}>Drawdown</th></tr></thead>
             <tbody>{runs.map((r) => {
               const s = summarize(r.trades.map((t) => ({ net: t.profit, r: t.r })))
               return (
                 <tr key={r.id} data-click onClick={() => setSel(r.id)} style={!all && cur?.id === r.id ? { background: "#14161a" } : undefined}>
+                  <td onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Cocher ${r.name}`} checked={picked.has(r.id)} onChange={() => togglePick(r.id)} /></td>
                   <td><b>{r.name}</b><div className="j-dim" style={{ fontSize: 11.5 }}>{[r.symbol, r.timeframe].filter(Boolean).join(" · ") || "—"}</div></td>
                   <td className="j-muted">{r.setup ?? "—"}</td><td className="r mo">{s.n}</td><td className="r mo">{pct(s.winRate)}</td><td className={`r mo ${tone(s.avgR)}`}>{rr(s.avgR)}</td><td className="r mo">{pf(s.profitFactorR)}</td><td className={`r mo ${tone(s.totalR)}`}>{rr(s.totalR, 1)}</td><td className="r mo j-down">{rr(-(s.maxDDR ?? 0), 1)}</td>
                 </tr>
