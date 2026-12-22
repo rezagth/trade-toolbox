@@ -32,13 +32,13 @@ const recents = []
 const neuf = (l) => { const c = l.filter((x) => !recents.includes(x)), x = pick(c.length ? c : l); recents.push(x); if (recents.length > 14) recents.shift(); return x }
 
 export class Vie {
-  constructor(scene, monde, ui) {
-    this.s = scene; this.m = monde; this.ui = ui; this.gens = []; this.scenes = []; this.fil = []; this.seq = 0; this.c = { resultat: 0, stress: 0.1, choc: 0, geo: 0, robot: 0, raisons: [], titre: "Calme" }; this.h = 12; this.jour = ""; this.ouvre = true; this.tDir = 2; this.focus = null; this.silence = 0
-    const L = monde.lieux; this.sieges = (k) => (k === "dir" ? L.dir : k === "accueil" ? L.accueil : typeof k === "number" ? L.postes[k] : k?.[0] === "l" ? L.lab[+k.slice(1)] : k?.[0] === "r" ? L.risque[+k.slice(1)] : null); this.pris = new Map()
+  constructor(scene, monde, ui, o = {}) {
+    this.s = new T.Group(); this.s.name = "gens"; scene.add(this.s); this.o = o; this.site = o.site ?? null; this.points = monde.lieux; this.m = monde; this.ui = ui; this.gens = []; this.scenes = []; this.fil = []; this.seq = 0; this.c = { resultat: 0, stress: 0.1, choc: 0, geo: 0, robot: 0, raisons: [], titre: "Calme" }; this.h = 12; this.jour = ""; this.ouvre = true; this.tDir = 2; this.focus = null; this.silence = 0
+    const L = monde.lieux; this.sieges = (k) => (k === "dir" ? L.dir : k === "accueil" ? L.accueil : typeof k === "number" ? L.postes[k] ?? null : k?.[0] === "l" ? L.lab[+k.slice(1)] : k?.[0] === "r" ? L.risque[+k.slice(1)] : null); this.pris = new Map()
     let mem = {}; try { mem = JSON.parse(localStorage.getItem(CLE) ?? "{}") } catch { /* stockage indisponible */ } this.rel = mem.rel ?? {}
-    for (const e of EQUIPE) this.ajoute(e, false)
-    for (const [i, [id, t]] of PASSANTS.entries()) this.ajoute({ id, nom: "Passant", role: "Dans la rue", eq: "rue", teinte: t, taille: 0.95 + ((i * 7) % 10) / 80, car: { nerf: 0.3, doux: 0.5 }, h: [0, 24] }, true)
-    this.par = Object.fromEntries(this.gens.filter((p) => !p.passant).map((p) => [p.nom, p]))
+    for (const e of o.equipe ?? EQUIPE) this.ajoute(e, false)
+    if (!this.site) for (const [i, [id, t]] of PASSANTS.entries()) this.ajoute({ id, nom: "Passant", role: "Dans la rue", eq: "rue", teinte: t, taille: 0.95 + ((i * 7) % 10) / 80, car: { nerf: 0.3, doux: 0.5 }, h: [0, 24] }, true)
+    this.par = Object.fromEntries(this.gens.filter((p) => !p.passant).map((p) => [p.nom, p])); this.toi = this.par.Toi ?? null
     const def = (a, b, v) => { if (this.rel[this.k(a, b)] == null) this.rel[this.k(a, b)] = v }; def("Karim", "Marcus", -0.45); def("David", "Tom", 0.7); def("Nadia", "Julie", 0.75); def("Hugo", "Inès", 0.5); def("Wei", "Noah", 0.4); def("Samuel", "Léa", 0.4); def("Toi", "Claire", 0.35); def("Bill", "Monika", 0.6); def("Luca", "Ivan", -0.15)
   }
   k(a, b) { return a < b ? `${a}|${b}` : `${b}|${a}` }
@@ -48,15 +48,16 @@ export class Vie {
     const b = new Person(e.id, { tint: e.teinte, scale: e.taille ?? 1, name: e.nom }), p = { ...e, b, passant, zone: "rue", x: 0, z: 0, ry: 0, y: SOL, cache: true, val: 0, str: 0.1, act: null, r: null, attend: 0, q: null, dit: "", rate: 0.9 + hasard() * 0.2, h: e.h, homme: !!b.m.male }
     b.p = p; b.g.visible = false; this.s.add(b.g); this.gens.push(p); return p
   }
-  note(txt, qui = null, ton = "") { this.fil.unshift({ n: ++this.seq, h: this.h, txt, qui, ton }); this.fil.length = Math.min(this.fil.length, 60); this.ui?.fil?.() }
+  note(txt, qui = null, ton = "") { this.fil.unshift({ n: this.ui?.n?.() ?? ++this.seq, h: this.h, txt, qui, ton }); this.fil.length = Math.min(this.fil.length, 60); this.ui?.fil?.() }
 
   // ─── Emploi du temps ─────────────────────────────────────────────────────
   nouveauJour(cle, dow) {
-    this.jour = cle; this.ouvre = dow > 0 && dow < 6 && !FERIES.has(cle)
+    this.jour = cle; this.dow = dow; this.ouvre = dow > 0 && dow < 6 && !FERIES.has(cle)
     for (const p of this.gens) {
-      if (p.passant) { p.plan = []; continue }
+      if (p.passant) { p.plan = []; continue } if (p.vire) { p.plan = [[0, "maison"]]; continue }
       const r = graine(cle + p.nom), j = (a) => (r() - 0.5) * a; p.vie = p.nom === "Toi" ? { x: "", v: 0 } : VIE[Math.floor(r() * VIE.length)]; const [a, b] = p.h, nuit = b < a, L = []
       if (p.nom === "Bill") L.push([0, "poste"], [2, "ronde"], [2.4, "poste"], [4.5, "ronde"], [4.9, "poste"], [b, "maison"], [a, "poste"], [20.5, "ronde"], [21, "poste"], [23, "ronde"], [23.4, "poste"])
+      else if (this.site) { L.push([0, "maison"]); if (this.ouvre) { const a = p.h[0] + j(0.7), z = p.h[1] + j(0.9), c1 = 10.4 + r() * 1.4, c2 = 14 + r() * 2; L.push([a, "poste"], [c1, "pause"], [c1 + 0.25, "poste"], [12 + r() * 1.3, "pause"], [13.4 + r() * 0.3, "poste"], [c2, "pause"], [c2 + 0.22, "poste"], [z, "maison"]) } }
       else if (!this.ouvre) { L.push([0, "maison"]); if (p.nom === "Wei" && dow === 6) L.push([10, "poste"], [14, "maison"]) }
       else if (p.nom === "Monika") L.push([0, "maison"], [a, "menage"], [20.3, "pause"], [20.6, "menage"], [b, "maison"])
       else {
@@ -73,7 +74,7 @@ export class Vie {
   /** Place tout le monde directement à l'heure donnée (chargement, changement d'heure). */
   placer() {
     for (const s of [...this.scenes]) this.finScene(s); this.pris.clear(); this.ui?.efface?.()
-    for (const p of this.gens) { p.r = null; p.dit = ""; p.ditT = 0; p.b.talking = 0; p.expr = null; p.fait = null; p.b.look = null; p.b.noRoot = false; p.b.curl = 0.35; p.chemin = null; p.assis = null; p.attend = 0; p.pause = 0; if (p.passant) { const c = this.pointRue(); Object.assign(p, { zone: "rue", x: c[0], z: c[1], act: "rue" }); this.pose(p); this.montre(p, hasard() < this.densiteRue()); p.r = this.rue(p); continue } p.act = this.prevu(p); p.r = this.routine(p, true); p.saut = true; let n = 0; while (p.saut && n++ < 60) this.avance(p); p.saut = false }
+    for (const p of this.gens) { if (p.joueur) { p.scene = null; p.act = this.prevu(p); continue } p.occupe = null; p.r = null; p.dit = ""; p.ditT = 0; p.b.talking = 0; p.expr = null; p.fait = null; p.b.look = null; p.b.noRoot = false; p.b.curl = 0.35; p.chemin = null; p.assis = null; p.attend = 0; p.pause = 0; if (p.passant) { const c = this.pointRue(); Object.assign(p, { zone: "rue", x: c[0], z: c[1], act: "rue" }); this.pose(p); this.montre(p, hasard() < this.densiteRue()); p.r = this.rue(p); continue } p.act = this.prevu(p); p.r = this.routine(p, true); p.saut = true; let n = 0; while (p.saut && n++ < 60) this.avance(p); p.saut = false }
   }
   densiteRue() { const h = this.h; return h < 5.5 ? 0.12 : h < 7 ? 0.45 : h < 20 ? 1 : h < 23 ? 0.6 : 0.3 }
   pointRue() { const R = [[-70, -36, 9.4, 11], [-20, 20, 9.4, 10.4], [32, 70, 9.4, 11], [-60, 60, 22.6, 24.4], [-15, 15, 26, 27.5], [-1.5, 1.5, 28, 36], [-12, -4, 40, 42]], [a, b, c, d] = pick(R); return [a + hasard() * (b - a), c + hasard() * (d - c)] }
@@ -90,6 +91,7 @@ export class Vie {
   *dors(t) { let r = t; while (r > 0) r -= yield 0 }
   *vers(p, zone, x, z, o = {}) {
     if (p.saut) { this.leve(p); Object.assign(p, { zone, x, z }); if (o.ry != null) p.ry = o.ry; this.montre(p, true); this.pose(p); return }
+    if (p.cache && this.site) { const A = this.m.lieux.ascenseur; Object.assign(p, { zone: 1, x: A.x + (hasard() - 0.5) * 2.4, z: A.zf - 0.1, ry: 0 }); this.pose(p); this.montre(p, true) }
     if (p.cache) { const L = this.m.lieux, sortie = zone === "rue" ? pick([[-70, 10.2], [70, 10.2], L.metro]) : pick([[-46, 10.4], [46, 10.4], L.metro, [-30, 23.4]]); Object.assign(p, { zone: "rue", x: sortie[0] + hasard(), z: sortie[1], ry: 0 }); this.pose(p); this.montre(p, true) }
     if (p.assis) { this.leve(p); yield* this.dors(0.35) }
     const P = this.m.lieux.porte, A = this.m.lieux.ascenseur
@@ -100,7 +102,7 @@ export class Vie {
     }
     yield* this.marche(p, zone, x, z, o); if (o.exact) yield* this.droit(p, x, z, zone); if (o.ry != null) yield* this.tourne(p, o.ry)
   }
-  *lift(p, f, A, o) { const x = A.x + (hasard() > 0.5 ? 1.2 : -1.2); yield* this.marche(p, p.zone, x + (hasard() - 0.5) * 0.7, Z0 + 3.2, o); yield* this.tourne(p, Math.PI); p.b.play("idleD"); yield* this.dors(0.8 + hasard() * 1.2); this.montre(p, false); p.b.g.visible = false; p.ascenseur = true; yield* this.dors(1.6 + Math.abs(f - p.zone) * 1.1); p.ascenseur = false; p.zone = f; p.x = x; p.z = Z0 + 3.1; p.ry = 0; this.pose(p); this.montre(p, true) }
+  *lift(p, f, A, o) { const x = A.x + (hasard() > 0.5 ? 1.2 : -1.2); yield* this.marche(p, p.zone, x + (hasard() - 0.5) * 0.7, A.zf ?? Z0 + 3.2, o); yield* this.tourne(p, Math.PI); p.b.play("idleD"); yield* this.dors(0.8 + hasard() * 1.2); this.montre(p, false); p.b.g.visible = false; p.ascenseur = true; yield* this.dors(1.6 + Math.abs(f - p.zone) * 1.1); p.ascenseur = false; p.zone = f; p.x = x; p.z = (A.zf ?? Z0 + 3.2) - 0.1; p.ry = 0; this.pose(p); this.montre(p, true) }
   *droit(p, x, z, zone) { yield* this.suit(p, [[x, z]], {}, () => { if (p.zone !== zone) { p.zone = zone } }); p.zone = zone }
   *marche(p, zone, x, z, o) { const c = chemin(this.m.zones[zone], p.x, p.z, x, z); yield* this.suit(p, c, o) }
   *suit(p, pts, o = {}, apres) {
@@ -122,12 +124,12 @@ export class Vie {
   // ─── Activités ───────────────────────────────────────────────────────────
   *routine(p, direct) {
     const a = p.act, L = this.m.lieux
-    if (a === "maison") { if (!p.cache) { if (p.saut) { this.montre(p, false); this.leve(p); p.saut = false; yield 0 } else { if (!p.passant && p.zone !== "rue") this.note(`${p.nom} quitte le bureau`, p); yield* this.vers(p, "rue", ...pick([[-70, 10], [70, 10.3], L.metro, [-60, 23.6]])); this.montre(p, false) } } p.saut = false; for (;;) yield* this.dors(20) }
+    if (a === "maison") { if (!p.cache) { if (p.saut) { this.montre(p, false); this.leve(p); p.saut = false; yield 0 } else { if (!p.passant && p.zone !== "rue" && p !== this.toi) this.note(`${p.nom} quitte le bureau`, p); if (this.site) { yield* this.vers(p, 1, L.ascenseur.x + (hasard() - 0.5) * 2, L.ascenseur.zf, { ry: Math.PI }); yield* this.dors(1.2) } else yield* this.vers(p, "rue", ...pick([[-70, 10], [70, 10.3], L.metro, [-60, 23.6]])); this.montre(p, false) } } p.saut = false; for (;;) yield* this.dors(20) }
     if (!direct && p.cache && !p.passant && a === "poste") this.note(`${p.nom} arrive au bureau`, p)
-    if (a === "poste") { const s = this.sieges(p.poste); if (!s) return; yield* this.siege(p, s); p.saut = false; for (;;) yield* this.travail(p, s) }
+    if (a === "poste") { const s = this.sieges(p.poste); if (!s) { yield* this.vers(p, 1, ...pick(L.spots ?? [[-4, 6.2], [2, 6.2]])); p.saut = false; for (;;) { p.b.play(pick(["idleA", "idleC"])); yield* this.dors(9) } } yield* this.siege(p, s); p.saut = false; for (;;) yield* this.travail(p, s) }
     if (a === "reunion") { const s = L.reunion.includes(p.assis) ? p.assis : L.reunion.find((q) => !this.pris.has(q)); if (s) { yield* this.siege(p, s, "sitTalk"); p.saut = false; p.b.look = p.nom === "Nadia" ? null : () => this.par.Nadia?.b.headPos(new V()) ?? new V(10.6, 11, -8); for (;;) { yield* this.dors(6 + hasard() * 6); p.b.play(hasard() > 0.6 ? "sitTalk" : "sitA") } } }
     if (a === "dejeuner") { const s = L.sieges.includes(p.assis) ? p.assis : pick(L.sieges.filter((q) => !this.pris.has(q))); if (s) { if (!p.saut && !p.assis) { yield* this.vers(p, 0, 11.5 + hasard() * 3, -6.6, { ry: Math.PI }); yield* this.dors(3 + hasard() * 3) } yield* this.siege(p, s, "sitTalk"); p.saut = false; for (;;) { yield* this.dors(8); p.b.play(pick(["sitTalk", "sitA"])) } } }
-    if (a === "pause") { yield* this.vers(p, 1, 13.4 + hasard() * 2, -7.6 + hasard() * 0.8, { ry: Math.PI }); if (!p.saut) yield* this.dors(3); yield* this.vers(p, 1, 13.3 + hasard() * 2, -6.6 + hasard() * 2.4, { ry: hasard() * 6 }); p.saut = false; p.gobelet = true; for (;;) { yield* this.joue(p, "drink"); p.b.play(pick(["idleA", "idleC", "idleD"])); yield* this.dors(5 + hasard() * 7) } }
+    if (a === "pause") { if (L.pause) { const c = pick(L.pause); yield* this.vers(p, 1, c[0] + (hasard() - 0.5) * 3, c[1] + 1.4, { ry: 0 }); if (!p.saut) yield* this.dors(3); yield* this.vers(p, 1, c[0] + (hasard() - 0.3) * 4, c[1] - 0.8 + hasard() * 1.4, { ry: hasard() * 6 }) } else { yield* this.vers(p, 1, 13.4 + hasard() * 2, -7.6 + hasard() * 0.8, { ry: Math.PI }); if (!p.saut) yield* this.dors(3); yield* this.vers(p, 1, 13.3 + hasard() * 2, -6.6 + hasard() * 2.4, { ry: hasard() * 6 }) } p.saut = false; p.gobelet = true; for (;;) { yield* this.joue(p, "drink"); p.b.play(pick(["idleA", "idleC", "idleD"])); yield* this.dors(5 + hasard() * 7) } }
     if (a === "toit") { yield* this.vers(p, 4, -7 + hasard() * 9, 0.5 + hasard() * 4.5, { ry: (hasard() - 0.5) * 1.6 }); p.saut = false; for (;;) { p.b.play(pick(["idleA", "idleB", "idleC"])); yield* this.dors(8 + hasard() * 9); if (hasard() > 0.5) { this.parle(p, neuf(APPELS.perso), "calme"); yield* this.joue(p, "phoneR", 6) } } }
     if (a === "dehors") { const b = pick(L.bancs); yield* this.vers(p, "rue", b[0] + (hasard() - 0.5) * 3, b[1] + (b[1] < 30 ? 1.3 : 0) + (hasard() - 0.5), { ry: hasard() * 6 }); p.saut = false; for (;;) { p.b.play(pick(["idleA", "idleC"])); yield* this.dors(12); if (hasard() > 0.6) yield* this.joue(p, "phoneL", 9) } }
     if (a === "bar") { const t = pick(L.tablesBar), u = hasard() * 6.28; yield* this.vers(p, "rue", L.bar.x + t[0] + Math.cos(u) * 0.95, L.bar.z + t[1] + Math.sin(u) * 0.95, { ry: Math.atan2(-Math.cos(u), -Math.sin(u)) }); p.saut = false; p.gobelet = true; for (;;) { p.b.play(pick(["idleA", "idleC", "idleD"])); yield* this.dors(5 + hasard() * 6); yield* this.joue(p, hasard() > 0.7 ? "laugh2" : "drink") } }
@@ -155,7 +157,7 @@ export class Vie {
   possible(sc) { const c = this.c, j = D.journal, sim = c.simule; switch (sc.besoin) { case "mouv": return !!c.mouv || (D.cours ?? []).some((q) => Math.abs(q.pct ?? 0) > 0.15); case "journal": return sim || !!(j && (j.n || j.nSem)); case "perte": return c.resultat < -0.3; case "gain": return c.resultat > 0.15; case "annonce": return !!c.annonce; case "sorti": return !!c.sorti; case "news": return !sim && !!D.news?.length; case "robotmal": return c.robot < -0.25; default: return true } }
 
   // ─── Le directeur : choisit qui se parle, où et de quoi ──────────────────
-  libre(p) { return !p.cache && !p.scene && !p.passant && !p.chemin && ["poste", "pause", "bar", "dejeuner", "toit", "dehors", "ronde", "menage"].includes(p.act) && !p.ascenseur }
+  libre(p) { return !p.cache && !p.scene && !p.passant && !p.joueur && !p.vire && !p.occupe && ["poste", "pause", "bar", "dejeuner", "toit", "dehors", "ronde", "menage"].includes(p.act) && !p.ascenseur }
   directeur(dt) {
     this.tDir -= dt; if (this.tDir > 0) return; const c = this.c, vif = c.stress + Math.abs(c.resultat); this.tDir = 2.2 + hasard() * (6 - Math.min(3.5, vif * 2.4))
     if (this.scenes.length >= 3 + Math.round(vif * 1.5)) return
@@ -175,7 +177,7 @@ export class Vie {
   tire(l, w) { const W = l.map((p) => Math.max(0.01, w(p))); let r = hasard() * W.reduce((a, b) => a + b, 0); for (let i = 0; i < l.length; i++) if ((r -= W[i]) <= 0) return l[i]; return l[0] }
   /** Endroit dégagé pour une conversation debout ou une dispute, à l'étage de B. */
   place(zone, b) {
-    const S = { 0: [[-1, 4.4], [1.5, -3.2], [-11, 2.6]], 1: [[-3.4, 6.35], [3.2, 6.3], [-13.2, 1.6], [-13.4, -2.4], [8.2, 5.6], [8, -6.2], [-4, -7]], 2: [[-13, 0.3], [0.6, 5.2], [1, -5.6], [-7, 6]], 3: [[-1.8, 1.4], [2.6, 0.2], [-10, 4.8], [-1.5, -4]], 4: [[-4, 3.2], [1, 4.4]], rue: [[-6, 10.2], [6, 10.2], [-7, 27.2], [7.4, 27.2], [-37, 27.2]] }[zone]
+    const S = this.points.spots ?? { 0: [[-1, 4.4], [1.5, -3.2], [-11, 2.6]], 1: [[-3.4, 6.35], [3.2, 6.3], [-13.2, 1.6], [-13.4, -2.4], [8.2, 5.6], [8, -6.2], [-4, -7]], 2: [[-13, 0.3], [0.6, 5.2], [1, -5.6], [-7, 6]], 3: [[-1.8, 1.4], [2.6, 0.2], [-10, 4.8], [-1.5, -4]], 4: [[-4, 3.2], [1, 4.4]], rue: [[-6, 10.2], [6, 10.2], [-7, 27.2], [7.4, 27.2], [-37, 27.2]] }[zone]
     const occ = (s) => this.scenes.some((q) => q.zone === zone && Math.hypot(q.x - s[0], q.z - s[1]) < 2.6) || this.gens.some((p) => !p.cache && !p.scene && p.zone === zone && !p.assis && Math.hypot(p.x - s[0], p.z - s[1]) < 1); return S.filter((s) => !occ(s)).sort((s, t) => Math.hypot(s[0] - b.x, s[1] - b.z) - Math.hypot(t[0] - b.x, t[1] - b.z))[0]
   }
   lance(sc, [a, b]) {
@@ -209,7 +211,7 @@ export class Vie {
     for (const p of [a, b]) {
       p.scene = null; p.b.look = null; p.b.talking = 0; p.fait = null
       if (p.repere) { const r = p.b.root, c = Math.cos(p.ry), n = Math.sin(p.ry), k = p.b.g.scale.x; p.x += (r.x * c + r.z * n) * k; p.z += (-r.x * n + r.z * c) * k; const f = new V(0, 0, 1).applyQuaternion(p.b.cur[0]); p.ry += Math.atan2(f.x, f.z); p.repere = false; p.b.play("idleD", { fade: 0.5 }); p.b.rootSnap.x = p.b.rootSnap.z = 0; const inv = new T.Quaternion().setFromAxisAngle(new V(0, 1, 0), -Math.atan2(f.x, f.z)); p.b.snap[0].premultiply(inv); this.pose(p) }
-      if (!p.assis) p.b.noRoot = false; const parti = joue && sc.dispute && p === b && hasard() < 0.6
+      if (!p.assis) p.b.noRoot = false; const parti = joue && sc.dispute && p === b && hasard() < 0.6 && !this.site
       p.r = parti ? this.claque(p) : this.routine(p)
     }
   }
@@ -217,21 +219,34 @@ export class Vie {
 
   // ─── Boucle ──────────────────────────────────────────────────────────────
   avance(p, dt = 0.016) { if (!p.r) p.r = p.passant ? this.rue(p) : this.routine(p); const x = p.r.next(dt); if (x.done) p.r = null }
-  moments() { const t = this.h, av = this.hAvant ?? t; this.hAvant = t; if (!this.ouvre || Math.abs(t - av) > 0.2) return; const passe = (x) => av < x && t >= x; const S = this.par.Samuel; if (passe(9.5) || passe(16)) { const o = t < 12; this.note(o ? "La cloche sonne : New York ouvre" : "La cloche sonne : New York ferme", null, "cloche"); this.ui?.cloche?.(); if (S && this.libre(S)) this.lance(SCENES.find((s) => s.t === (o ? "ouverture" : "cloture")), [S, this.tire(this.gens.filter((q) => q !== S && this.libre(q) && q.zone === 1), () => 1) ?? this.par.Marcus]) } }
+  moments() { const t = this.h, av = this.hAvant ?? t; this.hAvant = t; if (!this.ouvre || Math.abs(t - av) > 0.2) return; const passe = (x) => av < x && t >= x, [ho, hf] = this.o.bourse ?? [9.5, 16], v = this.o.nomVille ?? "New York", S = this.par.Samuel ?? this.gens.find((q) => q.eq === "salle" && this.libre(q)); if (passe(ho) || passe(hf)) { const o = Math.abs(t - ho) < Math.abs(t - hf); this.note(o ? `La cloche sonne : ${v} ouvre` : `La cloche sonne : ${v} ferme`, null, "cloche"); this.ui?.cloche?.(); if (S && this.libre(S) && this.gens.some((q) => q !== S && this.libre(q) && q.zone === 1)) this.lance(SCENES.find((s) => s.t === (o ? "ouverture" : "cloture")), [S, this.tire(this.gens.filter((q) => q !== S && this.libre(q) && q.zone === 1), () => 1) ?? this.gens.find((q) => q !== S && !q.cache && !q.passant) ?? S]) } }
   pas(dt, camera) {
     this.tps = (this.tps ?? 0) + dt; const c = this.c; this.moments(); if (this.fache) this.fache.t -= dt
     this.scenesPas(dt); this.directeur(dt); const cp = camera.position
     for (const p of this.gens) {
       // Humeur : vie perso + résultat du fonds + fatigue, avec le tempérament de chacun
       if (!p.passant) { const n = p.car.nerf, cible = borne((p.vie?.v ?? 0) * 0.7 + c.resultat * (0.45 + n * 0.4) + (["Wei", "Noah", "Sofia"].includes(p.nom) ? c.robot * 0.6 : 0) - c.geo * (p.nom === "Adam" ? 0.35 : 0.1), -1, 1), st = borne(c.stress * (0.55 + n * 0.8), 0, 1); p.val += (cible - p.val) * dt * 0.018; p.str += (st - p.str) * dt * 0.03
-        const act = this.prevu(p); if (act !== p.act && !p.scene) { p.act = act; p.gobelet = false; p.b.look = null; p.b.curl = 0.35; p.r = this.routine(p) } if (p.temoin > 0 && (p.temoin -= dt) <= 0) p.b.look = null }
+        const act = this.prevu(p); if (p.joueur || p.occupe) { p.act = act } else if (act !== p.act && !p.scene) { p.act = act; p.gobelet = false; p.b.look = null; p.b.curl = 0.35; p.r = this.routine(p) } if (p.temoin > 0 && (p.temoin -= dt) <= 0) p.b.look = null }
       else if (hasard() < dt * 0.02) { const v = this.gens.filter((q) => q.passant && !q.cache).length / PASSANTS.length; if (p.cache && v < this.densiteRue()) { p.r = this.rue(p) } else if (!p.cache && v > this.densiteRue() + 0.1 && cp.distanceTo(p.b.g.position) > 30) this.montre(p, false), (p.r = (function* () { for (;;) yield 0 })()) }
-      this.avance(p, dt); if (p.ditT > 0 && (p.ditT -= dt) <= 0) { p.b.talking = 0; p.dit = "" } if (p.cache) continue
+      if (p.joueur) this.pilote?.(p, dt); else if (p.occupe) { if (p.occupe.tick) p.occupe.tick(p, dt) } else this.avance(p, dt); if (p.ditT > 0 && (p.ditT -= dt) <= 0) { p.b.talking = 0; p.dit = "" } if (p.cache) continue
       // Visage
       const m = p.b.mood, e = p.expr; if (e && (e.t -= dt) <= 0) p.expr = null; m.smile = e?.k === "smile" ? e.v : Math.max(0, p.val) * 0.55; m.angry = e?.k === "angry" ? e.v : Math.max(0, p.str - 0.4) * 0.8; m.sad = e?.k === "sad" ? e.v : Math.max(0, -p.val - 0.2) * 0.9; p.b.stress = p.str * 2
-      const d = cp.distanceTo(p.b.g.position); p.d = d; const lod = d < 15 ? 0 : d < 42 ? 1 : 2; p.b.setLod(lod); p.b.mesh.castShadow = d < 60; p.sk = (p.sk ?? 0) + dt; const pasMin = d < 26 ? 0 : d < 60 ? 0.033 : 0.066; if (p.sk >= pasMin) { p.b.update(p.sk, d < 34); p.sk = 0 }
+      const d = cp.distanceTo(p.b.g.position); p.d = d; const lod = d < 15 ? 0 : d < 42 ? 1 : 2; p.b.setLod(lod); p.b.mesh.castShadow = d < 60; if (p.joueur) p.b.mesh.castShadow = true; p.sk = (p.sk ?? 0) + dt; const pasMin = d < 26 ? 0 : d < 60 ? 0.033 : 0.066; if (p.sk >= pasMin) { p.b.update(p.sk, d < 34); p.sk = 0 }
     }
   }
+  /** Prend ou rend le contrôle du personnage du joueur. */
+  prend(p, on) {
+    if (on) { if (p.scene) this.finScene(p.scene); if (p.cache) { const L = this.m.lieux, d = L.dir; const [x, z] = L.bureau ?? [d.x + 1.6, d.z + 3.4]; Object.assign(p, { zone: this.site ? 1 : 3, x, z, ry: 0 }) } else if (p.assis) { const s = p.assis; this.leve(p); const c = this.degage(s.f, s.x - Math.sin(s.ry) * 0.9, s.z - Math.cos(s.ry) * 0.9); p.x = c[0]; p.z = c[1]; p.zone = s.f } p.r = null; p.joueur = true; p.fait = null; p.ascenseur = false; p.b.noRoot = false; p.b.hands = null; p.b.look = null; this.pose(p); this.montre(p, true); p.b.play("idleD", { fade: 0.3 }) }
+    else { p.joueur = false; p.act = this.prevu(p); p.r = this.routine(p) }
+  }
+  /** Case libre la plus proche. */
+  degage(zone, x, z) { const g = this.m.zones[zone], i0 = Math.floor((x - g.x0) / g.c), j0 = Math.floor((z - g.z0) / g.c); for (let r = 0; r < 16; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (Math.max(Math.abs(i), Math.abs(j)) === r) { const a = i0 + i, b = j0 + j; if (a >= 0 && b >= 0 && a < g.w && b < g.h && g.b[b * g.w + a]) return [g.x0 + (a + 0.5) * g.c, g.z0 + (b + 0.5) * g.c] } return [x, z] }
+  marchable(zone, x, z) { const g = this.m.zones[zone], a = Math.floor((x - g.x0) / g.c), b = Math.floor((z - g.z0) / g.c); return a >= 0 && b >= 0 && a < g.w && b < g.h && !!g.b[b * g.w + a] }
+  /** Départ (vire) ou retour d'une personne. */
+  sort(nom, vire) { const p = this.par[nom]; if (!p) return; if (p.scene) this.finScene(p.scene); p.vire = vire; p.occupe = null; if (vire) { p.plan = [[0, "maison"]]; p.val = -0.8; this.note(`${nom} rassemble ses affaires et s'en va`, p, "colere") } else { this.nouveauJour(this.jour, this.dow ?? 2); this.note(`${nom} est de retour`, p) } p.act = this.prevu(p); p.r = this.routine(p) }
+  humeur(nom, d) { for (const p of this.gens) if (!p.passant && (!nom || p.nom === nom)) { p.val = borne(p.val + d, -1, 1); if (d < 0) p.str = borne(p.str - d * 0.5, 0, 1); p.expr = { k: d > 0 ? "smile" : "sad", v: 1, t: 3 } } }
+  range() { for (const s of [...this.scenes]) this.finScene(s); this.s.visible = false }
+  jette() { this.range(); for (const p of this.gens) p.b.skel.dispose(); this.s.removeFromParent() }
   etat(p) { const v = p.val, s = p.str; return p.scene?.sc.dispute ? "En colère" : v < -0.6 ? (s > 0.55 ? "À bout" : p.homme ? "Abattu" : "Abattue") : s > 0.7 ? "Sous tension" : v < -0.25 ? "Morose" : v > 0.6 ? "Euphorique" : v > 0.25 ? (p.homme ? "Heureux" : "Heureuse") : s > 0.42 ? (p.homme ? "Nerveux" : "Nerveuse") : p.homme ? "Concentré" : "Concentrée" }
   activite(p) { if (p.cache) return p.ascenseur ? "dans l'ascenseur" : p.act === "maison" ? "à la maison" : "en chemin"; if (p.fait) return p.fait; return { poste: "à son poste", reunion: "en réunion du matin", dejeuner: "déjeune à la cafétéria", pause: "prend un café", toit: "prend l'air sur le toit", dehors: "fait une pause au parc", bar: "boit un verre chez Gus", ronde: "fait sa ronde", menage: "nettoie les bureaux", maison: "rentre à la maison" }[p.act] ?? "marche dans la rue" }
   pensee(p) { const c = this.c, l = this.h > 18 || this.h < 6 ? PENSEES.soir : p.val < -0.5 ? PENSEES.crise : p.val > 0.45 ? PENSEES.bien : p.str > 0.5 || c.annonce ? PENSEES.tension : PENSEES.calme; return l[Math.floor((this.h * 7 + p.nom.length * 3) % l.length)] }

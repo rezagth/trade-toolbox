@@ -32,6 +32,7 @@ export function demarrer(apres) {
 }
 
 export const SCENARIOS = { reel: "Mes vraies données", perte: "Grosse perte", gain: "Gros gain", annonce: "Annonce dans 5 minutes", choc: "Gros mouvement de marché", geo: "Crise géopolitique", robot: "Le robot décroche", calme: "Journée calme" }
+export const titre = (c) => c.resultat <= -0.6 ? "Crise" : c.sorti ? "Annonce tombée" : c.annonce && c.annonce.min < 15 ? "Avant l'annonce" : c.choc > 0.55 ? "Marché agité" : c.resultat >= 0.6 ? "Euphorie" : c.geo > 0.65 ? "Alerte géopolitique" : c.robot <= -0.6 ? "Robot en difficulté" : c.resultat < -0.15 ? "Sous pression" : c.resultat > 0.15 ? "Bonne journée" : "Calme"
 /** Résumé de la situation : c'est lui qui pilote l'humeur du fonds. */
 export function climat(scenario, maintenant = Date.now()) {
   const c = { resultat: 0, stress: 0.12, choc: 0, geo: 0, robot: 0, annonce: null, sorti: null, mouv: null, titre: "", raisons: [], simule: scenario !== "reel" }
@@ -54,7 +55,7 @@ export function climat(scenario, maintenant = Date.now()) {
   if (s !== "annonce") climat.t0 = undefined
   if (c.annonce) c.raisons.unshift(`${c.annonce.nom} (${c.annonce.dev}) dans ${Math.max(1, Math.round(c.annonce.min))} min`); if (c.sorti) c.raisons.unshift(`${c.sorti.nom} vient de sortir${c.sorti.val ? ` : ${c.sorti.val}` : ""}`)
   c.stress = borne(c.stress + Math.max(0, -c.resultat) * 0.5 + c.choc * 0.35 + c.geo * 0.2 + Math.max(0, -c.robot) * 0.3 + (c.annonce ? 0.25 : 0), 0, 1)
-  c.titre = c.resultat <= -0.6 ? "Crise" : c.sorti ? "Annonce tombée" : c.annonce && c.annonce.min < 15 ? "Avant l'annonce" : c.choc > 0.55 ? "Marché agité" : c.resultat >= 0.6 ? "Euphorie" : c.geo > 0.65 ? "Alerte géopolitique" : c.robot <= -0.6 ? "Robot en difficulté" : c.resultat < -0.15 ? "Sous pression" : c.resultat > 0.15 ? "Bonne journée" : "Calme"
+  c.titre = titre(c)
   return c
 }
 export const signe = (v, d = 0) => (v == null ? "—" : `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d })}`)

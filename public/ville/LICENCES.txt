@@ -2,3 +2,5 @@ Personnages, vêtements, peaux et cheveux : MakeHuman (makehumancommunity.org), 
 Mouvements : base de capture de mouvement de l'université Carnegie Mellon (mocap.cs.cmu.edu), libre d'usage, conversion BVH de Bruce Hahne.
   "The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217."
 Moteur 3D : three.js (threejs.org), licence MIT, regroupé dans three.js avec les modules utilisés.
+
+Continents du globe (terre.bin) : Natural Earth, domaine public, via le paquet world-atlas (ISC).

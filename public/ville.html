@@ -9,34 +9,50 @@
 </head>
 <body>
 <div id="app">
-  <canvas id="c" aria-label="Le fonds Trade Toolbox Capital et son quartier, en 3D"></canvas>
+  <canvas id="c" aria-label="Trade Toolbox Capital et le monde, en 3D"></canvas>
   <div id="noms"></div>
+  <div id="g-noms"></div>
   <div id="bulles" aria-hidden="true"></div>
 
-  <header class="v" id="tete">
-    <div class="heure"><strong id="h-ny">--:--</strong><span>New York</span></div>
-    <div class="infos"><span id="h-s">…</span><span id="h-n"></span></div>
-    <div class="climat" id="climat">
-      <button type="button" id="cl-b" aria-expanded="false" aria-controls="cl-d"><i></i><span id="cl-t">…</span></button>
-      <div id="cl-d"><ul id="cl-r"></ul><p id="cl-e"></p></div>
+  <header id="haut">
+    <div class="v" id="tete">
+      <div class="heure"><strong id="h-ny">--:--</strong><span id="h-l">New York</span></div>
+      <div class="infos"><span id="h-s">…</span><span id="h-n"></span></div>
+      <div id="vit" role="group" aria-label="Vitesse du temps"><button type="button" data-v="0" aria-label="Pause"><i class="ps"></i></button><button type="button" data-v="1" aria-label="Vitesse 1">×1</button><button type="button" data-v="3" aria-label="Vitesse 3">×3</button><button type="button" data-v="8" aria-label="Vitesse 8">×8</button><button type="button" data-v="direct">Direct</button></div>
+      <div id="climat"><button type="button" id="cl-b" aria-expanded="false" aria-controls="cl-d"><i></i><span id="cl-t">…</span></button><div id="cl-d"><ul id="cl-r"></ul><p id="cl-e"></p></div></div>
+    </div>
+    <div class="v" id="res" aria-label="Ressources du groupe"></div>
+    <div class="v" id="actions">
+      <button type="button" id="b-main" class="fort" aria-pressed="false">Prendre la main</button>
+      <button type="button" id="b-dir">Diriger</button>
+      <button type="button" id="b-monde">Monde</button>
+      <button type="button" id="b-opt" aria-expanded="false" aria-label="Options"><i class="pts"></i></button>
+      <div id="options" class="v">
+        <label><span>Situation</span><select id="scenario"></select></label>
+        <label><span>Heure locale</span><span class="hr"><input id="heure" type="range" min="0" max="23.98" step="0.05"><output id="h-v">--:--</output></span></label>
+        <button type="button" id="son">Son coupé</button><button type="button" id="fac" aria-pressed="false">Façade fermée</button><button type="button" id="plein">Plein écran</button>
+      </div>
     </div>
   </header>
 
-  <div class="v" id="outils">
-    <label class="champ"><span>Situation</span><select id="scenario"></select></label>
-    <div class="temps"><button type="button" id="direct" class="on">En direct</button><input id="heure" type="range" min="0" max="23.98" step="0.05" aria-label="Heure de New York"><output id="h-v">--:--</output><button type="button" id="vite" aria-label="Vitesse du temps">×1</button></div>
-    <button type="button" id="son">Son coupé</button>
-    <button type="button" id="fac" aria-pressed="false">Façade</button>
-    <button type="button" id="plein">Plein écran</button>
-  </div>
-
   <aside class="v" id="fil"><button type="button" id="fil-b" aria-expanded="true" aria-controls="fil-l">Ce qui se passe</button><div id="fil-l"></div><button type="button" id="scene" hidden>Voir la scène en cours</button></aside>
-
-  <section class="v" id="fiche" aria-live="polite"><button type="button" id="f-x" aria-label="Fermer">×</button><small id="f-k"></small><h2 id="f-t"></h2><div id="f-c"></div><a id="f-go" href="#" target="_blank" rel="noopener" hidden></a></section>
-
+  <section class="v" id="fiche" aria-live="polite"><button type="button" id="f-x" class="x" aria-label="Fermer">×</button><div class="ent"><img id="f-i" alt="" hidden><div><small id="f-k"></small><h2 id="f-t"></h2></div></div><div id="f-c"></div><a id="f-go" href="#" target="_blank" rel="noopener" hidden></a></section>
   <nav class="v" id="chips" aria-label="Lieux"></nav>
 
-  <div id="intro"><h1>Trade Toolbox Capital</h1><p id="charge">Chargement…</p><div class="bar"><i id="barre"></i></div><p class="aide">Glisse pour tourner, molette pour zoomer, clique une personne pour la suivre.</p></div>
+  <section class="v" id="decision" aria-live="polite"></section>
+  <button type="button" id="invite"><kbd>E</kbd><span id="invite-t"></span></button>
+  <div id="aide">ZQSD ou flèches pour marcher, Maj pour courir, souris pour regarder, E pour agir</div>
+  <div id="joy" aria-hidden="true"><i></i></div>
+  <section class="v" id="dialogue" aria-live="polite"><img id="dg-i" alt=""><div class="dg"><small id="dg-e"></small><h3 id="dg-n"></h3><p id="dg-t"></p></div><div id="dg-c"></div></section>
+  <section class="v" id="menu"><h3 id="menu-t"></h3><div id="menu-c"></div></section>
+
+  <section class="v" id="panneau" role="dialog" aria-label="Direction du groupe"><div class="p-h"><h2>Direction</h2><span id="p-d"></span><button type="button" id="p-x" class="x" aria-label="Fermer">×</button></div><div id="p-o" role="tablist"></div><div id="p-c"></div></section>
+  <section class="v" id="g-fiche"></section><button type="button" id="g-x" class="v">Quitter la carte</button>
+  <section class="v" id="rapport" role="dialog" aria-label="Rapport d'absence"></section>
+  <div id="toasts" role="status"></div>
+  <div id="voile"><span id="voile-t"></span></div>
+
+  <div id="intro"><h1>Trade Toolbox Capital</h1><p id="charge">Chargement…</p><div class="bar"><i id="barre"></i></div><p class="mot">Un groupe mondial qui vit sans toi. Ou avec toi.</p><div class="deb"><button type="button" id="i-jouer" class="fort">Prendre la main</button><button type="button" id="i-voir">Laisser vivre</button></div></div>
 </div>
 <script type="module" src="/ville/ville.js"></script>
 </body>

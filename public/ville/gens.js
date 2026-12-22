@@ -43,8 +43,9 @@ export async function loadPeople(base, onProgress = () => {}) {
   return LIB
 }
 
+export const biblio = () => LIB
 /** Texture du personnage, avec une couleur de vêtement différente si demandé (filtre appliqué à la zone tissu de l'atlas). */
-function material(m, tint) {
+export function material(m, tint) {
   const k = tint ?? ""
   if (!m.tex[k]) {
     const S = tint ? 512 : 1024, cv = document.createElement("canvas"); cv.width = cv.height = S

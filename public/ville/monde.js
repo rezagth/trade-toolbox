@@ -94,7 +94,7 @@ export function construire(scene, renderer) {
   sol(400, AV[1] - AV[0], "asphalte", 0, 0.0, 17, 7); sol(400, AR[1] - AR[0], "asphalte", 0, 0.0, -24.5, 7)
   for (const s of [-1, 1]) sol(LX, 400, "asphalte", s * XS, 0.005, 0, 7)
   // Îlots : trottoir en granit surélevé
-  const blocsX = [[-150, -XS - LX / 2], [-XS + LX / 2, XS - LX / 2], [XS + LX / 2, 150]], blocsZ = [[-150, AR[0]], [AR[1], AV[0]], [AV[1], 150]]
+  const blocsX = [[-150, -XS - LX / 2], [-XS + LX / 2, XS - LX / 2], [XS + LX / 2, 150]], blocsZ = [[-150, AR[0]], [AR[1], AV[0]], [AV[1], 80]]
   for (const [x0, x1] of blocsX) for (const [z0, z1] of blocsZ) { boite(x1 - x0, SOL, z1 - z0, "trottoir", (x0 + x1) / 2, SOL / 2, (z0 + z1) / 2, 0, 5); boite(x1 - x0 + 0.3, SOL * 0.86, z1 - z0 + 0.3, "beton", (x0 + x1) / 2, SOL * 0.43, (z0 + z1) / 2) }
   const trait = (w, d, x, z, m = "peinture") => sol(w, d, m, x, 0.012, z)
   for (let i = -140; i < 140; i += 6) { if (Math.abs(Math.abs(i + 1.5) - XS) > 8) { trait(3, 0.14, i + 1.5, 17); trait(3, 0.14, i + 1.5, -24.5) } if (Math.abs(i + 1.5 - 17) > 8 && Math.abs(i + 1.5 + 24.5) > 8) for (const s of [-1, 1]) trait(0.14, 3, s * XS, i + 1.5) }
@@ -109,6 +109,9 @@ export function construire(scene, renderer) {
   peindre(rue, -78, Z1 + 0.7, 78, AV[0] - 0.4, 1); peindre(rue, -78, AV[1] + 0.4, 78, AV[1] + 4.6, 1)
   for (const s of [-1, 1]) { const a = s * (XS - LX / 2 - 0.4), b = s * (W / 2 + 0.8); peindre(rue, Math.min(a, b), AR[1] + 0.4, Math.max(a, b), AV[0], 1); const c = s * (XS + LX / 2 + 0.4), d = s * (XS + LX / 2 + 2.6); peindre(rue, Math.min(c, d), AR[1] + 0.4, Math.max(c, d), AV[0], 1); peindre(rue, Math.min(a, d) , 9.2, Math.max(a, d), 12.1, 1); peindre(rue, Math.min(a, d), 22, Math.max(a, d), 25, 1); for (const e of [-1, 1]) { const x = s * XS + e * (LX / 2 + 1.9); peindre(rue, x - 1.5, AV[0] - 1, x + 1.5, AV[1] + 1, 1) } }
   peindre(rue, -1.7, AV[0] - 1, 1.7, AV[1] + 1, 1); peindre(rue, -20, AR[1] + 0.4, 20, Z0 - 0.8, 1)
+
+  // Baie au sud : l'eau, le quai et ses garde-corps
+  M.baie = new T.MeshStandardMaterial({ color: 0x24434f, roughness: 0.12, metalness: 0.35, envMapIntensity: 1.2 }); { const g = new T.PlaneGeometry(1400, 700); g.rotateX(-Math.PI / 2); pose(g, "baie", 0, 0.05, 431) } boite(300, 0.7, 1.2, "pierre", 0, SOL + 0.15, 80, 0, 3); for (let i = -36; i <= 36; i++) boite(0.08, 1, 0.08, "noir", i * 2, SOL + 0.6, 79.2); boite(146, 0.07, 0.07, "noir", 0, SOL + 1.1, 79.2); boite(146, 0.05, 0.05, "noir", 0, SOL + 0.7, 79.2)
 
   // ─── Parc et bar en face ──────────────────────────────────────────────────
   peindre(rue, -20.5, 25, 20.5, 56, 1)
@@ -179,9 +182,9 @@ export function construire(scene, renderer) {
     }
   }
   // Rangée derrière le siège (canyon), côtés, et lointain
-  const SITES = [[-60, -2, 15, 18, 74, 0], [60, -2, 15, 18, 66, 3], [-62, 33, 16, 18, 58, 2], [63, 32, 18, 18, 92, 0], [41, 58, 16, 14, 48, 2], [-40, 58, 16, 14, 62, 1], [-20, 70, 15, 14, 54, 4], [0, 72, 15, 14, 78, 0], [20, 70, 15, 14, 60, 3], [-13.5, -39, 13, 14, 78, 0], [13.5, -39, 14, 14, 96, 3], [-60, -40, 17, 16, 84, 4], [60, -40, 17, 16, 70, 1], [-62, -64, 18, 18, 100, 3], [-39, -64, 17, 16, 70, 0], [-16, -66, 18, 18, 124, 1], [8, -66, 18, 18, 88, 2], [32, -66, 18, 18, 132, 0], [58, -66, 18, 18, 86, 4]]
+  const SITES = [[-60, -2, 15, 18, 74, 0], [60, -2, 15, 18, 66, 3], [-62, 33, 16, 18, 58, 2], [63, 32, 18, 18, 92, 0], [-13.5, -39, 13, 14, 78, 0], [13.5, -39, 14, 14, 96, 3], [-60, -40, 17, 16, 84, 4], [60, -40, 17, 16, 70, 1], [-62, -64, 18, 18, 100, 3], [-39, -64, 17, 16, 70, 0], [-16, -66, 18, 18, 124, 1], [8, -66, 18, 18, 88, 2], [32, -66, 18, 18, 132, 0], [58, -66, 18, 18, 86, 4]]
   SITES.forEach((s) => tour(...s))
-  for (let i = -6; i <= 6; i++) for (let j = -6; j <= 5; j++) { const x = i * 25 + (R() - 0.5) * 5, z = j * 25 + (R() - 0.5) * 5; if (Math.abs(x) < 82 && z > -84 && z < 84) continue; if (R() < 0.12) continue; tour(x, z, 15 + R() * 5, 15 + R() * 5, 34 + R() * 84, Math.floor(R() * 5)) }
+  for (let i = -6; i <= 6; i++) for (let j = -6; j <= 5; j++) { const x = i * 25 + (R() - 0.5) * 5, z = j * 25 + (R() - 0.5) * 5; if (Math.abs(x) < 82 && z > -84 && z < 84) continue; if (z > 62) continue; if (R() < 0.12) continue; tour(x, z, 15 + R() * 5, 15 + R() * 5, 34 + R() * 84, Math.floor(R() * 5)) }
 
   // ─── Bâtiments des outils ─────────────────────────────────────────────────
   { // Journal : la bibliothèque
@@ -212,7 +215,7 @@ export function construire(scene, renderer) {
   // ─── Le siège ─────────────────────────────────────────────────────────────
   const ascenseur = { x: -13.6, z: Z0 + 2.9 }
   const ecran = (w, h) => { const cv = document.createElement("canvas"); cv.width = w; cv.height = h; const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return { cv, g: cv.getContext("2d"), t } }
-  const E = { postes: Array.from({ length: 8 }, () => ecran(512, 288)), mur: ecran(2048, 512), alerte: ecran(1024, 512), ruban: ecran(4096, 64), nouvelles: ecran(2048, 96), robot: ecran(1024, 512), fiche: ecran(1024, 512), tableau: ecran(1024, 512) }
+  const E = { postes: Array.from({ length: 8 }, () => ecran(512, 288)), mur: ecran(2048, 512), alerte: ecran(1024, 512), ruban: ecran(4096, 64), nouvelles: ecran(2048, 96), robot: ecran(1024, 512), fiche: ecran(1024, 512), partie: ecran(1024, 512), tableau: ecran(1024, 512) }
   const MP = E.postes.map((e) => new T.MeshBasicMaterial({ map: e.t, toneMapped: false })); MP.forEach((m, i) => (M["p" + i] = m))
   const CHAISES = []
   function fauteuil(f, x, z, ry) { const y = etageY(f), c = Math.cos(ry), s = Math.sin(ry), at = (a, b) => [x + a * c + b * s, z - a * s + b * c]; const old = courant; courant = "e" + f; const [bx, bz] = at(0, -0.25); boite(0.5, 0.08, 0.5, "cuirN", x, y + 0.47, z, ry); boite(0.46, 0.62, 0.07, "cuirN", bx, y + 0.86, bz, ry); for (const k of [-0.29, 0.29]) { const [a, b] = at(k, -0.02); boite(0.05, 0.04, 0.3, "noir", a, y + 0.68, b, ry); boite(0.03, 0.2, 0.04, "noir", a, y + 0.57, b, ry) } cyl(0.03, 0.03, 0.36, "acier", x, y + 0.26, z, 8); for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; boite(0.3, 0.03, 0.045, "noir", x + Math.cos(a) * 0.15, y + 0.07, z + Math.sin(a) * 0.15, -a) } courant = old; bloc(f, x, z, 0.4, 0.4, 0.05) }
@@ -307,15 +310,35 @@ export function construire(scene, renderer) {
   // ── Toit-terrasse ──
   courant = "e4"; y = etageY(4)
   for (const s of [-1, 1]) boite(0.05, 1.05, D, "verre", (s * W) / 2, y + 0.55, -1); boite(W, 1.05, 0.05, "verre", 0, y + 0.55, Z0 + 0.1); boite(8, 2.6, 4, "betonF", 9, y + 1.3, -7); bloc(4, 9, -7, 8, 4); for (const x of [6.8, 11.2]) cyl(1.1, 1.1, 0.4, "noir", x, y + 2.8, -7, 22)
-  for (const [x, z] of [[-6, -4], [-1, -4], [3.6, 2]]) { boite(1.9, 0.08, 0.5, "bois", x, y + 0.45, z, 0, 1); for (const k of [-0.8, 0.8]) boite(0.08, 0.44, 0.45, "noir", x + k, y + 0.22, z); bloc(4, x, z, 1.9, 0.5) } cyl(0.18, 0.18, 0.75, "acier", -3.5, y + 0.38, -4, 14); bloc(4, -3.5, -4, 0.3, 0.3); plante(4, -9, 3, 1.8); plante(4, 8, 3.4, 1.8); plante(4, -14, 5, 1.8); cyl(0.08, 0.14, 10, "acier", 14.5, y + 5, -8, 8); sph(0.28, "balise", 14.5, y + 10.1, -8, 10)
+  for (const [x, z] of [[-6, -4], [-1, -4], [3.6, 2]]) { boite(1.9, 0.08, 0.5, "bois", x, y + 0.45, z, 0, 1); for (const k of [-0.8, 0.8]) boite(0.08, 0.44, 0.45, "noir", x + k, y + 0.22, z); bloc(4, x, z, 1.9, 0.5) } cyl(0.18, 0.18, 0.75, "acier", -3.5, y + 0.38, -4, 14); bloc(4, -3.5, -4, 0.3, 0.3); plante(4, -9, 3, 1.8); plante(4, 8, 3.4, 1.8); plante(4, -14, 5, 1.8); 
   bloc(4, 0, Z1 - 0.8, 14, 1)
+
+
+  // ─── La tour du groupe : 40 étages au-dessus de la terrasse, plateaux visibles derrière le verre ───
+  courant = "tour"
+  const TB = etageY(4) + 9, TE = 4.3, TN = 40, TW = 32, TD = 16.4, TZ = -1.2, TH = TN * TE
+  M.verreTour = new T.MeshStandardMaterial({ color: 0x9fb6c6, roughness: 0.05, metalness: 0.75, transparent: true, opacity: 0.2, envMapIntensity: 1.3, depthWrite: false }); M.bandeau = glow(0xffe2b4, 0.7); { const t = toile(1024, 1024, (g, w, h) => { const n = 6, e = h / n; for (let f = 0; f < n; f++) { const y0 = f * e, d = g.createLinearGradient(0, y0, 0, y0 + e); d.addColorStop(0, "#fff0d2"); d.addColorStop(0.25, "#d9b98a"); d.addColorStop(1, "#5a4a38"); g.fillStyle = d; g.fillRect(0, y0, w, e); for (let i = 0; i < 16; i++) { const x = i * 64, v = R(); if (v > 0.8) { g.fillStyle = "rgba(10,12,18,.86)"; g.fillRect(x, y0, 64, e) } else if (v > 0.55) { g.fillStyle = "rgba(60,150,160,.8)"; g.fillRect(x + 8, y0 + e * 0.3, 46, e * 0.26) } g.fillStyle = "#171a20"; g.fillRect(x + 6, y0 + e * 0.74, 50, 4); if (R() > 0.35) { const px = x + 10 + R() * 40, s = R() > 0.5 ? 0.42 : 0.55; g.fillStyle = "#1b1e26"; g.beginPath(); g.arc(px, y0 + e * s, 6, 0, 7); g.fill(); g.fillRect(px - 9, y0 + e * s + 6, 18, e * 0.5) } } g.fillStyle = "#14171c"; g.fillRect(0, y0 + e - 9, w, 9) } }); M.vieTour = new T.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.3, roughness: 0.9 }) } M.couronne = glow(0xffb95e, 1.2)
+  for (const sx of [-1, 1]) for (const zz of [Z0 + 1.6, Z1 - 1.8]) { cyl(0.75, 0.75, 9, "pierreC", sx * 14, etageY(4) + 4.5, zz, 20); cyl(0.95, 0.95, 0.5, "laiton", sx * 14, etageY(4) + 0.25, zz, 20); bloc(4, sx * 14, zz, 1.5, 1.5) }
+  for (const x of [-5, 5]) { cyl(0.6, 0.6, 9, "pierreC", x, etageY(4) + 4.5, Z0 + 1.6, 20); bloc(4, x, Z0 + 1.6, 1.2, 1.2) }
+  boite(TW + 1.6, 1.1, TD + 1.6, "pierreC", 0, TB - 0.4, TZ, 0, 4)
+  const GR = [[0, 24, 1], [24, 34, 0.82], [34, 40, 0.62]]
+  for (const [a, b, k] of GR) {
+    const w = TW * k, d = TD * k, h = (b - a) * TE, yb = TB + a * TE
+    for (let f = a; f < b; f++) { const yy = TB + f * TE; boite(w - 0.3, 0.35, d - 0.3, "beton", 0, yy, TZ, 0, 4); boite(w - 2, 0.05, 0.4, "bandeau", 0, yy + TE - 0.4, TZ + d * 0.2); boite(w - 2, 0.05, 0.4, "bandeau", 0, yy + TE - 0.4, TZ - d * 0.22); for (let i = 0; i < Math.floor(w / 5); i++) { const x = -w / 2 + 3 + i * 5; if ((i * 7 + f * 3) % 5) { boite(3.2, 0.06, 1, "blanc", x, yy + 0.95, TZ + d * 0.3); boite(3.2, 0.5, 0.05, "noirMat", x, yy + 1.35, TZ + d * 0.3 - 0.3) } } }
+    boite(w - 2.6, h, d - 5.4, "vieTour", 0, yb + h / 2, TZ - 0.6, 0, [24, TE * 6]); boite(w, h, d, "verreTour", 0, yb + h / 2, TZ)
+    const n = Math.round(w / 2.7); for (let i = 0; i <= n; i++) { const x = -w / 2 + (i * w) / n; for (const s of [-1, 1]) boite(i % 3 ? 0.14 : 0.5, h, i % 3 ? 0.3 : 0.7, i % 3 ? "noir" : "pierreC", x, yb + h / 2, TZ + s * (d / 2 + 0.12), 0, 4) } const q = Math.round(d / 2.7); for (let i = 0; i <= q; i++) for (const s of [-1, 1]) boite(i % 3 ? 0.3 : 0.7, h, i % 3 ? 0.14 : 0.5, i % 3 ? "noir" : "pierreC", s * (w / 2 + 0.12), yb + h / 2, TZ - d / 2 + (i * d) / q, 0, 4)
+    boite(w + 1.4, 1.4, d + 1.4, "pierreC", 0, yb + h + 0.3, TZ, 0, 4); boite(w + 1.6, 0.16, d + 1.6, "couronne", 0, yb + h - 0.5, TZ)
+  }
+  { const yt = TB + TH + 1; for (let i = 0; i < 5; i++) boite(13 - i * 2.4, 5, 7 - i * 1.2, i % 2 ? "couronne" : "laiton", 0, yt + 2.5 + i * 5, TZ); cyl(0.12, 0.9, 34, "laiton", 0, yt + 41, TZ, 10); sph(0.7, "balise", 0, yt + 58.4, TZ, 10)
+    const t = toile(2048, 256, (g, w, h) => { g.clearRect(0, 0, w, h); g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "#fff"; g.font = "800 190px 'Inter Tight', Helvetica, Arial, sans-serif"; g.fillText("TRADE TOOLBOX", w / 2, h / 2) }, { rep: false }); for (const s of [-1, 1]) panneau(25.5, 3.2, t, 0, TB + 34 * TE - 4, TZ + s * (TD * 0.41 + 0.7), s > 0 ? 0 : Math.PI, "tour", { transparent: true }) }
+  courant = "ville"
 
   // ── Sapin de décembre dans le parc ──
   const mois = +new Intl.DateTimeFormat("en", { timeZone: "America/New_York", month: "numeric" }).format(new Date())
   if (mois === 12) { courant = "noel"; const x = 0, z = 31.5; cyl(0.28, 0.34, 1.2, "ecorce", x, SOL + 0.6, z); for (let i = 0; i < 9; i++) pose(new T.ConeGeometry(2.9 - i * 0.3, 2.1, 18, 1), "sapin", x, SOL + 1.9 + i * 0.95, z, i); for (let i = 0; i < 190; i++) { const u = i / 190, a = i * 2.4, r = 2.75 * (1 - u) + 0.06; sph(i % 6 ? 0.055 : 0.13, i % 6 ? "guirlande" : i % 12 ? "rouge" : "dore", x + Math.cos(a) * r, SOL + 1.35 + u * 8.9, z + Math.sin(a) * r, i % 6 ? 5 : 10) } sph(0.3, "guirlande", x, SOL + 11.2, z, 8); peindre(rue, x - 2.4, z - 2.4, x + 2.4, z + 2.4, 0) }
 
   // ─── Assemblage ───────────────────────────────────────────────────────────
-  for (const [k, gs] of lots) { const [g, m] = k.split("|"); const geo = T.mergeGeometries(gs, false); gs.forEach((x) => x.dispose()); const o = new T.Mesh(geo, M[m]); o.name = k; const opaque = !["verre", "verreT", "plafond", "neon", "led", "lampe"].includes(m) && !/^p\d/.test(m); o.castShadow = opaque; o.receiveShadow = opaque; o.matrixAutoUpdate = false; groupe(g).add(o) }
+  for (const [k, gs] of lots) { const [g, m] = k.split("|"); const geo = T.mergeGeometries(gs, false); gs.forEach((x) => x.dispose()); const o = new T.Mesh(geo, M[m]); o.name = k; const opaque = !["verre", "verreT", "verreTour", "bandeau", "couronne", "plafond", "neon", "led", "lampe"].includes(m) && !/^p\d/.test(m); o.castShadow = opaque; o.receiveShadow = opaque; o.matrixAutoUpdate = false; groupe(g).add(o) }
 
   // Mobiles : coupole, eau, vapeur, fumée
   const dome = new T.Group(); { const d = new T.Mesh(new T.SphereGeometry(6.9, 40, 20, 0, Math.PI * 1.86, 0, Math.PI / 2), std(0xd8dde0, 0.28, 0.75, { side: T.DoubleSide })); d.castShadow = true; dome.add(d); const t = new T.Mesh(new T.CylinderGeometry(0.6, 0.9, 7, 18), std(0x4a525a, 0.35, 0.7)); t.position.set(2.2, 4, -1.1); t.rotation.z = -0.85; t.rotation.y = 0.45; dome.add(t); dome.position.set(41, SOL + 5.3, -39); groupe("ville").add(dome) }
@@ -333,7 +356,7 @@ export function construire(scene, renderer) {
   const etoiles = (() => { const p = []; for (let i = 0; i < 900; i++) { const a = R() * 7, v = 0.08 + R() * 0.92, q = Math.sqrt(1 - v * v); p.push(Math.cos(a) * q * 900, v * 900, Math.sin(a) * q * 900) } const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(p, 3)); const m = new T.Points(g, new T.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, transparent: true, opacity: 0, fog: false })); scene.add(m); return m })()
   const hemi = new T.HemisphereLight(0xbfd4f0, 0x6a6054, 1); scene.add(hemi)
   const soleil = new T.DirectionalLight(0xffffff, 3); soleil.castShadow = true; soleil.shadow.mapSize.set(2048, 2048); soleil.shadow.bias = -0.0003; soleil.shadow.normalBias = 0.05; Object.assign(soleil.shadow.camera, { left: -34, right: 34, top: 30, bottom: -30, near: 10, far: 260 }); scene.add(soleil, soleil.target)
-  scene.fog = new T.Fog(0xaab4c0, 60, 340)
+  scene.fog = new T.Fog(0xaab4c0, 170, 760)
   const pm = new T.PMREMGenerator(renderer), scEnv = new T.Scene(), cielEnv = new T.Sky(); cielEnv.scale.setScalar(1000); scEnv.add(cielEnv); let env = null, derniereHeure = -99
   /** Applique une heure (0–24, New York) : soleil, ciel, reflets, fenêtres et lampes. */
   function heure(h, ouvert, force) {
@@ -345,8 +368,8 @@ export function construire(scene, renderer) {
     soleil.position.copy(lum).multiplyScalar(120); soleil.target.position.set(0, 4, 8); soleil.position.add(soleil.target.position)
     const bas = 1 - T.MathUtils.smoothstep(haut, 0.05, 0.5); soleil.color.setRGB(1, T.MathUtils.lerp(0.95, 0.62, bas * jour), T.MathUtils.lerp(0.88, 0.36, bas * jour)); if (nuit > 0.7) soleil.color.setRGB(0.55, 0.66, 1)
     soleil.intensity = nuit > 0.7 ? 0.32 : 0.35 + 3 * jour; hemi.intensity = 0.16 + 0.75 * jour; hemi.color.setRGB(0.55 + 0.36 * jour, 0.66 + 0.25 * jour, 0.95)
-    etoiles.material.opacity = nuit * 0.9; ciel.visible = nuit < 0.995; const f = new T.Color().setRGB(0.03, 0.04, 0.075).lerp(new T.Color(bas > 0.5 ? 0xb08a78 : 0xa9b8c8), jour); scene.fog.color.copy(f); scene.background = nuit > 0.5 ? new T.Color(0x070b16) : null
-    for (const k of F) M[k].emissiveIntensity = 0.04 + nuit * 0.85 + (1 - jour) * 0.1; M.lampe.emissiveIntensity = 0.15 + nuit * 7; M.neon.emissiveIntensity = 0.5 + nuit * 1.6
+    etoiles.material.opacity = nuit * 0.9; ciel.visible = nuit < 0.72; const f = new T.Color().setRGB(0.03, 0.04, 0.075).lerp(new T.Color(bas > 0.5 ? 0xb08a78 : 0xa9b8c8), jour); scene.fog.color.copy(f); scene.background = nuit >= 0.72 ? new T.Color(0x070b16) : null
+    for (const k of F) M[k].emissiveIntensity = 0.04 + nuit * 0.85 + (1 - jour) * 0.1; M.lampe.emissiveIntensity = 0.15 + nuit * 7; M.bandeau.emissiveIntensity = 0.35 + nuit * 1.2; M.couronne.emissiveIntensity = 0.3 + nuit * 2.6; M.verreTour.opacity = 0.4 - nuit * 0.3; M.vieTour.emissiveIntensity = 0.12 + nuit * 0.75; M.neon.emissiveIntensity = 0.5 + nuit * 1.6
     lRue.forEach((l) => (l.intensity = nuit * 26)); lBar.intensity = 26 + nuit * 42
     interieur(ouvert); interieures.forEach((l) => (l.userData.nuit = nuit))
     cielEnv.material.uniforms.sunPosition.value.copy(dir); for (const k of ["turbidity", "rayleigh", "mieCoefficient", "mieDirectionalG"]) cielEnv.material.uniforms[k].value = u[k].value
@@ -382,7 +405,7 @@ export function construire(scene, renderer) {
       for (const o of voitures) if (o !== v && o.g.visible && o.axe === v.axe && Math.abs(o.voie - v.voie) < 1) { let e = d(o.p); if (e > 0) libre = Math.min(libre, e - (v.long + o.long) / 2 - 1.4) }
       if (etat(v.axe) !== 2) { const arrets = v.axe === "x" ? [-XS, XS].map((x) => x - v.sens * (LX / 2 + 4.6)) : [17, -24.5].map((z) => z - v.sens * 9.2); for (const a of arrets) { const e = d(a) - v.long / 2; if (e > -0.6 && e < 30) libre = Math.min(libre, e) } }
       for (const [x, z] of pietons) { const e = v.axe === "x" ? d(x) : d(z), l = Math.abs((v.axe === "x" ? z : x) - v.voie); if (l < 1.9 && e > 0 && e < 16) libre = Math.min(libre, e - v.long / 2 - 1.6) }
-      const vv = libre < 0.4 ? 0 : Math.min(v.vmax, Math.sqrt(2 * 3.4 * Math.max(0, libre))), av = v.v; v.v += T.MathUtils.clamp(vv - v.v, -9 * dt, 2.6 * dt); v.p += v.v * v.sens * dt; if (Math.abs(v.p) > 125) v.p = -Math.sign(v.p) * 125
+      const vv = libre < 0.4 ? 0 : Math.min(v.vmax, Math.sqrt(2 * 3.4 * Math.max(0, libre))), av = v.v; v.v += T.MathUtils.clamp(vv - v.v, -9 * dt, 2.6 * dt); v.p += v.v * v.sens * dt; const lim = v.axe === "z" ? 74 : 125; if (v.p > lim) v.p = -125; else if (v.p < -125) v.p = lim
       v.ar.material.emissiveIntensity = v.v < av - 0.01 || v.v < 0.2 ? 6 : 1.4; v.axe === "x" ? v.g.position.set(v.p, 0, v.voie) : v.g.position.set(v.voie, 0, v.p)
     })
   }
@@ -392,5 +415,5 @@ export function construire(scene, renderer) {
     for (const m of vapeur) { const q = m.userData; q.t = (q.t + dt * 0.16) % 1; m.position.set(q.x + Math.sin(q.t * 5 + q.x) * 0.4 + q.t * 1.2, q.y + q.t * 4.2 * q.s, q.z + q.t * 0.6); m.scale.setScalar((0.6 + q.t * 2.6) * q.s); m.material.opacity = Math.sin(q.t * Math.PI) * 0.17 }
     for (const { m, p } of drapeaux) { const a = m.geometry.attributes.position; for (let i = 0; i < a.count; i++) { const x = p.getX(i), k = x / 2.7; a.setZ(i, Math.sin(x * 2.6 - t * 4.2 + p.getY(i)) * 0.17 * k); a.setY(i, p.getY(i) - k * k * 0.25) } a.needsUpdate = true; m.geometry.computeVertexNormals() }
   }
-  return { M, G, E, zones, rue, heure, interieur, circulation, animer, soleil, lampes, facade: groupe("facade"), lieux: { postes: POSTES, lab: LAB, reunion: REUNION, dir: DIR, risque: RISQUE, accueil: ACCUEIL, sieges: SIEGES, canape: CANAPE, bancs: BANCS, bar: BAR, tablesBar: TABLES_BAR, ascenseur, porte: PORTE, metro: METRO } }
+  return { M, G, E, zones, rue, heure, interieur, circulation, animer, soleil, lampes, facade: groupe("facade"), voitures, lieux: { postes: POSTES, lab: LAB, reunion: REUNION, dir: DIR, risque: RISQUE, accueil: ACCUEIL, sieges: SIEGES, canape: CANAPE, bancs: BANCS, bar: BAR, tablesBar: TABLES_BAR, ascenseur, porte: PORTE, metro: METRO, tour: { bas: TB, pas: TE, n: TN, w: TW, d: TD, z: TZ, gradins: GR } } }
 }
