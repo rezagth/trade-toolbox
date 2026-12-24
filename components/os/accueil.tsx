@@ -1,11 +1,12 @@
 "use client"
 
 /** Accueil du bureau : horloge, recherche, sessions, annonces, accès rapides, routine, notes, journée et derniers trades. */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
-import { ChevronRight, CloudOff, FlaskConical, Lock, Minus, Moon, NotebookPen, Pause, Pencil, Play, Plus, Search, Settings, Sparkles, Split, Sun, Volume2, VolumeX, X } from "lucide-react"
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { ChevronRight, CloudOff, FlaskConical, Lock, Minus, Moon, NotebookPen, Pause, Pencil, Play, Plus, Route, Search, Settings, Sparkles, Split, Sun, Volume2, VolumeX, X } from "lucide-react"
 import { BoutonTrade, useDecisions } from "@/components/decision/trade"
 import type { Frein, Reglages } from "@/lib/decision/calc"
 import { enrich, summarize, type JTrade, type Row } from "@/lib/journal/analytics"
+import { bilanParcours, type Cpt, type Parcours, type Regles, type Trd } from "@/lib/journal/parcours"
 import type { OsAppId } from "@/lib/os/bridge"
 
 const lit = <T,>(k: string, d: T): T => { try { const v = localStorage.getItem(k); return v ? (JSON.parse(v) as T) : d } catch { return d } }
@@ -33,15 +34,16 @@ export function places(now: number): Place[] {
 type Annonce = { id: string; at: number; event: string; currency: string; impact: "high" | "medium" | "low" }
 type Jour = { n: number; net: number; r: number | null; useR: boolean }
 function useDonnees() {
-  const [trades, setTrades] = useState<{ jour: Jour; derniers: Row[]; regles: string[] } | "err" | null>(null), [annonces, setAnnonces] = useState<Annonce[] | "err" | null>(null), [frein, setFrein] = useState<{ frein: Frein; reglages: Reglages } | "err" | null>(null)
+  const [trades, setTrades] = useState<{ jour: Jour; derniers: Row[]; regles: string[]; comptes: Cpt[]; tous: Trd[] } | "err" | null>(null), [route, setRoute] = useState<{ parcours: Parcours; regles: Regles } | null>(null), [annonces, setAnnonces] = useState<Annonce[] | "err" | null>(null), [frein, setFrein] = useState<{ frein: Frein; reglages: Reglages } | "err" | null>(null)
   const lire = useCallback(() => {
     const j = <T,>(u: string) => fetch(u, { cache: "no-store" }).then((r) => { if (!r.ok) throw new Error(); return r.json() as Promise<T> })
-    j<{ trades: JTrade[]; accounts: { id: string; archived: boolean }[]; rules?: { text: string; active: boolean }[] }>("/api/journal").then((d) => { const ids = new Set(d.accounts.filter((a) => !a.archived).map((a) => a.id)), l = enrich(d.trades.filter((t) => ids.has(t.accountId))), s = summarize(l.filter((x) => x.date === jourP(Date.now()))); setTrades({ jour: { n: s.n, net: s.net, r: s.totalR, useR: s.useR }, derniers: l.slice(-3).reverse(), regles: (d.rules ?? []).filter((r) => r.active).map((r) => r.text) }) }).catch(() => setTrades("err"))
+    j<{ trades: JTrade[]; accounts: Cpt[]; rules?: { text: string; active: boolean }[] }>("/api/journal").then((d) => { const ids = new Set(d.accounts.filter((a) => !a.archived).map((a) => a.id)), l = enrich(d.trades.filter((t) => ids.has(t.accountId))), s = summarize(l.filter((x) => x.date === jourP(Date.now()))); setTrades({ jour: { n: s.n, net: s.net, r: s.totalR, useR: s.useR }, derniers: l.slice(-3).reverse(), regles: (d.rules ?? []).filter((r) => r.active).map((r) => r.text), comptes: d.accounts, tous: d.trades as Trd[] }) }).catch(() => setTrades("err"))
     j<{ items: Annonce[] }>("/api/terminal/data/calendar").then((d) => setAnnonces(d.items.filter((e) => e.at > Date.now() - 15 * 60000 && e.impact !== "low").sort((a, b) => a.at - b.at).slice(0, 6))).catch(() => setAnnonces("err"))
+    j<{ parcours: Parcours; regles: Regles }>("/api/parcours").then(setRoute).catch(() => setRoute(null))
     j<{ frein: Frein; reglages: Reglages }>("/api/decision?etat=1").then(setFrein).catch(() => setFrein("err"))
   }, [])
   useEffect(() => { lire(); const i = setInterval(() => { if (document.visibilityState === "visible") lire() }, 5 * 60_000); return () => clearInterval(i) }, [lire]); useDecisions(lire)
-  return { trades, annonces, frein }
+  return { trades, annonces, frein, route }
 }
 
 const Carte = ({ titre, droite, children, c }: { titre: ReactNode; droite?: ReactNode; children: ReactNode; c: string }) => <section className={`ac-carte ${c}`}><header><h2>{titre}</h2>{droite}</header>{children}</section>
@@ -102,8 +104,9 @@ function Concentration() {
 // ─── Accueil ─────────────────────────────────────────────────────────────────
 export type Acces = { id: OsAppId; nom: string; icone: ReactNode; couleur: string }
 export function Accueil({ now, nom, apps, ouvre, cherche, verrouille, mobile }: { now: number; nom: string | null; apps: Acces[]; ouvre: (id: OsAppId, suite?: string) => void; cherche: () => void; verrouille: () => void; mobile: boolean }) {
-  const { trades, annonces, frein } = useDonnees(), P = places(now), on = P.filter((p) => p.on), proche = [...(on.length ? on : P)].sort((a, b) => a.dans - b.dans)[0], h = +heure(now).slice(0, 2)
+  const { trades, annonces, frein, route } = useDonnees(), P = places(now), on = P.filter((p) => p.on), proche = [...(on.length ? on : P)].sort((a, b) => a.dans - b.dans)[0], h = +heure(now).slice(0, 2)
   const F = frein && frein !== "err" ? frein : null, T = trades && trades !== "err" ? trades : null, regle = T?.regles.length ? T.regles[Math.floor(now / 864e5) % T.regles.length] : F ? `Stop après ${F.reglages.pertes} pertes d'affilée, ${F.reglages.maxJour} trades maximum par jour.` : null
+  const etape = useMemo(() => { if (!route || !trades || trades === "err") return null; const b = bilanParcours(route.parcours, trades.comptes, trades.tous, route.regles, Date.now()); return { ...b.etapes[b.actuelle], rang: b.actuelle + 1, sur: b.etapes.length } }, [route, trades])
   const jauge = (n: number, max: number) => <span className="ac-jauge">{Array.from({ length: Math.min(max, 12) }, (_, i) => <i key={i} data-on={i < n ? "1" : "0"} />)}</span>
   const tuiles: { cle: string; nom: string; icone: ReactNode; couleur: string; f: () => void }[] = [...apps.map((a) => ({ cle: a.id, nom: a.nom, icone: a.icone, couleur: a.couleur, f: () => ouvre(a.id) })), { cle: "dec", nom: "Décisions", icone: <Split size={27} strokeWidth={1.7} />, couleur: "#f29bb4", f: () => ouvre("journal", "#decisions") }, { cle: "bt", nom: "Backtests", icone: <FlaskConical size={27} strokeWidth={1.7} />, couleur: "#c7a8ff", f: () => ouvre("journal", "#backtests") }]
   return (
@@ -141,7 +144,10 @@ export function Accueil({ now, nom, apps, ouvre, cherche, verrouille, mobile }: 
           <div className="ac-pile">{trades === null ? <Vide>Chargement…</Vide> : trades === "err" ? <Vide>Journal indisponible pour l&apos;instant.</Vide> : !trades.derniers.length ? <Vide>Aucun trade dans ton journal.</Vide> : trades.derniers.map((x) => <button key={x.t.id} className="ac-ligne" onClick={() => ouvre("journal", "#trades")}><i className="ac-rond" data-s={x.net >= 0 ? "1" : "-1"} /><span>{x.t.symbol} <em>{x.t.side === "long" ? "achat" : "vente"}</em></span><small>{new Date(x.t.closeTime!).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" })}</small><b className={x.net >= 0 ? "ac-up" : "ac-dn"}>{x.r != null ? `${signe(x.r, 1)} R` : `${signe(x.net, 0)} $`}</b></button>)}</div>
         </Carte>
       </div>
-      {regle && <div className="ac-pil ac-regle"><Sparkles size={16} />{regle}</div>}
+      <div className="ac-bas">
+        {etape && <button className="ac-pil ac-route" onClick={() => ouvre("journal", "#parcours")} title="Ouvrir mon parcours"><Route size={17} /><span>Étape {etape.rang} sur {etape.sur} : <b>{etape.nom}</b></span><span className="ac-fil"><i style={{ width: `${etape.pct}%` }} /></span>{Math.round(etape.pct)} %</button>}
+        {regle && <div className="ac-pil ac-regle"><Sparkles size={16} />{regle}</div>}
+      </div>
     </div>
   )
 }

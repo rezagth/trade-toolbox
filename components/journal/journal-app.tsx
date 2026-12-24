@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { BarChart3, Brain, CalendarDays, FlaskConical, GitCompare, Layers, LayoutDashboard, List, NotebookPen, Plus, Split, Upload, Wallet } from "lucide-react"
+import { BarChart3, Brain, CalendarDays, FlaskConical, GitCompare, Layers, LayoutDashboard, List, NotebookPen, Plus, Route, Split, Upload, Wallet } from "lucide-react"
 import { enrich, type Row } from "@/lib/journal/analytics"
 import { openApp } from "@/lib/os/bridge"
 import { JournalCtx, postJson, Seg, useJournalData, type Account, type Trade } from "./ui"
@@ -16,12 +16,14 @@ import { ReviewsView } from "./view-reviews"
 import { BacktestsView } from "./view-backtests"
 import { DecisionsView } from "./view-decisions"
 import { EtSiView } from "./view-etsi"
+import { ParcoursView } from "./view-parcours"
 import { BoutonTrade } from "@/components/decision/trade"
 
 export type ViewProps = { rows: Row[]; trades: Trade[]; account: Account | null; scope: string }
 
 const VIEWS = {
   dashboard: { label: "Tableau de bord", icon: LayoutDashboard },
+  parcours: { label: "Mon parcours", icon: Route },
   trades: { label: "Trades", icon: List },
   decisions: { label: "Décisions", icon: Split },
   etsi: { label: "Et si ?", icon: GitCompare },
@@ -110,14 +112,14 @@ export function JournalApp() {
 
         <main className="j-main">
           <header className="j-between" style={{ alignItems: "center" }}>
-            <div><h1 className="j-h1">{V.label}</h1><div className="j-sub mo" style={{ marginTop: 4 }}>{view === "decisions" ? "Trades pris et refusés, tous comptes" : <>{scope} · {rows.length} trade{rows.length > 1 ? "s" : ""}</>}</div></div>
+            <div><h1 className="j-h1">{V.label}</h1><div className="j-sub mo" style={{ marginTop: 4 }}>{view === "decisions" ? "Trades pris et refusés, tous comptes" : view === "parcours" ? "Tous tes comptes, tout ton historique" : <>{scope} · {rows.length} trade{rows.length > 1 ? "s" : ""}</>}</div></div>
             <div className="j-flex">
               <BoutonTrade className="j-btn">Noter une décision</BoutonTrade>
               <button className="j-btn" onClick={() => setModal("import")}><Upload size={15} aria-hidden="true" />Importer</button>
               <button className="j-btn pri" onClick={() => setModal("add")} disabled={!accounts.length}><Plus size={15} aria-hidden="true" />Ajouter un trade</button>
             </div>
           </header>
-          {view !== "comptes" && view !== "revues" && view !== "backtests" && view !== "decisions" && (
+          {view !== "comptes" && view !== "revues" && view !== "backtests" && view !== "decisions" && view !== "parcours" && (
             <div className="j-flex">
               <select aria-label="Compte" value={account ? account.id : "all"} onChange={(e) => chooseAcc(e.target.value)} style={{ width: "auto", minWidth: 200 }}>
                 <option value="all">Tous les comptes</option>
@@ -127,6 +129,7 @@ export function JournalApp() {
             </div>
           )}
           {view === "dashboard" && <DashboardView {...props} go={go} />}
+          {view === "parcours" && <ParcoursView go={go} />}
           {view === "trades" && <TradesView {...props} />}
           {view === "decisions" && <DecisionsView />}
           {view === "etsi" && <EtSiView {...props} />}

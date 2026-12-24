@@ -30,7 +30,7 @@ const STATE_KEY = "tradeos-v1"
 const RAIL = 92
 /** Marchés et écrans du journal (adresse #…) proposés par la recherche. */
 const MARCHES = ["XAUUSD", "NAS100", "US500", "US30", "GER40", "EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "USDCAD", "USDCHF", "XAGUSD", "USOIL", "BTCUSD", "ETHUSD", "VIX", "DXY"]
-const JOURNAL: Record<string, string> = { trades: "Trades", decisions: "Décisions", etsi: "Et si ?", periodes: "Calendrier et périodes", analyse: "Analyse", setups: "Setups", backtests: "Backtests", comptes: "Comptes", psychologie: "Psychologie", revues: "Revues" }
+const JOURNAL: Record<string, string> = { parcours: "Mon parcours", trades: "Trades", decisions: "Décisions", etsi: "Et si ?", periodes: "Calendrier et périodes", analyse: "Analyse", setups: "Setups", backtests: "Backtests", comptes: "Comptes", psychologie: "Psychologie", revues: "Revues" }
 const store = { get<T>(k: string, d: T): T { try { const v = localStorage.getItem(k); return v ? (JSON.parse(v) as T) : d } catch { return d } }, set(k: string, v: unknown) { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* stockage indisponible */ } } }
 
 type Trouve = { cle: string; app: AppDef; nom: string; aide: string; suite?: string }

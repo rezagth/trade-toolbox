@@ -83,6 +83,17 @@ Rejoue tes trades fermés, ou tes backtests, avec d'autres règles : stop après
 
 Code : `lib/journal/etsi.ts` (tests `etsi`), `components/journal/view-etsi.tsx`. Rien n'est écrit en base.
 
+## Mon parcours (Journal)
+
+La route vers « vivre du trading » : comptes prop firm en cours, premier payout, remboursement des comptes achetés, capital propre, trois mois de suite au revenu visé. Les étapes avancent seules avec les trades importés.
+
+- **Plan suivi** : part des 20 derniers trades qui respectent le risque, l'arrêt après pertes et le maximum par jour (réglages du frein), sans erreur de discipline notée. Un trade copié sur deux comptes compte une fois. Sans stop, le risque n'est pas vérifiable et c'est écrit.
+- **Argent réel** : payouts moins achats, comptes perdus compris (saisis à la main).
+- **Racheter un compte ?** : plan suivi à 90 %, 50 trades avec 80 % de chances d'une moyenne positive, une leçon par compte perdu, deux semaines d'attente.
+- **Vivre du trading** : capital nécessaire selon le gain mensuel, puis au rythme réel des 100 derniers trades.
+
+Code : `lib/journal/parcours.ts` (tests `parcours`), `app/api/parcours`, `components/journal/view-parcours.tsx`. Stocké dans `cacheEntry`, sans migration.
+
 ## Sources de données
 
 - **Cours** : Yahoo Finance, puis Twelve Data (`TWELVEDATA_API_KEY`, 8 appels par minute en offre gratuite), puis le dernier cache en base.
