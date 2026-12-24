@@ -15,7 +15,7 @@ import { useBot, useRejeu } from "./robot"
 type Jr = { trades: JTrade[]; backtests: { id: string; name: string; trades: { r: number | null }[] }[] }
 type Source = { id: string; nom: string; rs: number[]; parJour?: number }
 const REGLAGES: [string, string, { objectif: number | null; perteTotale: number; perteJour: number | null }][] = [
-  ...Object.entries(PROGRAMS).filter(([k]) => k !== "PERSONAL").flatMap(([k, p]) => p.stages.filter((s) => s[2] > 0).map((s, i) => [`${k}${i}`, `${p.label}, ${s[0].toLowerCase()} (+${s[2]} %)`, { objectif: s[2], perteTotale: p.maxLossPct, perteJour: p.dailyLossPct }] as [string, string, { objectif: number | null; perteTotale: number; perteJour: number | null }])),
+  ...Object.entries(PROGRAMS).filter(([k]) => k !== "PERSONAL" && k !== "AUTRE").flatMap(([k, p]) => p.stages.filter((s) => s[2] > 0).map((s, i) => [`${k}${i}`, `${p.label}, ${s[0].toLowerCase()} (+${s[2]} %)`, { objectif: s[2], perteTotale: p.maxLossPct, perteJour: p.dailyLossPct }] as [string, string, { objectif: number | null; perteTotale: number; perteJour: number | null }])),
   ["finance", "Compte financé (durer le plus longtemps)", { objectif: null, perteTotale: 10, perteJour: 5 }],
 ]
 

@@ -5,6 +5,7 @@ import { Check, OctagonAlert, X } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { contexteHeure, lis, RAISONS, ratio, symbole, verifie, type Contexte, type Decision, type Frein, type OrderFlow, type Reglages, type Sens } from "@/lib/decision/calc"
+import { calcule, type CompteT } from "@/lib/decision/taille"
 import "./trade.css"
 
 const MARCHES = ["XAUUSD", "NAS100", "US500", "US30", "EURUSD", "GBPUSD"]
@@ -83,6 +84,7 @@ function Boite({ sym: s0, etat, panne, maj, ferme }: { sym?: string; etat: Etat 
               <label><span>Cible</span><input inputMode="decimal" value={rr != null ? (Number.isFinite(C) ? ec(C, dec) : "") : cible} placeholder="prix" onChange={(e) => { setRr(null); setCible(e.target.value) }} /></label>
             </div>
             <div className="tr-ligne"><div className="tr-pu">{[1, 1.5, 2, 3].map((x) => <button key={x} data-on={rr === x ? "1" : "0"} onClick={() => setRr(x)}>{String(x).replace(".", ",")} R</button>)}</div>{faux ? <span className="tr-err">{faux}</span> : plein && <span>Risque <b>{ec(Math.abs(P - S), dec)}</b>{c?.ctx.atr ? <> · <b>{Math.round((Math.abs(P - S) / c.ctx.atr) * 100)} %</b> d&apos;un jour normal</> : null} · vise <b>{ec(ratio({ prix: P, stop: S, cible: C }), 1)} R</b></span>}</div>
+            {sens && Number.isFinite(P) && Number.isFinite(S) && (P - S) * dir > 0 && <Tailles sym={sym} prix={P} stop={S} dec={dec} />}
             <div className="tr-ctx" aria-live="polite">{errC ? <p className="tr-att">Contexte indisponible : {errC}. Tu peux quand même noter le trade.</p> : !c ? <p className="tr-att">Lecture du contexte…</p> : !sens ? <p className="tr-att">Choisis achat ou vente pour voir ce qui va avec toi ou contre toi.</p> : L?.map((x) => <div key={x.cle}><i data-t={x.ton} /><span>{x.nom}</span><div><b>{x.val}</b>{x.txt && <small> · {x.txt}</small>}</div></div>)}</div>
             {err && <span className="tr-err" role="alert">{err}</span>}
             <div className="tr-go"><button disabled={!plein || !!faux || occupe} onClick={() => void envoie("refuse")}>Je le refuse</button><button className={F?.arret ? "stop" : "oui"} disabled={!plein || !!faux || occupe} onClick={() => void envoie("pris")}>{F?.arret ? (sur ? "Confirmer malgré le stop" : "Passer outre le stop") : "Je le prends"}</button></div>
@@ -90,6 +92,27 @@ function Boite({ sym: s0, etat, panne, maj, ferme }: { sym?: string; etat: Etat 
         </div>
       </div>
     </div>
+  )
+}
+
+const ORIGINE = { saisie: "valeur du lot saisie par toi", trades: "valeur du lot lue dans tes trades", standard: "valeur du lot standard, à vérifier chez ton courtier" } as const
+/** Lots à prendre sur chaque compte, au risque du plan, et ce qu'une perte laisserait. */
+function Tailles({ sym, prix, stop, dec }: { sym: string; prix: number; stop: number; dec: number }) {
+  const [d, setD] = useState<{ sym: string; comptes: CompteT[]; risque: number } | null>(null), [err, setErr] = useState<string | null>(null), [saisie, setSaisie] = useState<string | null>(null), [v, setV] = useState(""), premier = useRef(prix), dist = Math.abs(prix - stop)
+  const lire = useCallback(() => api<{ comptes: CompteT[]; risque: number }>(`/api/decision?comptes=${encodeURIComponent(sym)}&prix=${premier.current}`).then((x) => { setD({ sym, ...x }); setErr(null) }).catch((e: Error) => setErr(e.message)), [sym])
+  useEffect(() => { void lire() }, [lire])
+  if (err) return <p className="tr-att" style={{ padding: 0 }}>Taille indisponible : {err}.</p>
+  if (!d || d.sym !== sym) return <p className="tr-att" style={{ padding: 0 }}>Calcul de la taille…</p>
+  if (!d.comptes.length) return <p className="tr-att" style={{ padding: 0 }}>Crée tes comptes dans le journal pour voir combien de lots prendre.</p>
+  const garde = async (c: CompteT) => { const x = nb(v); if (!(x > 0)) return; try { await actionDecision({ action: "lot", compte: c.id, sym, v: x }); setSaisie(null); setV(""); await lire() } catch (e) { setErr((e as Error).message) } }
+  return (
+    <div className="tr-lots">{d.comptes.map((c) => { const t = calcule(c, dist, d.risque), demande = !t || saisie === c.id; return (
+      <div key={c.id} data-n={t?.niveau ?? "?"}>
+        <span className="nom">{c.nom}<small>{ec(d.risque, 2).replace(/,?0+$/, "")} % de risque</small></span>
+        {t && <b>{t.niveau === "trop" ? "—" : `${ec(t.lots, 2)} lot`}<small>{t.niveau === "trop" ? "" : `perte possible ${ec(t.perte, 0)} $`}</small></b>}
+        {t && <p>{t.dit}</p>}
+        {demande ? <form onSubmit={(e) => { e.preventDefault(); void garde(c) }}><label>1 lot rapporte combien de $ quand {sym} bouge de {dec >= 4 ? "1,0000" : "1 point (1,00)"} ?<input autoFocus={saisie === c.id} inputMode="decimal" value={v} onChange={(e) => setV(e.target.value)} placeholder={sym === "XAUUSD" ? "100" : "ex. 1"} /></label><button>Garder</button></form> : <button className="tr-lien" onClick={() => { setSaisie(c.id); setV(c.valeur ? String(+c.valeur.v.toFixed(4)) : "") }}>{ORIGINE[c.valeur!.origine]}{c.valeur!.n ? ` (${c.valeur!.n})` : ""} : {ec(c.valeur!.v, c.valeur!.v < 10 ? 2 : 0)} $ · modifier</button>}
+      </div>) })}</div>
   )
 }
 

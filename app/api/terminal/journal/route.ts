@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { z } from "zod"
 import { prisma } from "@/lib/prisma"
 import { getSessionUserId } from "@/lib/auth"
-import { MISTAKES, parseCsv, parsePaste, parseTradeLocker, PROGRAMS } from "@/lib/terminal/journal-calc"
+import { MISTAKES, parseCsv, parsePaste, parseTradeLocker, PROGRAMS, SANS_NUMERO } from "@/lib/terminal/journal-calc"
 import { htmlRows, matchSetup, missingFields, parseAtlasExport, parseMt5Report, type ImportedTrade, type ServerTz } from "@/lib/terminal/atlas"
 
 export const dynamic = "force-dynamic"
@@ -38,7 +38,7 @@ export async function GET(req: Request) {
 const Stage = z.object({ name: z.string().min(1).max(60), size: z.number().nonnegative(), target: z.number().min(0).max(100) })
 const AccountInput = z.object({
   id: z.string().optional(),
-  login: z.string().trim().min(1).max(40),
+  login: z.string().trim().max(40).default(""),
   label: z.string().trim().min(1).max(80),
   firm: z.string().max(40).nullish(),
   program: z.string().max(40).nullish(),
@@ -167,13 +167,20 @@ export async function POST(req: Request) {
         if (id) {
           const own = await prisma.tradingAccount.findFirst({ where: { id, userId } })
           if (!own) return NextResponse.json({ error: "Compte introuvable" }, { status: 404 })
-          return NextResponse.json(await prisma.tradingAccount.update({ where: { id }, data }))
-        }
-        return NextResponse.json(await prisma.tradingAccount.create({ data: { ...data, userId } }))
+          if (!data.login) data.login = own.login
+        } else if (!data.login) data.login = `${SANS_NUMERO}${Date.now().toString(36)}`
+        // Un numéro ne sert qu'une fois : on dit quel compte l'a déjà, même archivé
+        const pris = await prisma.tradingAccount.findFirst({ where: { userId, login: data.login, ...(id ? { NOT: { id } } : {}) } })
+        if (pris) return NextResponse.json({ error: pris.archived ? `Le numéro ${data.login} est celui de ton compte archivé « ${pris.label} ». Rouvre-le en bas de l'écran « Comptes », ou laisse le numéro vide.` : `Tu as déjà un compte avec le numéro ${data.login} : « ${pris.label} ».` }, { status: 409 })
+        return NextResponse.json(id ? await prisma.tradingAccount.update({ where: { id }, data }) : await prisma.tradingAccount.create({ data: { ...data, userId } }))
       }
       case "account.archive": {
         const id = z.string().parse(body.id)
         const r = await prisma.tradingAccount.updateMany({ where: { id, userId }, data: { archived: true } })
+        return NextResponse.json({ ok: r.count === 1 })
+      }
+      case "account.restore": {
+        const r = await prisma.tradingAccount.updateMany({ where: { id: z.string().parse(body.id), userId }, data: { archived: false } })
         return NextResponse.json({ ok: r.count === 1 })
       }
       case "stage.next": {
@@ -191,6 +198,7 @@ export async function POST(req: Request) {
         if (format === "mt5") {
           const rep = parseMt5Report(htmlRows(text), serverTz as ServerTz)
           if (!rep.trades.length) return NextResponse.json({ error: "Aucune position trouvée : enregistre l'historique depuis MT5 (clic droit dans Historique › Rapport › HTML) en vue « Positions »." }, { status: 400 })
+          if (rep.login && acc.login.startsWith(SANS_NUMERO) && !(await prisma.tradingAccount.findFirst({ where: { userId, login: rep.login } }))) { await prisma.tradingAccount.update({ where: { id: acc.id }, data: { login: rep.login } }); acc.login = rep.login }
           if (rep.login && rep.login !== acc.login) return NextResponse.json({ error: `Ce rapport est celui du compte ${rep.login}, pas du compte ${acc.login}.` }, { status: 400 })
           return NextResponse.json({ ...(await addTrades(userId, accountId, rep.trades)), expected: null, skipped: 0 })
         }

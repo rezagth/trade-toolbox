@@ -150,3 +150,4 @@
 
 /* Téléphone : le menu tient sur une ligne qui défile */
 @media (max-width: 720px) { .j-side { flex: 1 1 100%; min-width: 0; padding: 12px; gap: 10px; border-right: 0; border-bottom: 1px solid var(--line); } .j-nav { flex-direction: row; overflow-x: auto; scrollbar-width: none; margin: 0 -12px; padding: 0 12px; } .jr .j-nav button { flex: none; height: 38px; } .j-side > .j-col:nth-of-type(2) { display: none; } .j-side > .j-col:last-child { flex-direction: row; gap: 18px !important; margin: 0 !important; } }
+.j-plus summary { cursor: pointer; font-size: 13.5px; font-weight: 600; padding: 6px 0; } .j-plus summary::marker { color: var(--muted); }

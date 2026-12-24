@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { BarChart3, Brain, CalendarDays, FlaskConical, GitCompare, Layers, LayoutDashboard, List, NotebookPen, Plus, Route, Split, Upload, Wallet } from "lucide-react"
 import { enrich, type Row } from "@/lib/journal/analytics"
+import { numero } from "@/lib/terminal/journal-calc"
 import { openApp } from "@/lib/os/bridge"
 import { JournalCtx, postJson, Seg, useJournalData, type Account, type Trade } from "./ui"
 import { AddTradeModal, ImportModal, TradesView } from "./view-trades"
@@ -123,7 +124,7 @@ export function JournalApp() {
             <div className="j-flex">
               <select aria-label="Compte" value={account ? account.id : "all"} onChange={(e) => chooseAcc(e.target.value)} style={{ width: "auto", minWidth: 200 }}>
                 <option value="all">Tous les comptes</option>
-                {accounts.map((a) => <option key={a.id} value={a.id}>{a.label} · {a.login}</option>)}
+                {accounts.map((a) => <option key={a.id} value={a.id}>{a.label}{numero(a.login) ? ` · ${a.login}` : ""}</option>)}
               </select>
               <Seg label="Période" value={range} options={RANGES} onChange={chooseRange} />
             </div>

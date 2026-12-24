@@ -2,12 +2,14 @@ import "server-only"
 import { randomBytes } from "crypto"
 import { prisma } from "@/lib/prisma"
 import { getFairValue, getZones } from "@/lib/terminal/expert"
-import { rMultiple, type TradeLike } from "@/lib/terminal/journal-calc"
+import { propProgress, rMultiple, type AccountLike, type TradeLike } from "@/lib/terminal/journal-calc"
 import { kvGet, kvPut } from "@/lib/terminal/kv"
 import { getBars, getQuotes, mapLimit } from "@/lib/terminal/market"
 import { getMtf } from "@/lib/terminal/pro"
 import { resolveSymbol } from "@/lib/terminal/symbols"
 import { assetBiasView } from "@/lib/terminal/views"
+import type { Parcours } from "@/lib/journal/parcours"
+import { valeurDe, type CompteT } from "./taille"
 import { contexteHeure, dirDe, frein, mesure, rapproche, REGLAGES, uniteDe, type Contexte, type Decision, type Reglages, type TradeJ } from "./calc"
 
 const PRE = (u: string) => `dec:v1:${u}:`, REG = (u: string) => `dec:reg:v1:${u}`
@@ -63,3 +65,14 @@ export async function actualise(u: string, D: Decision[], now = Date.now()): Pro
   return { decisions: D, trades: J }
 }
 export async function etatFrein(u: string, now = Date.now()) { const [D, reg] = await Promise.all([lireTout(u, 120), lireReglages(u)]), a = await actualise(u, D, now); return { frein: frein(a.decisions, a.trades, reg, now), reglages: reg, ouverts: a.decisions.filter((d) => d.choix === "pris" && !d.reel).slice(0, 12) } }
+
+// ─── Taille de position ──────────────────────────────────────────────────────
+const LOTS = (u: string) => `dec:lots:v1:${u}`
+/** Valeur d'un lot saisie à la main pour un compte et un marché ; zéro ou null l'efface. */
+export async function metLot(u: string, compte: string, sym: string, v: number | null) { const l = { ...((await kvGet<Record<string, number>>(LOTS(u))) ?? {}) }, k = `${compte}|${sym}`; if (v) l[k] = v; else delete l[k]; await kvPut(LOTS(u), l) }
+/** Comptes en cours avec leur marge avant la limite, et la valeur d'un lot sur ce marché. */
+export async function comptesPour(u: string, sym: string, prix: number | null, now = Date.now()): Promise<{ comptes: CompteT[]; risque: number }> {
+  const [A, saisies, P] = await Promise.all([prisma.tradingAccount.findMany({ where: { userId: u, archived: false }, orderBy: { createdAt: "asc" } }), kvGet<Record<string, number>>(LOTS(u)), kvGet<Parcours>(`parcours:v1:${u}`)])
+  const T = A.length ? await prisma.trade.findMany({ where: { userId: u, accountId: { in: A.map((a) => a.id) } }, orderBy: { openTime: "asc" }, take: 20000 }) : []
+  return { risque: P?.objectif?.risque ?? 1, comptes: A.map((a) => { const p = propProgress(a as unknown as AccountLike, T.filter((t) => t.accountId === a.id) as unknown as TradeLike[], now); return { id: a.id, nom: a.label, solde: p.balance, taille: p.stage.size, marge: p.marginToFloor, jour: p.dailyRoom, objectif: p.remaining, valeur: valeurDe(T, a.id, sym, prix, saisies ?? {}) } }) }
+}

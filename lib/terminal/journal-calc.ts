@@ -59,6 +59,7 @@ export const PROGRAMS: Record<string, { label: string; firm: string; stages: [st
   BOOTCAMP: { label: "The5ers Bootcamp", firm: "The5ers", stages: [["1re évaluation", 5000, 6], ["2e évaluation", 10000, 6], ["3e évaluation", 15000, 6], ["Compte financé", 20000, 0]], maxLossPct: 5, dailyLossPct: null, slRequired: true, riskMaxPct: 2 },
   HIGHSTAKES: { label: "The5ers High Stakes", firm: "The5ers", stages: [["Étape 1", 0, 8], ["Étape 2", 0, 5], ["Compte financé", 0, 0]], maxLossPct: 10, dailyLossPct: 5, slRequired: false, riskMaxPct: 1 },
   FTMO: { label: "Challenge FTMO", firm: "FTMO", stages: [["Challenge", 0, 10], ["Vérification", 0, 5], ["Compte FTMO", 0, 0]], maxLossPct: 10, dailyLossPct: 5, slRequired: false, riskMaxPct: 1 },
+  AUTRE: { label: "Autre prop firm", firm: "", stages: [["Étape 1", 0, 8], ["Étape 2", 0, 5], ["Compte financé", 0, 0]], maxLossPct: 10, dailyLossPct: 5, slRequired: false, riskMaxPct: 1 },
   PERSONAL: { label: "Compte personnel", firm: "", stages: [["Compte", 0, 0]], maxLossPct: 20, dailyLossPct: null, slRequired: false, riskMaxPct: 1 },
 }
 
@@ -256,6 +257,10 @@ export function parseTradeLocker(files: string[], tz = "Europe/Paris"): { trades
   trades.sort((a, b) => a.openTime.getTime() - b.openTime.getTime())
   return { trades, withStop: trades.filter((t) => t.stopLoss).length, ordersFile: orders.length > 0 }
 }
+
+/** Compte créé sans son numéro : il en reçoit un interne, remplacé au premier rapport MT5. */
+export const SANS_NUMERO = "auto-"
+export const numero = (login: string) => (login.startsWith(SANS_NUMERO) ? "" : login)
 
 // ─── Risque et multiples de R ────────────────────────────────────────────────
 /**

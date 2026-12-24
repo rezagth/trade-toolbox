@@ -67,6 +67,7 @@ Présent dans le terminal, l'order flow, le journal et le bureau (Alt+T, ou `TRA
 
 - **Mesure** : pris et refusés sont suivis de la même façon, jusqu'au stop ou à la cible, sur des bougies réelles (jamais sur les données de démonstration). Stop et cible dans la même bougie : compté perdu. Au bout de 5 jours sans réponse : résultat du moment.
 - **Frein** : prévient après 2 pertes d'affilée ou 5 trades dans la journée (réglable). Il n'empêche rien, il demande une confirmation et note que tu es passé outre.
+- **Taille de position** : dès que le stop est saisi, lots à prendre sur chaque compte au risque du plan (« Mes objectifs »), et ce qu'une perte laisserait avant la limite du compte et du jour (trades ouverts non comptés). Valeur d'un lot : saisie à la main, sinon lue dans les trades du compte, sinon standard (forex en dollars, or, argent) ; pour un indice sans trade, elle est demandée. Code : `lib/decision/taille.ts`.
 - **Lien avec le journal** : un trade importé (même marché, même sens, à 20 minutes près) est relié à la décision. Seules ses cases vides (stop, cible, biais, order flow, setup) sont complétées.
 - **Analyse** : Journal → Décisions. Pas de verdict sur le tri avant 30 trades pris et 30 refusés terminés.
 
