@@ -42,7 +42,8 @@ export const JournalCtx = createContext<Ctx | null>(null)
 export const useJ = () => { const c = useContext(JournalCtx); if (!c) throw new Error("JournalCtx manquant"); return c }
 
 // ─── Format ─────────────────────────────────────────────────────────────────
-const nf = (d: number) => new Intl.NumberFormat("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d })
+/** L'espace fine des milliers se voit à peine dans cette police : espace insécable normale. */
+const nf = (d: number) => { const f = new Intl.NumberFormat("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d }); return { format: (v: number) => f.format(v).replace(/\u202f/g, "\u00a0") } }
 export const num = (v: number | null | undefined, d = 2) => (v == null || !Number.isFinite(v) ? "—" : nf(d).format(v))
 export const signed = (v: number | null | undefined, d = 2) => (v == null || !Number.isFinite(v) ? "—" : `${v > 0 ? "+" : v < 0 ? "−" : ""}${nf(d).format(Math.abs(v))}`)
 export const usd = (v: number | null | undefined, d = 0) => (v == null || !Number.isFinite(v) ? "—" : `${signed(v, d)} $`)
@@ -125,7 +126,7 @@ export function LineChart({ series, height = 180, label, zero = true, labels }: 
   return (
     <div>
       <svg viewBox={`0 0 ${W} ${height}`} preserveAspectRatio="none" style={{ width: "100%", height, display: "block" }} role="img" aria-label={label}>
-        {zero && <line x1="0" x2={W} y1={zeroY} y2={zeroY} stroke="#2c3038" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />}
+        {zero && <line x1="0" x2={W} y1={zeroY} y2={zeroY} stroke="rgba(255,255,255,.2)" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />}
         {series.map((s, i) => {
           const p = path(s.values.length === 1 ? [s.values[0], s.values[0]] : s.values, W, height, min, max)
           return (
@@ -141,19 +142,15 @@ export function LineChart({ series, height = 180, label, zero = true, labels }: 
   )
 }
 
-/** Barres verticales positives / négatives (P&L par jour, par mois…). */
+/** Barres verticales positives / négatives (P&L par jour, par mois…). La ligne du zéro se place selon les données. */
 export function Bars({ items, height = 160, label }: { items: { label: string; value: number; title?: string }[]; height?: number; label: string }) {
   if (!items.length) return <div className="j-dim" style={{ height, display: "grid", placeItems: "center" }}>Pas encore de données</div>
-  const mx = Math.max(1e-9, ...items.map((x) => Math.abs(x.value)))
-  const W = 600, mid = height / 2, bw = W / items.length
+  const hi = Math.max(0, ...items.map((x) => x.value)), lo = Math.min(0, ...items.map((x) => x.value)), k = height / (hi - lo || 1), z = hi * k
   return (
-    <svg viewBox={`0 0 ${W} ${height}`} preserveAspectRatio="none" style={{ width: "100%", height, display: "block" }} role="img" aria-label={label}>
-      <line x1="0" x2={W} y1={mid} y2={mid} stroke="#2c3038" vectorEffect="non-scaling-stroke" />
-      {items.map((x, i) => {
-        const h = Math.max(1.5, (Math.abs(x.value) / mx) * (mid - 4))
-        return <rect key={i} x={i * bw + bw * 0.16} width={bw * 0.68} y={x.value >= 0 ? mid - h : mid} height={h} rx="1.5" fill={x.value >= 0 ? "#2fd48a" : "#ff6b73"}><title>{x.title ?? `${x.label} : ${signed(x.value)}`}</title></rect>
-      })}
-    </svg>
+    <div className="j-barres" style={{ height }} role="img" aria-label={label}>
+      <u style={{ top: z }} />
+      {items.map((x, i) => { const h = Math.max(2, Math.abs(x.value) * k); return <div key={i} title={x.title ?? `${x.label} : ${signed(x.value)}`}><i data-s={x.value >= 0 ? "1" : "-1"} style={{ top: x.value >= 0 ? z - h : z, height: h }} /></div> })}
+    </div>
   )
 }
 
@@ -184,7 +181,7 @@ export function Histogram({ bins, height = 140 }: { bins: { from: number; n: num
     <div>
       <div style={{ display: "flex", alignItems: "flex-end", gap: 3, height }}>
         {bins.map((b) => (
-          <div key={b.from} title={`${signed(b.from, 1)} à ${signed(b.from + 0.5, 1)} R : ${b.n} trade(s)`} style={{ flex: 1, height: `${(b.n / mx) * 100}%`, minHeight: b.n ? 3 : 1, borderRadius: 3, background: b.from >= 0 ? "#2fd48a" : "#ff6b73", opacity: b.n ? 0.9 : 0.15 }} />
+          <div key={b.from} title={`${signed(b.from, 1)} à ${signed(b.from + 0.5, 1)} R : ${b.n} trade(s)`} style={{ flex: 1, height: `${(b.n / mx) * 100}%`, minHeight: b.n ? 3 : 1, borderRadius: 3, background: b.from >= 0 ? "#45dca4" : "#ff7f94", opacity: b.n ? 0.9 : 0.15 }} />
         ))}
       </div>
       <div className="j-between mo j-dim" style={{ fontSize: 11, marginTop: 6 }}><span>≤ −3 R</span><span>0</span><span>≥ +5 R</span></div>

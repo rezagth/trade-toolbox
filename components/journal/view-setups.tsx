@@ -47,8 +47,8 @@ export function SetupsView({ rows }: ViewProps) {
           <div className="j-scroll"><table className="j-t" style={{ minWidth: 900 }}>
             <thead><tr><th style={{ width: "24%" }}>Setup</th><th className="r" style={{ width: "9%" }}>Trades</th><th className="r" style={{ width: "10%" }}>Réussite</th><th className="r" style={{ width: "11%" }}>Par trade</th><th className="r" style={{ width: "10%" }}>Fact. profit</th><th className="r" style={{ width: "12%" }}>R total</th><th className="r" style={{ width: "12%" }}>Net</th><th className="r" style={{ width: "12%" }}>Drawdown</th></tr></thead>
             <tbody>{reports.map((r) => (
-              <tr key={r.name} data-click onClick={() => setOpen(r.name)} style={cur?.name === r.name ? { background: "#14161a" } : undefined}>
-                <td><span className="j-flex" style={{ flexWrap: "nowrap" }}><Dot c={r.def?.color ?? "#6b717d"} /><b>{r.name}</b>{r.def?.code && <span className="j-pill" style={{ background: "#1b1d22", color: "var(--muted)" }}>{r.def.code}</span>}</span></td>
+              <tr key={r.name} data-click onClick={() => setOpen(r.name)} style={cur?.name === r.name ? { background: "rgba(255,255,255,.06)" } : undefined}>
+                <td><span className="j-flex" style={{ flexWrap: "nowrap" }}><Dot c={r.def?.color ?? "#a89da2"} /><b>{r.name}</b>{r.def?.code && <span className="j-pill" style={{ background: "rgba(255,255,255,.1)", color: "var(--muted)" }}>{r.def.code}</span>}</span></td>
                 <td className="r mo">{r.stats.n}</td><td className="r mo">{num(r.stats.winRate, 0)} %</td><td className={`r mo ${tone(r.stats.useR ? r.stats.avgR : r.stats.expectancy)}`}>{r.stats.n ? perTrade(r.stats) : "—"}</td>
                 <td className="r mo">{pf(r.stats.useR ? r.stats.profitFactorR : r.stats.profitFactor)}</td><td className={`r mo ${tone(r.stats.totalR)}`}>{rr(r.stats.totalR, 1)}</td><td className={`r mo ${tone(r.stats.net)}`}>{usd(r.stats.net)}</td><td className="r mo j-down">{r.stats.useR ? rr(-(r.stats.maxDDR ?? 0), 1) : usd(-r.stats.maxDD)}</td>
               </tr>
@@ -59,7 +59,7 @@ export function SetupsView({ rows }: ViewProps) {
         {cur && (
           <div className="j-col" style={{ gap: 12 }}>
             <div className="j-between">
-              <h2 className="j-flex" style={{ margin: 0, fontSize: 18 }}><Dot c={cur.def?.color ?? "#6b717d"} />{cur.name}</h2>
+              <h2 className="j-flex" style={{ margin: 0, fontSize: 18 }}><Dot c={cur.def?.color ?? "#a89da2"} />{cur.name}</h2>
               <div className="j-flex">
                 {cur.def && <button className="j-btn" onClick={() => setEdit(data.setups.find((s) => s.name === cur.name) ?? null)}>Modifier</button>}
                 {cur.def && <button className="j-btn danger" onClick={async () => { const s = data.setups.find((x) => x.name === cur.name); if (s && window.confirm(`Supprimer le setup « ${s.name} » ? Les trades gardent leur nom de setup.`)) await act({ action: "setup.delete", id: s.id }) }}>Supprimer</button>}
@@ -69,7 +69,7 @@ export function SetupsView({ rows }: ViewProps) {
             {cur.def?.description && <p className="j-note" style={{ margin: 0, whiteSpace: "pre-line" }}>{cur.def.description}</p>}
             <div className="j-row">
               <Card title="Courbe du setup" sub={`${cur.stats.n} trades · ${result(cur.stats)}`} style={{ flex: "3 1 440px" }}>
-                <LineChart label={`Courbe ${cur.name}`} series={[{ values: [0, ...cur.curve.map((c) => (cur.stats.useR ? c.equityR : c.equity))], color: cur.def?.color ?? "#2fd48a", fill: true }]} labels={cur.curve.length ? [shortDate(cur.curve[0].date), shortDate(cur.curve[cur.curve.length - 1].date)] : undefined} />
+                <LineChart label={`Courbe ${cur.name}`} series={[{ values: [0, ...cur.curve.map((c) => (cur.stats.useR ? c.equityR : c.equity))], color: cur.def?.color ?? "#45dca4", fill: true }]} labels={cur.curve.length ? [shortDate(cur.curve[0].date), shortDate(cur.curve[cur.curve.length - 1].date)] : undefined} />
               </Card>
               <Card title="Checklist" sub={cur.def?.checklist.length ? `${cur.def.checklist.length} conditions` : "aucune checklist"} style={{ flex: "2 1 300px" }}>
                 {cur.checklist ? (

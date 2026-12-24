@@ -1,6 +1,7 @@
 "use client"
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useModerne } from "@/components/terminal/theme"
 import { fmt, fmtSigned } from "@/components/terminal/ui"
 import type { Day } from "@/lib/terminal/bot-calc"
 import { baisseMax, type TradeR } from "@/lib/quant/calc"
@@ -63,12 +64,13 @@ export function Courbes({ series, x, h = 220, f = (v) => fmt(v, 1), bandes = [],
 
 /** Histogramme ou barres datées ; vert et rouge selon le signe si `signe`. */
 export function Barres({ d, h = 140, f = (v) => fmt(v, 1), signe, couleur = C[0], ref0 }: { d: { x: string; v: number; repere?: boolean }[]; h?: number; f?: (v: number) => string; signe?: boolean; couleur?: string; ref0?: { v: number; nom: string } }) {
-  const [ref, W] = useLargeur(), [i, setI] = useState<number | null>(null); if (!d.length) return <div ref={ref} className="t-dim">Rien à afficher.</div>
+  const [ref, W] = useLargeur(), [i, setI] = useState<number | null>(null), moderne = useModerne(), id = useId(); if (!d.length) return <div ref={ref} className="t-dim">Rien à afficher.</div>
   const lo = Math.min(0, ...d.map((x) => x.v)), hi = Math.max(0, ...d.map((x) => x.v), ref0?.v ?? 0), gr = graduations(lo, hi || 1, 3), L = Math.max(...gr.map((v) => f(v).length)) * 6.4 + 10, B = 20, H = 8, p = (W - L - 6) / d.length, Y = (v: number) => H + (1 - (v - lo) / (hi - lo || 1)) * (h - H - B), e = p > 4 ? 2 : 0, pas = Math.max(1, Math.ceil((d[0].x.length * 7 + 14) / p))
   return <div ref={ref} style={{ position: "relative" }} onPointerMove={(ev) => { const r = ev.currentTarget.getBoundingClientRect(), k = Math.floor((ev.clientX - r.left - L) / p); setI(k >= 0 && k < d.length ? k : null) }} onPointerLeave={() => setI(null)}>
     {W > 0 && <svg className="q-svg" height={h} viewBox={`0 0 ${W} ${h}`}>
+      {moderne && <defs>{([["h", "#7af0c4", "#1d9a70"], ["b", "#b93a55", "#ff8fa2"], ["n", "#f7bd72", "#69b2f3"], ["r", "#fff1d6", "#f5b65f"]] as const).map(([k, a, b]) => <linearGradient key={k} id={`${id}${k}`} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={a} /><stop offset="1" stopColor={b} /></linearGradient>)}</defs>}
       {gr.map((v) => <g key={v}><line x1={L} x2={W} y1={Y(v)} y2={Y(v)} stroke={v === 0 ? "var(--x4a4465,#4a4465)" : "var(--x211d30,#211d30)"} /><text x={L - 6} y={Y(v) + 4} textAnchor="end">{f(v)}</text></g>)}
-      {d.map((x, k) => { const a = Y(Math.max(0, x.v)), b = Y(Math.min(0, x.v)), l = Math.max(1, Math.min(24, p - e)); return <rect key={k} x={L + k * p + (p - l) / 2} y={a} width={l} height={Math.max(x.v ? 1 : 0, b - a)} rx={Math.min(3, l / 3)} fill={signe ? (x.v >= 0 ? VERT : ROUGE) : x.repere ? "var(--xd08a1e,#d08a1e)" : couleur} opacity={i == null || i === k ? 0.95 : 0.5} /> })}
+      {d.map((x, k) => { const a = Y(Math.max(0, x.v)), b = Y(Math.min(0, x.v)), l = Math.max(1, Math.min(24, p - e)); return <rect key={k} x={L + k * p + (p - l) / 2} y={a} width={l} height={Math.max(x.v ? 1 : 0, b - a)} rx={Math.min(moderne ? 7 : 3, l / 3)} fill={moderne ? `url(#${id}${signe ? (x.v >= 0 ? "h" : "b") : x.repere ? "r" : "n"})` : signe ? (x.v >= 0 ? VERT : ROUGE) : x.repere ? "var(--xd08a1e,#d08a1e)" : couleur} opacity={i == null || i === k ? 0.95 : 0.5} /> })}
       {ref0 && <><line x1={L} x2={W} y1={Y(ref0.v)} y2={Y(ref0.v)} stroke={GRIS} strokeDasharray="5 4" /><text x={W - 4} y={Y(ref0.v) - 4} textAnchor="end">{ref0.nom}</text></>}
       {d.map((x, k) => k % pas === 0 && <text key={k} x={L + (k + 0.5) * p} y={h - 5} textAnchor="middle">{x.x}</text>)}
     </svg>}

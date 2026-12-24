@@ -10,6 +10,7 @@ import { BacktestPanel, QuantStatsPanel, RegressionPanel } from "@/components/te
 import { PanelBoundary, SymbolInput } from "@/components/terminal/chrome"
 import { fmt } from "@/components/terminal/ui"
 import { useGlossaryHover } from "@/components/terminal/glossary"
+import { ThemeCtx } from "@/components/terminal/theme"
 import type { TradeR } from "@/lib/quant/calc"
 import { inOs, openApp } from "@/lib/os/bridge"
 import { lireAdresse, SECTIONS, VUES } from "@/lib/quant/vues"
@@ -41,7 +42,7 @@ export function Quant() {
   const aller = useCallback((v: string) => { setVue(v); document.querySelector(".q-defile")?.scrollTo(0, 0) }, [])
   // Un clic sur un marché dans un tableau : les écrans quant restent ici, le reste s'ouvre dans le terminal
   const go = useCallback((s: string, fn?: string) => { const a = lireAdresse(`?go=${fn ?? "QNT"}&s=${s}`); if (a) { if (a.sym) setSym(a.sym); aller(a.vue) } else openApp("terminal", `/terminal?go=${encodeURIComponent(`${s} ${fn}`)}`, true) }, [aller])
-  if (!vue) return <div className="t-root q-root" />
+  if (!vue) return <div className="t-root q-root" data-theme="moderne" />
   const sec = vue.split(".")[0], S = SECTIONS.find((x) => x.id === sec)!, avecSym = ["stats.profil", "stats.regimes", "stats.regression"].includes(vue)
   const corps = (() => {
     switch (vue) {
@@ -63,11 +64,11 @@ export function Quant() {
       default: return <BacktestPanel go={go} />
     }
   })()
-  return (
-    <div className="t-root q-root">
+  return (<ThemeCtx.Provider value="moderne">
+    <div className="t-root q-root" data-theme="moderne">
       <header className="q-top"><div className="q-marque"><i>Σ</i>Quant</div><Etat />{!inOs() && <a className="t-btn" href="/">Bureau</a>}</header>
       <div className="q-corps">
-        <nav className="q-rail" aria-label="Sections">{SECTIONS.map((x) => <button key={x.id} data-on={x.id === sec ? "1" : "0"} aria-current={x.id === sec ? "page" : undefined} onClick={() => aller(lis(`sous:${x.id}`, "") && VUES[lis(`sous:${x.id}`, "")] ? lis(`sous:${x.id}`, "") : x.vues[0][0])}>{ICONES[x.id]}{x.nom}</button>)}<small>Le robot ne trade que sur le compte démo. Ces mesures décrivent le passé, elles ne garantissent rien.</small></nav>
+        <nav className="q-rail" aria-label="Sections">{SECTIONS.map((x) => <button key={x.id} data-on={x.id === sec ? "1" : "0"} aria-current={x.id === sec ? "page" : undefined} onClick={() => aller(lis(`sous:${x.id}`, "") && VUES[lis(`sous:${x.id}`, "")] ? lis(`sous:${x.id}`, "") : x.vues[0][0])}>{ICONES[x.id]}<span>{x.nom}</span></button>)}<small>Le robot ne trade que sur le compte démo. Ces mesures décrivent le passé, elles ne garantissent rien.</small></nav>
         <div className="q-vue">
           {S.vues.length > 1 && <div className="q-sous" role="tablist">{S.vues.map(([k, n]) => <button key={k} role="tab" aria-selected={k === vue} data-on={k === vue ? "1" : "0"} onClick={() => { ecris(`sous:${sec}`, k); aller(k) }}>{n}</button>)}</div>}
           {avecSym && <div className="t-bar"><span className="t-muted">Marché</span><SymbolInput value={sym} onCommit={(s) => setSym(resolveSymbol(s)?.symbol ?? sym)} />{["XAUUSD", "NAS100", "US500", "US30", "EURUSD", "GBPUSD"].map((s) => <button key={s} className="q-puce" data-on={s === sym ? "1" : "0"} onClick={() => setSym(s)}>{s}</button>)}</div>}
@@ -75,5 +76,5 @@ export function Quant() {
         </div>
       </div>
     </div>
-  )
+  </ThemeCtx.Provider>)
 }

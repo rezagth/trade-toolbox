@@ -25,7 +25,7 @@ export function TradesView({ trades }: ViewProps) {
       && (!sym || t.symbol === sym) && (!setup || t.setup === setup)
       && (!q || `${t.symbol} ${t.setup ?? ""} ${t.tags ?? ""} ${t.notes ?? ""} ${t.comment ?? ""}`.toLowerCase().includes(q.toLowerCase()))
   }).slice().reverse(), [trades, filter, sym, setup, q])
-  const color = (name: string | null | undefined) => data.setups.find((s) => s.name === name)?.color ?? "#6b717d"
+  const color = (name: string | null | undefined) => data.setups.find((s) => s.name === name)?.color ?? "#a89da2"
   if (!data.accounts.length) return <Empty>Crée d&apos;abord un compte (écran « Comptes »), puis importe tes trades ou ajoute-les à la main.</Empty>
   return (
     <div className="j-col" style={{ gap: 14 }}>

@@ -94,8 +94,8 @@ function Comparison({ run, rows }: { run: BtRun; rows: Row[] }) {
             <div className="j-card" style={{ padding: 12 }}><div className="j-lb">Verdict</div><div style={{ marginTop: 6, fontSize: 18, fontWeight: 600, color: VERDICT_COLOR[c.verdict] }}>{c.verdict === "conforme" ? "Conforme au backtest" : c.verdict === "au-dessus" ? "Au-dessus du backtest" : c.verdict === "en retrait" ? "En retrait" : c.verdict === "décroche" ? "Décroche du backtest" : "Échantillon faible"}</div><div className="j-sub">{c.verdict === "échantillon faible" ? `au moins 20 trades réels (${c.nReal} pour l'instant)` : c.verdict === "décroche" ? "l'espérance du backtest est hors de la fourchette du réel : exécution ou conditions à revoir" : "l'écart reste dans la marge d'erreur"}</div></div>
           </div>
           <div>
-            <div className="j-flex j-note" style={{ marginBottom: 6 }}><span style={{ width: 14, height: 2, background: "#2fd48a" }} />R réel cumulé<span style={{ width: 14, borderTop: "2px dashed #9aa0ad", marginLeft: 10 }} />attendu si chaque trade rapportait l&apos;espérance du backtest</div>
-            <LineChart label="R réel contre attendu" series={[{ values: [0, ...curve.map((p) => p.real)], color: "#2fd48a" }, { values: [0, ...curve.map((p) => p.expected)], color: "#9aa0ad", dash: true }]} />
+            <div className="j-flex j-note" style={{ marginBottom: 6 }}><span style={{ width: 14, height: 2, background: "#45dca4" }} />R réel cumulé<span style={{ width: 14, borderTop: "2px dashed #cbc1c4", marginLeft: 10 }} />attendu si chaque trade rapportait l&apos;espérance du backtest</div>
+            <LineChart label="R réel contre attendu" series={[{ values: [0, ...curve.map((p) => p.real)], color: "#45dca4" }, { values: [0, ...curve.map((p) => p.expected)], color: "#cbc1c4", dash: true }]} />
           </div>
           <div className="j-scroll"><table className="j-t">
             <thead><tr><th style={{ width: "28%" }}>Session</th><th className="r" style={{ width: "18%" }}>Backtest · par trade</th><th className="r" style={{ width: "18%" }}>Réel · par trade</th><th className="r" style={{ width: "18%" }}>Écart</th><th className="r" style={{ width: "18%" }}>Trades réels</th></tr></thead>
@@ -262,7 +262,7 @@ function Coverage({ trades }: { trades: BtRun["trades"] }) {
             <div />{MOIS.map((m) => <div key={m} className="mo j-dim" style={{ fontSize: 10.5, textAlign: "center" }}>{m}</div>)}
             {cov.years.flatMap((y) => [<div key={y} className="mo j-muted" style={{ fontSize: 12, alignSelf: "center" }}>{y}</div>, ...MOIS.map((_, m) => {
               const n = cov.monthCount(sym || null, `${y}-${String(m + 1).padStart(2, "0")}`)
-              return <div key={`${y}${m}`} title={`${MOIS[m]} ${y} : ${n} trade${n > 1 ? "s" : ""}`} className="mo" style={{ height: 24, borderRadius: 4, display: "grid", placeItems: "center", fontSize: 10, background: n ? `rgba(180,140,255,${(0.2 + (n / mx) * 0.6).toFixed(2)})` : "#121317" }}>{n || ""}</div>
+              return <div key={`${y}${m}`} title={`${MOIS[m]} ${y} : ${n} trade${n > 1 ? "s" : ""}`} className="mo" style={{ height: 24, borderRadius: 4, display: "grid", placeItems: "center", fontSize: 10, background: n ? `rgba(180,140,255,${(0.2 + (n / mx) * 0.6).toFixed(2)})` : "rgba(255,255,255,.045)" }}>{n || ""}</div>
             })])}
           </div></div>
         </div>
@@ -399,7 +399,7 @@ export function BacktestsView(_: ViewProps) {
             <tbody>{runs.map((r) => {
               const s = summarize(r.trades.map((t) => ({ net: t.profit, r: t.r })))
               return (
-                <tr key={r.id} data-click onClick={() => setSel(r.id)} style={!all && cur?.id === r.id ? { background: "#14161a" } : undefined}>
+                <tr key={r.id} data-click onClick={() => setSel(r.id)} style={!all && cur?.id === r.id ? { background: "rgba(255,255,255,.06)" } : undefined}>
                   <td onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Cocher ${r.name}`} checked={picked.has(r.id)} onChange={() => togglePick(r.id)} /></td>
                   <td><b>{r.name}</b><div className="j-dim" style={{ fontSize: 11.5 }}>{[r.symbol, r.timeframe].filter(Boolean).join(" · ") || "—"}</div></td>
                   <td className="j-muted">{r.setup ?? "—"}</td><td className="r mo">{s.n}</td><td className="r mo">{pct(s.winRate)}</td><td className={`r mo ${tone(s.avgR)}`}>{rr(s.avgR)}</td><td className="r mo">{pf(s.profitFactorR)}</td><td className={`r mo ${tone(s.totalR)}`}>{rr(s.totalR, 1)}</td><td className="r mo j-down">{rr(-(s.maxDDR ?? 0), 1)}</td>

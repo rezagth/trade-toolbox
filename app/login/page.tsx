@@ -1,9 +1,12 @@
 "use client"
 
 import { FormEvent, Suspense, useEffect, useState } from "react"
+import { Geist } from "next/font/google"
 import { useRouter, useSearchParams } from "next/navigation"
-import { readWall, WALLPAPERS, type WallId } from "@/lib/os/bridge"
+import { fond, readWall, type WallId } from "@/lib/os/bridge"
 import "../os.css"
+
+const geist = Geist({ subsets: ["latin"], variable: "--font-geist" })
 
 /** Écran de verrouillage de Trade OS : même fond d'écran que le bureau, horloge, connexion ou création de compte. */
 function LockScreen() {
@@ -16,7 +19,7 @@ function LockScreen() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [info, setInfo] = useState<string | null>(null)
-  const [wall, setWall] = useState<WallId>("nuit")
+  const [wall, setWall] = useState<WallId>("montagnes")
   const [now, setNow] = useState<number | null>(null)
 
   useEffect(() => {
@@ -51,7 +54,7 @@ function LockScreen() {
   const d = now ? new Date(now) : null
   const initial = (username.trim()[0] ?? "T").toUpperCase()
   return (
-    <main className="lock" style={{ background: WALLPAPERS[wall].bg }}>
+    <main className={`lock ${geist.variable}`} style={{ background: fond(wall) }}>
       <div className="veil" aria-hidden="true" />
       <div style={{ textAlign: "center", minHeight: 150 }}>
         <div style={{ fontSize: 20, color: "#d7dce4" }}>{d ? d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Paris" }) : "\u00a0"}</div>
@@ -86,7 +89,7 @@ function LockScreen() {
 
 export default function LoginPage() {
   return (
-    <Suspense fallback={<main className="lock" style={{ background: WALLPAPERS.nuit.bg }} />}>
+    <Suspense fallback={<main className={`lock ${geist.variable}`} style={{ background: fond("montagnes") }} />}>
       <LockScreen />
     </Suspense>
   )

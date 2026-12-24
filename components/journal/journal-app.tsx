@@ -83,7 +83,7 @@ export function JournalApp() {
       <div className="jr">
         <aside className="j-side">
           <div className="j-logo">
-            <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rect x="1" y="1" width="24" height="24" rx="7" fill="#14261d" stroke="#2fd48a" strokeOpacity=".5" /><path d="M6 17l4.5-5 3.5 3 6-7" fill="none" stroke="#2fd48a" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+<svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><defs><linearGradient id="jlogo" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#f7b767" /><stop offset=".6" stopColor="#b4527a" /><stop offset="1" stopColor="#6c55c8" /></linearGradient></defs><rect width="30" height="30" rx="10" fill="url(#jlogo)" /><path d="M7 19.5l5.2-5.8 4 3.4 6.8-8" fill="none" stroke="#fff" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" /></svg>
             <span>Edge<span className="j-up">Log</span></span>
           </div>
           <nav className="j-nav" aria-label="Journal">
@@ -94,7 +94,7 @@ export function JournalApp() {
             {accounts.map((a) => {
               const net = data.trades.filter((t) => t.accountId === a.id).reduce((s, t) => s + t.profit + t.commission + t.swap, 0)
               return (
-                <button key={a.id} onClick={() => chooseAcc(acc === a.id ? "all" : a.id)} style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "8px 10px", borderRadius: 9, background: acc === a.id ? "#191c22" : "#111317", fontSize: 13 }}>
+                <button key={a.id} onClick={() => chooseAcc(acc === a.id ? "all" : a.id)} style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "8px 10px", borderRadius: 9, background: acc === a.id ? "rgba(255,255,255,.17)" : "rgba(255,255,255,.055)", fontSize: 13 }}>
                   <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{a.label}</span>
                   <span className={`mo ${net >= 0 ? "j-up" : "j-down"}`} style={{ fontSize: 12 }}>{net >= 0 ? "+" : "−"}{Math.abs(Math.round(net)).toLocaleString("fr-FR")} $</span>
                 </button>

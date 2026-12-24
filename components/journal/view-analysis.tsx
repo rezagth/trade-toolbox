@@ -6,7 +6,7 @@ import { breakdowns, insights, rHistogram, summarize, WEEKDAYS, type Row } from 
 import type { ViewProps } from "./journal-app"
 import { Card, Dot, Empty, Groups, Histogram, num, rr, Seg, signed, usd, useJ } from "./ui"
 
-const TONE = { up: "#2fd48a", down: "#ff6b73", warn: "#f5b546", info: "#5b9dff" }
+const TONE = { up: "#45dca4", down: "#ff7f94", warn: "#f5b65f", info: "#7cc0f7" }
 
 /** Carte de chaleur jour × heure (Paris). */
 export function HourHeat({ rows, useR }: { rows: { net: number; r: number | null; hour: number; weekday: number }[]; useR: boolean }) {
@@ -26,7 +26,7 @@ export function HourHeat({ rows, useR }: { rows: { net: number; r: number | null
           ...hours.map((h) => {
             const c = cells.get(`${d}-${h}`)
             const a = c ? (0.15 + (Math.abs(c.v) / mx) * 0.6).toFixed(2) : "0"
-            return <div key={`${d}-${h}`} title={c ? `${WEEKDAYS[d]} ${h} h : ${c.n} trade(s), ${useR ? rr(c.v) : usd(c.v)}` : `${WEEKDAYS[d]} ${h} h : aucun trade`} className="mo" style={{ height: 30, borderRadius: 4, display: "grid", placeItems: "center", fontSize: 10, background: c ? (c.v >= 0 ? `rgba(47,212,138,${a})` : `rgba(255,107,115,${a})`) : "#121317" }}>{c ? c.n : ""}</div>
+            return <div key={`${d}-${h}`} title={c ? `${WEEKDAYS[d]} ${h} h : ${c.n} trade(s), ${useR ? rr(c.v) : usd(c.v)}` : `${WEEKDAYS[d]} ${h} h : aucun trade`} className="mo" style={{ height: 30, borderRadius: 4, display: "grid", placeItems: "center", fontSize: 10, background: c ? (c.v >= 0 ? `rgba(47,212,138,${a})` : `rgba(255,107,115,${a})`) : "rgba(255,255,255,.045)" }}>{c ? c.n : ""}</div>
           }),
         ])}
       </div>
@@ -50,7 +50,7 @@ export function AnalysisView({ rows }: ViewProps) {
       <div className="j-row">
         {found.map((i) => (
           <section key={i.title} className="j-card" style={{ flex: "1 1 290px", padding: "15px 17px" }}>
-            <div className="j-flex"><Dot c={TONE[i.tone]} /><span className="j-lb">{i.title}</span>{i.weak && <span className="j-pill" style={{ background: "#1b1d22", color: "var(--muted)" }}>échantillon faible</span>}</div>
+            <div className="j-flex"><Dot c={TONE[i.tone]} /><span className="j-lb">{i.title}</span>{i.weak && <span className="j-pill" style={{ background: "rgba(255,255,255,.1)", color: "var(--muted)" }}>échantillon faible</span>}</div>
             <div style={{ marginTop: 9, lineHeight: 1.5 }}>{i.text}</div>
           </section>
         ))}

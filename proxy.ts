@@ -11,6 +11,7 @@ function isPublicPath(pathname: string) {
     pathname.startsWith("/_next/") ||
     pathname === "/favicon.ico" ||
     pathname === "/manifest.webmanifest" || // installation du terminal comme application
+    pathname === "/os/montagnes.webp" || // fond de l'écran de verrouillage
     /^\/icon-(192|512|maskable-512)\.png$/.test(pathname)
   )
 }

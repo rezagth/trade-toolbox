@@ -28,9 +28,15 @@ Ligne de commande en haut (raccourci `/` ou `Ctrl+K`), comme sur Bloomberg : un 
 | `PORT` | Journal et compte | `JRNL` journal · `PROP` prop firm · `PSY` psychologie · `REV` revue · `SIZE` taille de position · `ALRT` alertes de prix · `ICT` antisèche |
 | | Outils | `AI` copilote · `STAT` état des sources · `HELP` aide |
 
-L'adresse `/` ouvre directement le terminal : les anciennes pages (tableau de bord, rapports, war room, playbooks, risk manager…) ont été remplacées par ses fonctions.
+Les anciennes pages (tableau de bord, rapports, war room, playbooks, risk manager…) ont été remplacées par ses fonctions.
 
 **Reprendre ses données** : `JRNL` › Importer › Depuis Atlas (bouton « Envoyer au terminal » d'Atlas Journal, à refaire quand on veut, sans doublon) ; `SETP` › « Reprendre mes anciens playbooks et notes » pour les playbooks et le journal quotidien de l'ancienne version.
+
+## Accueil (`/`) et habillage
+
+L'accueil du bureau montre l'heure, les sessions de marché, les prochaines annonces, les accès rapides, une liste « À faire » (décochée chaque matin), des notes, le frein du jour, les derniers trades et un minuteur avec un son de vent. Liste et notes restent dans le navigateur. `⌘K` cherche une app, un écran ou un marché. Le rail de gauche reste visible ; la maison range les fenêtres.
+
+Journal, Quant et le style moderne du terminal partagent le même habillage : verre sombre sur des dégradés chauds, cartes de couleur. Quant utilise `moderne.css` (`data-theme="moderne"`). **Bloomberg n'a pas bougé.** Le fond `public/os/montagnes.webp` est une image de synthèse calculée pour ce projet, sans droits à payer ; il se change dans Réglages.
 
 ## Quant (`/quant`)
 

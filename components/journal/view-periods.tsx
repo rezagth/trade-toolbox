@@ -32,13 +32,13 @@ export function CalendarCard({ rows }: { rows: Row[] }) {
               const v = useR ? c.r ?? 0 : c.net
               if (!c.date) return <div key={`${wi}-${i}`} />
               return (
-                <button key={c.date} className="cell" disabled={!c.n} onClick={() => setDay(day === c.date ? null : c.date)} style={{ background: c.n ? tint(v) : "#0d0e11", borderColor: day === c.date ? "#e8eaee" : c.n ? "transparent" : "#16181c" }} aria-label={`${c.day} : ${c.n} trades`}>
+                <button key={c.date} className="cell" disabled={!c.n} onClick={() => setDay(day === c.date ? null : c.date)} style={{ background: c.n ? tint(v) : "rgba(255,255,255,.035)", borderColor: day === c.date ? "#e8eaee" : c.n ? "transparent" : "rgba(255,255,255,.05)" }} aria-label={`${c.day} : ${c.n} trades`}>
                   <span className="mo j-muted" style={{ fontSize: 11.5, alignSelf: "flex-end" }}>{c.day}</span>
                   {c.n > 0 && <span><b className="mo" style={{ display: "block", fontSize: 13, color: v >= 0 ? "#6ff2b4" : "#ffa0a6" }}>{useR ? rr(c.r, 1) : usd(c.net)}</b><span className="mo j-muted" style={{ fontSize: 10.5 }}>{c.n} trade{c.n > 1 ? "s" : ""} · {c.wins} G</span></span>}
                 </button>
               )
             }),
-            <div key={`w${wi}`} className="cell" style={{ background: "#13151a", borderColor: "#1d2025" }}>
+            <div key={`w${wi}`} className="cell" style={{ background: "rgba(255,255,255,.07)", borderColor: "rgba(255,255,255,.1)" }}>
               <span className="mo j-muted" style={{ fontSize: 11.5, alignSelf: "flex-end" }}>S{wi + 1}</span>
               <span><b className="mo" style={{ display: "block", fontSize: 13, color: color(useR ? w.r : w.net) }}>{w.n ? (useR ? rr(w.r, 1) : usd(w.net)) : "—"}</b><span className="mo j-muted" style={{ fontSize: 10.5 }}>{w.n ? `${w.n} trades` : ""}</span></span>
             </div>,

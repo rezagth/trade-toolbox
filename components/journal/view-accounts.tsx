@@ -94,7 +94,7 @@ function AccountCard({ a, trades }: { a: Account; trades: Trade[] }) {
         <div className="j-card" style={{ padding: 12 }}><div className="j-lb">Étape : résultat</div><div className={`mo ${tone(s.net)}`} style={{ marginTop: 6 }}>{result(s)}</div><div className="j-sub mo">{s.n} trades · {pct(s.winRate)}</div></div>
         <div className="j-card" style={{ padding: 12 }}><div className="j-lb">Par trade · fact. profit</div><div className={`mo ${tone(s.useR ? s.avgR : s.expectancy)}`} style={{ marginTop: 6 }}>{s.n ? perTrade(s) : "—"}</div><div className="j-sub mo">{pf(s.useR ? s.profitFactorR : s.profitFactor)}</div></div>
       </div>
-      <LineChart label={`Solde ${a.label}`} zero={false} height={150} series={[{ values: [p.stage.size, ...curve.map((c) => c.equity)], color: "#5b9dff", fill: true }, ...(p.target ? [{ values: [p.target, p.target], color: "#2fd48a", dash: true }] : []), { values: [p.floor, p.floor], color: "#ff6b73", dash: true }]} />
+      <LineChart label={`Solde ${a.label}`} zero={false} height={150} series={[{ values: [p.stage.size, ...curve.map((c) => c.equity)], color: "#7cc0f7", fill: true }, ...(p.target ? [{ values: [p.target, p.target], color: "#45dca4", dash: true }] : []), { values: [p.floor, p.floor], color: "#ff7f94", dash: true }]} />
       {sim && sim.rows.length > 0 && (
         <div>
           <div className="j-lb" style={{ marginBottom: 8 }}>Probabilité de passer l&apos;étape · Monte-Carlo sur tes vrais trades</div>

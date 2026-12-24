@@ -27,13 +27,17 @@ export function readOsMessage(e: MessageEvent, origin: string): { app: OsAppId; 
   return { app: d.app as OsAppId, qs }
 }
 
-export const WALLPAPERS = {
+/** `img` : image posée par-dessus le dégradé, qui reste visible le temps du chargement. */
+export const WALLPAPERS: Record<"montagnes" | "nuit" | "graphite" | "aube", { name: string; line: string | null; bg: string; img?: string }> = {
+  montagnes: { name: "Montagnes", line: null, img: "/os/montagnes.webp", bg: "linear-gradient(180deg, #10141d 0%, #1a2130 38%, #0c1019 56%, #06080d 100%)" },
   nuit: { name: "Nuit", line: "#2fd48a", bg: "radial-gradient(1200px 700px at 20% 15%, #16314f 0%, rgba(22,49,79,0) 60%), radial-gradient(900px 600px at 85% 80%, #0e3a2e 0%, rgba(14,58,46,0) 55%), #070a10" },
   graphite: { name: "Graphite", line: "#8e95a1", bg: "radial-gradient(1100px 700px at 30% 20%, #2b2f38 0%, rgba(43,47,56,0) 60%), #0c0d10" },
   aube: { name: "Aube", line: "#ffb86b", bg: "radial-gradient(1100px 700px at 75% 10%, #4a2a1c 0%, rgba(74,42,28,0) 60%), radial-gradient(900px 600px at 10% 90%, #1d2550 0%, rgba(29,37,80,0) 55%), #0a0b12" },
-} as const
+}
+export const fond = (id: WallId) => { const w = WALLPAPERS[id]; return w.img ? `url(${w.img}) center / cover no-repeat, ${w.bg}` : w.bg }
 export type WallId = keyof typeof WALLPAPERS
-export const WALL_KEY = "tradeos-wall"
+/** Nouvelle clé avec le bureau « montagnes » : l'ancien choix enregistré était souvent le fond par défaut. */
+export const WALL_KEY = "tradeos-wall-2"
 export function readWall(): WallId {
-  try { const w = localStorage.getItem(WALL_KEY); return w && w in WALLPAPERS ? (w as WallId) : "nuit" } catch { return "nuit" }
+  try { const w = localStorage.getItem(WALL_KEY); return w && w in WALLPAPERS ? (w as WallId) : "montagnes" } catch { return "montagnes" }
 }
