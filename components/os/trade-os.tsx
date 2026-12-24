@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent, type ReactNode } from "react"
 import { Building2, ChartCandlestick, Lock, Plus, Search, Settings, Sigma, SquareTerminal, TrendingUp } from "lucide-react"
 import { enrich, summarize, type JTrade } from "@/lib/journal/analytics"
+import { BoutonTrade } from "@/components/decision/trade"
 import { readOsMessage, readWall, WALL_KEY, WALLPAPERS, type OsAppId, type WallId } from "@/lib/os/bridge"
 
 // ─── Apps ────────────────────────────────────────────────────────────────────
@@ -196,6 +197,7 @@ export function TradeOS() {
         </div>
         <div className="grp" style={{ gap: 12 }}>
           {!mobile && <span className="os-pill mo" style={{ background: openNow.length ? "rgba(47,212,138,.12)" : "rgba(255,255,255,.08)", color: openNow.length ? "#5ff0ac" : "#c6ccd6" }}><span style={{ width: 6, height: 6, borderRadius: 6, background: openNow.length ? "#2fd48a" : "#8e95a1" }} />{openNow.length ? `${openNow.join(" · ")} ouvert${openNow.length > 1 ? "s" : ""}` : "Marchés fermés"}</span>}
+          <BoutonTrade className="item os-trade"><Plus size={14} />Trade</BoutonTrade>
           <button className="item" aria-label="Rechercher (⌘K)" title="Rechercher (⌘K)" onClick={() => { setSpot(true); setQ(""); setSel(0) }} style={{ display: "flex" }}><Search size={15} /></button>
           <span className="mo" style={{ fontSize: 12.5 }}>{clock}</span>
         </div>

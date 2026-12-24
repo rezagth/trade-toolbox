@@ -34,6 +34,7 @@ import { ChevronLeft, ChevronRight, Maximize2, Minimize2 } from "lucide-react"
 import { MotionConfig } from "motion/react"
 import { flushSync } from "react-dom"
 import { Moderne } from "./moderne"
+import { BoutonTrade } from "@/components/decision/trade"
 import { ThemeCtx, useModerne } from "./theme"
 import { FnPicker, gridTemplate, KNOWN_SYMBOLS, PanelBoundary, SourcesDot, Splitters, SymbolInput } from "./chrome"
 
@@ -393,6 +394,7 @@ export function TerminalApp() {
     if (JOURNAL_CMDS.has(raw.trim().toUpperCase())) { openApp("journal", "/journal", true); return }
     // Robot, labo et statistiques quant : application à part (/quant)
     if (/^(THEME|THÈME|STYLE|SKIN)$/i.test(raw.trim())) { changerTheme(); return }
+    if (/^(TRADE|DECISION|DÉCISION)$/i.test(raw.trim())) { window.dispatchEvent(new Event("ttb-trade")); return }
     const quant = versQuant(raw)
     if (quant) { openApp("quant", quant, true); return }
     const c = parseCommand(raw)
@@ -493,6 +495,7 @@ export function TerminalApp() {
           <WorkspaceBar />
           {([1, 2, 3, 4] as const).map((l) => <button key={l} className="t-btn" data-on={layout === l && maximized == null ? "1" : "0"} onClick={() => setLayout(l)} title={`${l} panneau${l > 1 ? "x" : ""}`}>{l}</button>)}
           <button className="t-btn" onClick={() => { if (confirm("Remettre la disposition par défaut ?")) reset() }} title="Disposition par défaut">↺</button>
+          <BoutonTrade className="t-btn" sym={panels[active]?.symbol || undefined}><b className="t-amber">＋</b> Trade</BoutonTrade>
           <button className="t-btn" onClick={changerTheme} title="Changer l'habillage du terminal (commande THEME)">◐ Style moderne</button>
           <button className="t-btn" onClick={() => run("QA")} title="Pose ta question : le terminal ouvre les bons écrans (QA)"><b className="t-amber">?</b> Questions</button>
           <button className="t-btn" onClick={async () => { await fetch("/api/auth/logout", { method: "POST" }); location.href = "/login" }} title="Se déconnecter">Déconnexion</button>

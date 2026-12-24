@@ -134,3 +134,4 @@
 }
 @media (prefers-reduced-motion: reduce) { [data-theme="moderne"] *, .m-voile, .m-palette { animation: none !important; transition: none !important; } }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .35s; }
+.t-root .m-trade { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px 0 11px; flex: none; border: 0; border-radius: 11px; background: #f1f3f7; color: #0b0d11; font-size: 13px; font-weight: 600; } .t-root .m-trade:hover { background: #fff; }

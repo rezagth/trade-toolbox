@@ -12,6 +12,7 @@ import type { Quote } from "@/lib/terminal/market"
 import { useTerminal, type Layout } from "@/lib/terminal/store"
 import { resolveSymbol, TICKER_STRIP } from "@/lib/terminal/symbols"
 import { inOs, openApp } from "@/lib/os/bridge"
+import { BoutonTrade } from "@/components/decision/trade"
 import { KNOWN_SYMBOLS, SourcesDot } from "./chrome"
 import { useApi } from "./ui"
 
@@ -49,7 +50,7 @@ function Lateral({ run, theme }: { run: Run; theme: () => void }) {
 // ─── Barre du haut ───────────────────────────────────────────────────────────
 const GRILLES: Record<Layout, string[]> = { 1: ["1 1 14 10"], 2: ["1 1 8 10", "10 1 5 10"], 3: ["1 1 8 10", "10 1 5 4.5", "10 6.5 5 4.5"], 4: ["1 1 6.5 4.5", "8.5 1 6.5 4.5", "1 6.5 6.5 4.5", "8.5 6.5 6.5 4.5"] }
 function Haut({ ouvrir }: { ouvrir: () => void }) {
-  const { workspaces, workspace, loadWorkspace, saveWorkspace, deleteWorkspace, layout, maximized, setLayout, reset } = useTerminal(), [mac, setMac] = useState(true)
+  const { workspaces, workspace, loadWorkspace, saveWorkspace, deleteWorkspace, layout, maximized, setLayout, reset } = useTerminal(), sym = useTerminal((s) => s.panels[s.active]?.symbol), [mac, setMac] = useState(true)
   useEffect(() => setMac(/Mac|iPhone|iPad/.test(navigator.platform)), [])
   return (
     <header className="m-haut">
@@ -62,6 +63,7 @@ function Haut({ ouvrir }: { ouvrir: () => void }) {
         {([1, 2, 3, 4] as const).map((l) => <button key={l} className="m-ico" data-on={layout === l && maximized == null ? "1" : "0"} aria-label={`${l} panneau${l > 1 ? "x" : ""}`} title={`${l} panneau${l > 1 ? "x" : ""}`} onClick={() => setLayout(l)}><svg width="16" height="12" viewBox="0 0 16 12">{GRILLES[l].map((r) => { const [x, y, w, h] = r.split(" "); return <rect key={r} x={x} y={y} width={w} height={h} rx="1.4" fill="currentColor" /> })}</svg></button>)}
         <button className="m-ico" aria-label="Disposition par défaut" title="Disposition par défaut" onClick={() => { if (confirm("Remettre la disposition par défaut ?")) reset() }}><RotateCcw size={14} /></button>
       </div>
+      <BoutonTrade className="m-trade" sym={sym || undefined}><Plus size={14} />Trade</BoutonTrade>
     </header>
   )
 }
@@ -134,7 +136,7 @@ export function PaletteCommandes({ ouvert, fermer, run, theme }: { ouvert: boole
           {R.quant.length > 0 && <Command.Group heading="App Quant">{R.quant.map((x) => <Command.Item key={x.value} value={`q-${x.value}`} onSelect={() => go(x.value)}><span>{x.hint.replace("app Quant : ", "")}</span><SquareArrowOutUpRight size={13} /></Command.Item>)}</Command.Group>}
           {!t && <Command.Group heading="Espaces de travail">{workspaces.map((w) => <Command.Item key={w.name} value={`w-${w.name}`} onSelect={() => { fermer(); loadWorkspace(w.name) }}><span>{w.name}</span><i>{w.panels.slice(0, w.layout).map((p: { fn: FnCode }) => p.fn).join(" · ")}</i></Command.Item>)}</Command.Group>}
           {!t && historique.length > 0 && <Command.Group heading="Récents">{historique.slice(0, 4).map((h) => <Command.Item key={h} value={`h-${h}`} onSelect={() => go(h)}><span>{h}</span></Command.Item>)}</Command.Group>}
-          {(!t || net("thème style bloomberg").includes(tn)) && <Command.Group heading="Affichage"><Command.Item value="theme" onSelect={() => { fermer(); theme() }}><Palette size={14} /><span>Passer au style Bloomberg</span></Command.Item></Command.Group>}
+          {(!t || net("thème style bloomberg trade").includes(tn)) && <Command.Group heading="Actions"><Command.Item value="trade" onSelect={() => { fermer(); window.dispatchEvent(new Event("ttb-trade")) }}><Plus size={14} /><span>Noter un trade pris ou refusé</span></Command.Item><Command.Item value="theme" onSelect={() => { fermer(); theme() }}><Palette size={14} /><span>Passer au style Bloomberg</span></Command.Item></Command.Group>}
         </Command.List>
       </Command>
     </div>

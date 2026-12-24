@@ -76,3 +76,5 @@
 .lock .err { color: #ff9aa0; font-size: 13px; }
 
 @media (prefers-reduced-motion: reduce) { .os-dock button { transition: none; } .os-dock button:hover { transform: none; } }
+.os-bar .os-trade { display: flex; align-items: center; gap: 5px; background: #eef0f4; color: #0b0d11; font-weight: 600; padding: 2px 10px 2px 7px; }
+.os-bar button.os-trade:hover { background: #fff; color: #0b0d11; }

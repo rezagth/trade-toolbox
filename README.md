@@ -55,6 +55,17 @@ Lecture de l'order flow en direct sur les indices, l'or et le forex : footprint,
 - **Mémoire** : footprint (5 jours) et signaux (120 jours) restent dans le navigateur (IndexedDB). Le détail n'existe que pour les moments où l'app était ouverte.
 - **Code** : calculs purs et moteur dans `lib/orderflow` (testés dans `tests/orderflow.test.ts`), écran dans `components/orderflow`.
 
+## Décisions (bouton « Trade »)
+
+Présent dans le terminal, l'order flow, le journal et le bureau (Alt+T, ou `TRADE` dans le terminal). Tu notes une occasion, prise **ou refusée** : le contexte (biais, unités de temps, order flow, zones, juste valeur, annonces, session) est enregistré avec elle.
+
+- **Mesure** : pris et refusés sont suivis de la même façon, jusqu'au stop ou à la cible, sur des bougies réelles (jamais sur les données de démonstration). Stop et cible dans la même bougie : compté perdu. Au bout de 5 jours sans réponse : résultat du moment.
+- **Frein** : prévient après 2 pertes d'affilée ou 5 trades dans la journée (réglable). Il n'empêche rien, il demande une confirmation et note que tu es passé outre.
+- **Lien avec le journal** : un trade importé (même marché, même sens, à 20 minutes près) est relié à la décision. Seules ses cases vides (stop, cible, biais, order flow, setup) sont complétées.
+- **Analyse** : Journal → Décisions. Pas de verdict sur le tri avant 30 trades pris et 30 refusés terminés.
+
+Code : `lib/decision/` (calculs, serveur), `components/decision/`, `app/api/decision/`. Stocké dans `cacheEntry`, sans migration.
+
 ## Sources de données
 
 - **Cours** : Yahoo Finance, puis Twelve Data (`TWELVEDATA_API_KEY`, 8 appels par minute en offre gratuite), puis le dernier cache en base.

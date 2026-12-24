@@ -1,6 +1,7 @@
 "use client"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Bell, BellOff, Copy, Crosshair, GripVertical, Plus, X } from "lucide-react"
+import { BoutonTrade, CLE_OF, type LectureOf } from "@/components/decision/trade"
 import { openApp } from "@/lib/os/bridge"
 import { debutSeance, profilBougies, zoneDeValeur, type Bougie } from "@/lib/orderflow/calculs"
 import { Flux } from "@/lib/orderflow/flux"
@@ -75,6 +76,10 @@ export function OrderFlow() {
     void va(); const i = setInterval(va, 120_000), j = setInterval(calc, 10_000); return () => { ok = false; clearInterval(i); clearInterval(j) }
   }, [pret, r.m, m])
 
+  // Lecture déposée pour la boîte « Trade » des autres apps : tous les marchés suivis ne donnent qu'un prix, seul le marché affiché a tout son contexte
+  const lecture = useRef<() => void>(() => {}); lecture.current = () => { const l = m.prix != null && [...m.sources.values()].some((x) => x.etat === "direct") ? lit(m, gamma, cme?.va ?? null, Date.now(), fmt) : null; if (l) garde.met(CLE_OF, { m: r.m, t: Date.now(), etat: l.etat, cote: l.cote, phrase: l.phrase } satisfies LectureOf) }
+  useEffect(() => { if (!pret) return; const f = () => lecture.current(); f(); const i = setInterval(f, 10_000); return () => clearInterval(i) }, [pret, r.m])
+
   // ─── Annonces économiques ─────────────────────────────────────────────────
   const [agenda, setAgenda] = useState<Agenda[]>([]); useEffect(() => { const f = () => fetch("/api/terminal/data/calendar").then((q) => (q.ok ? q.json() : null)).then((d) => d?.items && setAgenda((d.items as Agenda[]).filter((e) => e.impact === "high"))).catch(() => {}); void f(); const i = setInterval(f, 10 * 60_000); return () => clearInterval(i) }, [])
 
@@ -115,6 +120,7 @@ export function OrderFlow() {
         <Annonce l={agenda} />
         <span className="of-seg of-dispos">{Object.entries(DISPOS).map(([k, x]) => <button key={k} data-on={r.dispo === k} onClick={() => dispo(k)}>{x.nom}</button>)}</span>
         <button className="of-ic" title={r.son ? "Couper le son des signaux" : "Entendre les signaux"} aria-label="Son des signaux" aria-pressed={r.son} onClick={() => { if (!r.son) bip(1); change({ son: !r.son }) }}>{r.son ? <Bell size={15} /> : <BellOff size={15} />}</button>
+        <BoutonTrade className="of-btn" sym={r.m}><Plus size={13} />Trade</BoutonTrade>
         <button className="of-btn" onClick={() => void copie()}><Copy size={13} />Vers le journal</button>
       </header>
       <Dock d={r.d} met={(d) => change({ d, dispo: "" })} contenu={contenu} />
