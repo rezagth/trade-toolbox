@@ -11,6 +11,8 @@ export type Panel = View & { link: LinkColor; /** écrans précédents et suivan
 /** Tailles de la grille : part de la colonne de gauche et de la rangée du haut (0,2 à 0,8). */
 export type Split = { col: number; row: number }
 export type Layout = 1 | 2 | 3 | 4
+/** Habillage du terminal : le style Bloomberg d'origine, ou le style moderne. */
+export type ThemeId = "bloomberg" | "moderne"
 export type Workspace = { name: string; panels: Panel[]; layout: Layout }
 
 type State = {
@@ -33,6 +35,11 @@ type State = {
   /** Écran précédent / suivant du panneau. */
   goBack: (i: number) => void
   goForward: (i: number) => void
+  theme: ThemeId
+  setTheme: (t: ThemeId) => void
+  /** Barre latérale du thème moderne repliée sur ses icônes. */
+  replie: boolean
+  setReplie: (r: boolean) => void
   split: Split
   setSplit: (s: Partial<Split>) => void
   pushHistory: (cmd: string) => void
@@ -115,6 +122,10 @@ export const useTerminal = create<State>()(
         panels[i] = { ...cur, ...next, back: [...(cur.back ?? []), viewOf(cur)].slice(-30), fwd: cur.fwd!.slice(1) }
         return { panels }
       }),
+      theme: "bloomberg",
+      setTheme: (theme) => set({ theme }),
+      replie: false,
+      setReplie: (replie) => set({ replie }),
       split: { col: 0.6, row: 0.5 },
       setSplit: (p) => set((s) => ({ split: { col: clamp(p.col ?? s.split.col), row: clamp(p.row ?? s.split.row) } })),
       pushHistory: (cmd) => set((s) => ({ history: [cmd, ...s.history.filter((h) => h !== cmd)].slice(0, 30) })),

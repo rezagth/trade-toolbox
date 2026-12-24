@@ -1,6 +1,11 @@
 "use client"
 
-import { createContext, Fragment, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react"
+import { motion } from "motion/react"
+import dynamic from "next/dynamic"
+import { createContext, Fragment, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react"
+import { useModerne } from "./theme"
+
+const CourbeModerne = dynamic(() => import("./courbe").then((m) => m.CourbeModerne), { ssr: false, loading: () => <div className="m-courbe-attente" /> })
 
 /** Heure de la dernière donnée reçue et source, remontées à l'en-tête du panneau (même en-tête partout). */
 export type PanelMeta = { at: number; source: string | null }
@@ -123,10 +128,18 @@ export function Kpi({ label, value, sub, cls }: { label: string; value: ReactNod
 
 /** Mini-courbe. `fluid` : prend toute la largeur disponible ; `area` : remplit sous la courbe. */
 export function Spark({ data, w = 80, h = 20, color, fluid, area }: { data: number[]; w?: number; h?: number; color?: string; fluid?: boolean; area?: boolean }) {
+  const moderne = useModerne(), id = useId()
   if (data.length < 2) return <svg width={fluid ? "100%" : w} height={h} />
   const min = Math.min(...data), max = Math.max(...data), r = max - min || 1
   const pts = data.map((v, i) => `${((i / (data.length - 1)) * w).toFixed(1)},${(h - ((v - min) / r) * (h - 2) - 1).toFixed(1)}`).join(" ")
   const c = color ?? (data[data.length - 1] >= data[0] ? "var(--t-up)" : "var(--t-down)")
+  if (moderne) return (
+    <svg width={fluid ? "100%" : w} height={h} viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" style={{ display: "block" }}>
+      <defs><linearGradient id={id} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={c} stopOpacity={0.32} /><stop offset="1" stopColor={c} stopOpacity={0} /></linearGradient></defs>
+      <polygon points={`0,${h} ${pts} ${w},${h}`} fill={`url(#${id})`} />
+      <polyline points={pts} fill="none" stroke={c} strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+    </svg>
+  )
   return (
     <svg width={fluid ? "100%" : w} height={h} viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" style={{ display: "block" }}>
       {area && <polygon points={`0,${h} ${pts} ${w},${h}`} fill={c} opacity={0.1} />}
@@ -236,10 +249,13 @@ export function Markdown({ text }: { text: string }) {
 }
 
 export function Tabs<T extends string>({ value, options, onChange }: { value: T; options: [T, string][]; onChange: (v: T) => void }) {
+  const moderne = useModerne(), id = useId()
   return (
     <div className="t-tabs">
       {options.map(([v, l]) => (
-        <button key={v} data-on={v === value ? "1" : "0"} onClick={() => onChange(v)}>{l}</button>
+        <button key={v} data-on={v === value ? "1" : "0"} onClick={() => onChange(v)}>
+          {moderne ? <>{v === value && <motion.i layoutId={id} className="m-pastille" transition={{ type: "spring", stiffness: 520, damping: 40 }} />}<span>{l}</span></> : l}
+        </button>
       ))}
     </div>
   )
@@ -247,16 +263,20 @@ export function Tabs<T extends string>({ value, options, onChange }: { value: T;
 
 /** Couleur de fond pour une carte de chaleur (rendement en %). */
 export function heat(v: number | null | undefined, scale = 3) {
-  if (v == null) return "#151515"
+  if (v == null) return "var(--x151515,#151515)"
   const a = Math.min(1, Math.abs(v) / scale)
-  return v >= 0 ? `rgba(49,209,124,${0.12 + a * 0.55})` : `rgba(255,82,82,${0.12 + a * 0.55})`
+  return v >= 0 ? `rgb(var(--h-up,49 209 124) / ${0.12 + a * 0.55})` : `rgb(var(--h-down,255 82 82) / ${0.12 + a * 0.55})`
 }
 
 export type LinePoint = { date: string; value: number }
 export type LineSeries = { name: string; color: string; points: LinePoint[]; right?: boolean; dashed?: boolean }
 
+type CourbeProps = { series: LineSeries[]; h?: number; unitLeft?: string; unitRight?: string; zero?: boolean }
+/** Courbes datées : SVG d'origine, ou graphique interactif (survol, périodes) avec le thème moderne. */
+export function LineChart(p: CourbeProps) { return useModerne() ? <CourbeModerne {...p} /> : <CourbeClassique {...p} /> }
+
 /** Courbes datées en SVG, avec un second axe à droite pour les séries marquées `right`. */
-export function LineChart({ series, h = 170, unitLeft = "", unitRight = "", zero = false }: { series: LineSeries[]; h?: number; unitLeft?: string; unitRight?: string; zero?: boolean }) {
+function CourbeClassique({ series, h = 170, unitLeft = "", unitRight = "", zero = false }: CourbeProps) {
   const W = 640, padL = 44, padR = series.some((s) => s.right) ? 48 : 10, padT = 8, padB = 18
   const all = series.flatMap((s) => s.points)
   if (all.length < 2) return <div className="t-dim">Pas assez de données pour le graphique.</div>
@@ -280,10 +300,10 @@ export function LineChart({ series, h = 170, unitLeft = "", unitRight = "", zero
   return (
     <div>
       <svg viewBox={`0 0 ${W} ${h}`} style={{ width: "100%", maxHeight: h + 40 }}>
-        {L && ticks(L).map((v) => <g key={`l${v}`}><line x1={padL} x2={W - padR} y1={y(v, L)} y2={y(v, L)} stroke="#1c1c1c" /><text x={4} y={y(v, L) + 3} fill="#777" fontSize="10">{lab(v)}{unitLeft}</text></g>)}
-        {R && ticks(R).map((v) => <text key={`r${v}`} x={W - padR + 4} y={y(v, R) + 3} fill="#777" fontSize="10">{lab(v)}{unitRight}</text>)}
-        {zero && L && L.lo < 0 && L.hi > 0 && <line x1={padL} x2={W - padR} y1={y(0, L)} y2={y(0, L)} stroke="#444" />}
-        {xLabels.map((d) => <text key={d} x={x(d)} y={h - 4} fill="#666" fontSize="10" textAnchor="middle">{years.length > 1 ? d.slice(0, 4) : d}</text>)}
+        {L && ticks(L).map((v) => <g key={`l${v}`}><line x1={padL} x2={W - padR} y1={y(v, L)} y2={y(v, L)} stroke="var(--x1c1c1c,#1c1c1c)" /><text x={4} y={y(v, L) + 3} fill="var(--x777,#777)" fontSize="10">{lab(v)}{unitLeft}</text></g>)}
+        {R && ticks(R).map((v) => <text key={`r${v}`} x={W - padR + 4} y={y(v, R) + 3} fill="var(--x777,#777)" fontSize="10">{lab(v)}{unitRight}</text>)}
+        {zero && L && L.lo < 0 && L.hi > 0 && <line x1={padL} x2={W - padR} y1={y(0, L)} y2={y(0, L)} stroke="var(--x444,#444)" />}
+        {xLabels.map((d) => <text key={d} x={x(d)} y={h - 4} fill="var(--x666,#666)" fontSize="10" textAnchor="middle">{years.length > 1 ? d.slice(0, 4) : d}</text>)}
         {series.map((s) => {
           const r = s.right ? R : L
           if (!r || s.points.length < 2) return null
@@ -303,13 +323,26 @@ export function Dial({ value, label, invert = false, scale, hint }: { value: num
   const a = v == null ? 0 : (v / 100) * Math.PI
   const cx = 60, cy = 58, r = 48
   const px = cx - r * Math.cos(a), py = cy - r * Math.sin(a)
-  const good = v == null ? "#666" : (invert ? 100 - v : v) >= 60 ? "var(--t-up)" : (invert ? 100 - v : v) <= 40 ? "var(--t-down)" : "var(--t-amber)"
+  const good = v == null ? "var(--x666,#666)" : (invert ? 100 - v : v) >= 60 ? "var(--t-up)" : (invert ? 100 - v : v) <= 40 ? "var(--t-down)" : "var(--t-alerte,var(--t-amber))"
+  const moderne = useModerne()
+  if (moderne) return (
+    <div className="m-cadran">
+      <svg viewBox="0 0 120 70">
+        <path d="M 14 60 A 46 46 0 0 1 106 60" fill="none" stroke="rgba(255,255,255,.07)" strokeWidth={7} strokeLinecap="round" />
+        {v != null && <motion.path d="M 14 60 A 46 46 0 0 1 106 60" fill="none" stroke={good} strokeWidth={7} strokeLinecap="round" initial={{ pathLength: 0 }} animate={{ pathLength: Math.max(0.001, v / 100) }} transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }} />}
+        <text x={60} y={57} textAnchor="middle">{v == null ? "–" : Math.round(v)}</text>
+      </svg>
+      {scale && <div className="m-cadran-ech"><span>{scale[0]}</span><span>{scale[1]}</span></div>}
+      <b>{label}</b>
+      {hint && <p>{hint}</p>}
+    </div>
+  )
   return (
     <div style={{ textAlign: "center" }}>
       <svg viewBox="0 0 120 66" style={{ width: 140 }}>
-        <path d={`M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx + r} ${cy}`} fill="none" stroke="#222" strokeWidth={9} />
+        <path d={`M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx + r} ${cy}`} fill="none" stroke="var(--x222,#222)" strokeWidth={9} />
         {v != null && <path d={`M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${px.toFixed(1)} ${py.toFixed(1)}`} fill="none" stroke={good} strokeWidth={9} />}
-        <text x={cx} y={cy - 6} textAnchor="middle" fill="#fff" fontSize="20" fontWeight="700">{v == null ? "—" : Math.round(v)}</text>
+        <text x={cx} y={cy - 6} textAnchor="middle" fill="var(--xfff,#fff)" fontSize="20" fontWeight="700">{v == null ? "—" : Math.round(v)}</text>
       </svg>
       {scale && <div className="t-dim" style={{ display: "flex", justifyContent: "space-between", width: 160, margin: "-2px auto 2px", fontSize: 10, whiteSpace: "nowrap" }}><span>0 {scale[0]}</span><span>{scale[1]} 100</span></div>}
       <div style={{ color: good, fontWeight: 700 }}>{label}</div>
@@ -320,7 +353,7 @@ export function Dial({ value, label, invert = false, scale, hint }: { value: num
 
 /** Pastille d'état ok / attention / alerte. */
 export function StatusDot({ s }: { s: "ok" | "warn" | "alert" }) {
-  return <span style={{ display: "inline-block", width: 8, height: 8, borderRadius: "50%", marginRight: 6, background: s === "ok" ? "var(--t-up)" : s === "warn" ? "var(--t-amber)" : "var(--t-down)" }} />
+  return <span style={{ display: "inline-block", width: 8, height: 8, borderRadius: "50%", marginRight: 6, background: s === "ok" ? "var(--t-up)" : s === "warn" ? "var(--t-alerte,var(--t-amber))" : "var(--t-down)" }} />
 }
 
 export const ago = (iso: string | null | undefined) => {

@@ -303,7 +303,7 @@ export function CorrPanel({ go }: { go: Go }) {
                 <tr key={a}>
                   <td className="t-amber" data-click onClick={() => go(a, "GP")}>{a}</td>
                   {data.matrix[i].map((v, j) => (
-                    <td key={j} style={{ textAlign: "center", background: v == null ? undefined : v >= 0 ? `rgba(49,209,124,${Math.abs(v) * 0.6})` : `rgba(255,82,82,${Math.abs(v) * 0.6})`, color: i === j ? "var(--t-dim)" : undefined }}>{v == null ? "—" : v.toFixed(2)}</td>
+                    <td key={j} style={{ textAlign: "center", background: v == null ? undefined : v >= 0 ? `rgb(var(--h-up,49 209 124) / ${Math.abs(v) * 0.6})` : `rgb(var(--h-down,255 82 82) / ${Math.abs(v) * 0.6})`, color: i === j ? "var(--t-dim)" : undefined }}>{v == null ? "—" : v.toFixed(2)}</td>
                   ))}
                 </tr>
               ))}

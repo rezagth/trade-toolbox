@@ -52,7 +52,7 @@ function JvTous({ go }: { go: Go }) {
 /** Barre centrée sur zéro, de −1 à +1. */
 function Echelle({ v, t, coul }: { v: number; t: string; coul?: boolean }) {
   const a = Math.min(1, Math.abs(v)) * 50
-  return <span style={{ display: "flex", alignItems: "center", gap: 8 }}><span className="q-barre" style={{ flex: 1, minWidth: 50 }}><i style={{ left: v >= 0 ? "50%" : `${50 - a}%`, right: "auto", width: `${a}%`, borderRadius: 2, background: coul ? (v >= 0 ? VERT : ROUGE) : v >= 0 ? "#d08a1e" : "#3f86e0" }} /><i style={{ left: "50%", right: "auto", width: 1, background: "#777", borderRadius: 0 }} /></span><span style={{ minWidth: 36, textAlign: "right" }}>{t}</span></span>
+  return <span style={{ display: "flex", alignItems: "center", gap: 8 }}><span className="q-barre" style={{ flex: 1, minWidth: 50 }}><i style={{ left: v >= 0 ? "50%" : `${50 - a}%`, right: "auto", width: `${a}%`, borderRadius: 2, background: coul ? (v >= 0 ? VERT : ROUGE) : v >= 0 ? "var(--xd08a1e,#d08a1e)" : "var(--x3f86e0,#3f86e0)" }} /><i style={{ left: "50%", right: "auto", width: 1, background: "var(--x777,#777)", borderRadius: 0 }} /></span><span style={{ minWidth: 36, textAlign: "right" }}>{t}</span></span>
 }
 export function FairValuePanel({ symbol, go }: { symbol: string; go: Go }) {
   const [t, setT] = useState<"un" | "tous">("un")
@@ -95,10 +95,10 @@ function Plan({ n, h = 380 }: { n: NIV; h?: number }) {
   const W = 720, L = 8, Dr = 96, b = n.bougies, hi0 = Math.max(...b.map((x) => x[1])), lo0 = Math.min(...b.map((x) => x[2])), hi = Math.min(hi0 + n.atr * 1.5, Math.max(hi0, n.prix + n.atr * 4)), lo = Math.max(lo0 - n.atr * 1.5, Math.min(lo0, n.prix - n.atr * 4)), Y = (v: number) => 8 + (1 - (v - lo) / (hi - lo)) * (h - 16), p = (W - L - Dr) / b.length, Z = n.zones.filter((z) => z.force >= 2 && z.centre < hi && z.centre > lo)
   const pose: number[] = []
   return <svg className="q-svg" viewBox={`0 0 ${W} ${h}`} role="img" aria-label={`Zones de ${n.symbol}`}>
-    {Z.map((z) => { const y1 = Y(z.haut), y2 = Y(z.bas), c = z.cote > 0 ? ROUGE : z.cote < 0 ? VERT : "#d08a1e"; return <rect key={z.centre} x={L} width={W - L - Dr} y={Math.min(y1, y2 - 2)} height={Math.max(2, y2 - y1)} fill={c} opacity={0.07 + z.force * 0.07} /> })}
-    {b.map((x, i) => { const u2 = x[3] >= x[0], cx = L + (i + 0.5) * p; return <g key={i} stroke={u2 ? "#8fa39a" : "#8d7f86"} fill={u2 ? "#8fa39a" : "#4c4247"}><line x1={cx} x2={cx} y1={Y(x[1])} y2={Y(x[2])} /><rect x={cx - p * 0.32} width={p * 0.64} y={Y(Math.max(x[0], x[3]))} height={Math.max(1, Math.abs(Y(x[0]) - Y(x[3])))} strokeWidth={0.5} /></g> })}
+    {Z.map((z) => { const y1 = Y(z.haut), y2 = Y(z.bas), c = z.cote > 0 ? ROUGE : z.cote < 0 ? VERT : "var(--xd08a1e,#d08a1e)"; return <rect key={z.centre} x={L} width={W - L - Dr} y={Math.min(y1, y2 - 2)} height={Math.max(2, y2 - y1)} fill={c} opacity={0.07 + z.force * 0.07} /> })}
+    {b.map((x, i) => { const u2 = x[3] >= x[0], cx = L + (i + 0.5) * p; return <g key={i} stroke={u2 ? "var(--x8fa39a,#8fa39a)" : "var(--x8d7f86,#8d7f86)"} fill={u2 ? "var(--x8fa39a,#8fa39a)" : "var(--x4c4247,#4c4247)"}><line x1={cx} x2={cx} y1={Y(x[1])} y2={Y(x[2])} /><rect x={cx - p * 0.32} width={p * 0.64} y={Y(Math.max(x[0], x[3]))} height={Math.max(1, Math.abs(Y(x[0]) - Y(x[3])))} strokeWidth={0.5} /></g> })}
     {[...Z].sort((a, c) => c.force - a.force).map((z) => { const y = Y(z.centre); if (pose.some((q) => Math.abs(q - y) < 13) || Math.abs(Y(n.prix) - y) < 13) return null; pose.push(y); return <text key={z.centre} x={W - Dr + 6} y={y + 4}>{fmt(z.centre, n.decimals)} {"●".repeat(z.force)}</text> })}
-    <line x1={L} x2={W - Dr} y1={Y(n.prix)} y2={Y(n.prix)} stroke="#d08a1e" strokeDasharray="4 3" /><text x={W - Dr + 6} y={Y(n.prix) + 4} style={{ fill: "#ecebf2", fontWeight: 700 }}>{fmt(n.prix, n.decimals)}</text>
+    <line x1={L} x2={W - Dr} y1={Y(n.prix)} y2={Y(n.prix)} stroke="var(--xd08a1e,#d08a1e)" strokeDasharray="4 3" /><text x={W - Dr + 6} y={Y(n.prix) + 4} style={{ fill: "var(--xecebf2,#ecebf2)", fontWeight: 700 }}>{fmt(n.prix, n.decimals)}</text>
   </svg>
 }
 export function LevelsPanel({ symbol, go }: { symbol: string; go: Go }) {

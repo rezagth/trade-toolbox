@@ -160,7 +160,7 @@ export function RvPanel({ symbol, go }: { symbol: string; go: Go }) {
         <thead><tr><th>Ticker</th><th className="l">Société</th>{cols.map(([l]) => <th key={l}>{l}</th>)}</tr></thead>
         <tbody>
           {data.map((p) => (
-            <tr key={p.symbol} data-click onClick={() => go(p.symbol, "DES")} style={p.symbol === resolveSymbol(symbol)?.symbol ? { background: "#1d1405" } : undefined}>
+            <tr key={p.symbol} data-click onClick={() => go(p.symbol, "DES")} style={p.symbol === resolveSymbol(symbol)?.symbol ? { background: "var(--x1d1405,#1d1405)" } : undefined}>
               <td className="t-amber">{p.symbol}</td>
               <td className="l t-muted" style={{ maxWidth: 150, overflow: "hidden", textOverflow: "ellipsis" }}>{p.name ?? p.error}</td>
               {cols.map(([l, get, f]) => <td key={l}>{p.ratios ? f(get(p.ratios)) : "—"}</td>)}

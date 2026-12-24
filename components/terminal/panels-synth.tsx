@@ -97,7 +97,7 @@ export function MarketBriefPanel({ go }: { go: Go }) {
         </div>
       </div>
       <div className="t-h" style={{ marginTop: 8 }}>Marchés</div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(118px, 1fr))", gap: 1, background: "var(--t-line)" }}>
+      <div className="t-marches" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(118px, 1fr))", gap: 1, background: "var(--t-line)" }}>
         {d.quotes.map((q) => (
           <div key={q.symbol} onClick={() => go(q.symbol, "GP")} style={{ background: heat(q.changePct, 2), padding: 5, cursor: "pointer" }}>
             <div className="t-muted" style={{ fontSize: 10 }}>{q.symbol}{q.source === "demo" && " · sim."}</div>

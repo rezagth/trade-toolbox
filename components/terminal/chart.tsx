@@ -1,10 +1,12 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useContext, useEffect, useMemo, useRef, useState } from "react"
 import { createChart, CrosshairMode, LineStyle, type IChartApi, type ISeriesApi, type LogicalRange, type Time, type UTCTimestamp } from "lightweight-charts"
 import { bollinger, ema, macd, pivots, rsi, sma, volumeProfile, vwap, type Bar, type Series } from "@/lib/terminal/indicators"
 import { zoneOffsetMin } from "@/lib/terminal/journal-calc"
 import { findFvgs, ictLevels, sessionStarts, structureBreaks } from "@/lib/terminal/ict"
+import { Check, Eraser, Minus, SlidersHorizontal, Square, TrendingUp, Undo2 } from "lucide-react"
+import { TOILE, ThemeCtx } from "./theme"
 import { ErrorBox, fmt, fmtSigned, Loading, SourceNote, Tabs, tone, useApi } from "./ui"
 
 type BarsResp = { symbol: string; name: string; tf: string; source: string | null; bars: Bar[]; error?: string; currency?: string }
@@ -12,7 +14,8 @@ type BarsResp = { symbol: string; name: string; tf: string; source: string | nul
 const TFS: [string, string][] = [["1m", "1M"], ["5m", "5M"], ["15m", "15M"], ["1h", "1H"], ["4h", "4H"], ["1d", "J"], ["1wk", "S"]]
 const OVERLAYS = ["MM20", "MM50", "MM200", "EMA21", "BOLL", "VWAP", "PIVOTS", "ICT", "FVG", "STRUCT", "SESS", "VOL", "PROFIL"] as const
 type Overlay = (typeof OVERLAYS)[number]
-const COLORS: Record<string, string> = { MM20: "#4ea4ff", MM50: "#ff9e1b", MM200: "#d36bff", EMA21: "#00d1c1", BOLL: "#777", VWAP: "#ffd84d", ICT: "#ff7ad9", FVG: "#7aa7ff", STRUCT: "#e8e8e8", SESS: "#9be15d" }
+/** Nom en clair de chaque couche (menu des indicateurs du thème moderne). */
+const NOMS: Record<Overlay, string> = { MM20: "Moyenne 20", MM50: "Moyenne 50", MM200: "Moyenne 200", EMA21: "Moyenne exponentielle 21", BOLL: "Bandes de Bollinger", VWAP: "VWAP (intraday)", PIVOTS: "Points pivots", ICT: "Niveaux ICT (intraday)", FVG: "Déséquilibres (FVG)", STRUCT: "Cassures de structure", SESS: "Ouvertures de session", VOL: "Volume", PROFIL: "Profil de volume" }
 const ICT_COLORS: Record<string, string> = { PDH: "#ff5252", PDL: "#31d17c", AH: "#ffb36b", AL: "#ffb36b", MO: "#ff7ad9", WO: "#d36bff", PWH: "#ff8a8a", PWL: "#7fe0a8" }
 const DRAW_KEY = (s: string) => `ttb:lines:${s}`
 
@@ -26,22 +29,27 @@ const DRAW_HELP: Record<"h" | "t" | "z", [string, string]> = {
 }
 const readDrawings = (raw: unknown): Drawing[] => (Array.isArray(raw) ? raw.flatMap((d): Drawing[] => (typeof d === "number" ? [{ kind: "h", price: d }] : d && typeof d === "object" && "kind" in d ? [d as Drawing] : [])) : [])
 
-const theme = {
-  layout: { background: { color: "#0a0a0a" }, textColor: "#8c8c8c", fontFamily: "ui-monospace, Menlo, monospace", fontSize: 11 },
-  grid: { vertLines: { color: "#151515" }, horzLines: { color: "#151515" } },
-  crosshair: { mode: CrosshairMode.Normal },
-  rightPriceScale: { borderColor: "#262626" },
-  timeScale: { borderColor: "#262626", timeVisible: true, secondsVisible: false },
-}
+const themeDe = (T: (typeof TOILE)[keyof typeof TOILE], moderne: boolean) => ({
+  layout: { background: { color: T.fond }, textColor: T.texte, fontFamily: T.police, fontSize: 11 },
+  ...(moderne ? { localization: { locale: "fr-FR" } } : {}),
+  grid: { vertLines: { color: T.grille, visible: !moderne }, horzLines: { color: T.grille } },
+  crosshair: { mode: CrosshairMode.Normal, ...(moderne ? { vertLine: { color: "rgba(255,255,255,.22)", labelBackgroundColor: "#2a2e38" }, horzLine: { color: "rgba(255,255,255,.22)", labelBackgroundColor: "#2a2e38" } } : {}) },
+  rightPriceScale: { borderColor: T.bord, borderVisible: !moderne, minimumWidth: 68 },
+  timeScale: { borderColor: T.bord, borderVisible: !moderne, timeVisible: true, secondsVisible: false },
+})
 
 /** Heure affichée = heure de Paris (le graphique n'a pas de fuseau : on décale les horodatages). */
 const local = (t: number) => (t + zoneOffsetMin(t * 1000) * 60) as UTCTimestamp
 const line = (bars: Bar[], s: Series) => bars.flatMap((b, i) => (s[i] == null ? [] : [{ time: local(b.t) as Time, value: s[i] as number }]))
 
+/** Même chose en gardant une place vide pour les bougies sans valeur : l'oscillateur reste calé sous le prix. */
+const calee = (bars: Bar[], s: Series) => bars.map((b, i) => (s[i] == null ? { time: local(b.t) as Time } : { time: local(b.t) as Time, value: s[i] as number }))
+
 /** Niveaux posés par un autre panneau (setup du poste de séance) : lignes de prix et zone surlignée. */
 export type ChartMarks = { lines: { price: number; label: string; color: string; dashed?: boolean }[]; zone?: { top: number; bottom: number; color: string } | null }
 
 export function PriceChart({ symbol, tf, onTf, decimals = 2, marks }: { symbol: string; tf: string; onTf: (tf: string) => void; decimals?: number; marks?: ChartMarks | null }) {
+  const moderne = useContext(ThemeCtx) === "moderne", T = TOILE[moderne ? "moderne" : "bloomberg"], COLORS = T.couches
   const { data, error, loading } = useApi<BarsResp>(symbol ? `/api/terminal/data/bars?s=${encodeURIComponent(symbol)}&tf=${tf}` : null, ["1m", "5m", "15m"].includes(tf) ? 30_000 : 120_000)
   const [on, setOn] = useState<Record<Overlay, boolean>>({ MM20: true, MM50: true, MM200: true, EMA21: false, BOLL: false, VWAP: true, PIVOTS: false, ICT: false, FVG: false, STRUCT: false, SESS: false, VOL: true, PROFIL: false })
   const [drawing, setDrawing] = useState<DrawMode>(null)
@@ -59,9 +67,11 @@ export function PriceChart({ symbol, tf, onTf, decimals = 2, marks }: { symbol: 
   useEffect(() => {
     if (!mainRef.current || !bars.length) return
     const el = mainRef.current
+    // Un canvas ne lit pas var(--police) : on prend la police réellement appliquée
+    const theme = themeDe({ ...T, police: moderne ? getComputedStyle(el).fontFamily : T.police } as typeof T, moderne)
     const chart: IChartApi = createChart(el, { ...theme, width: el.clientWidth, height: el.clientHeight })
     const fmtPrice = { type: "price" as const, precision: decimals, minMove: 1 / 10 ** decimals }
-    const candles = chart.addCandlestickSeries({ upColor: "#31d17c", downColor: "#ff5252", borderVisible: false, wickUpColor: "#31d17c", wickDownColor: "#ff5252", priceFormat: fmtPrice })
+    const candles = chart.addCandlestickSeries({ upColor: T.hausse, downColor: T.baisse, borderVisible: false, wickUpColor: T.hausse, wickDownColor: T.baisse, priceFormat: fmtPrice })
     candles.setData(bars.map((b) => ({ time: local(b.t) as Time, open: b.o, high: b.h, low: b.l, close: b.c })))
     const closes = bars.map((b) => b.c)
     const add = (key: string, s: Series, style = LineStyle.Solid) => {
@@ -77,7 +87,7 @@ export function PriceChart({ symbol, tf, onTf, decimals = 2, marks }: { symbol: 
     if (on.VOL) {
       const vol: ISeriesApi<"Histogram"> = chart.addHistogramSeries({ priceScaleId: "vol", priceFormat: { type: "volume" }, lastValueVisible: false, priceLineVisible: false })
       chart.priceScale("vol").applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } })
-      vol.setData(bars.map((b) => ({ time: local(b.t) as Time, value: b.v, color: b.c >= b.o ? "rgba(49,209,124,.35)" : "rgba(255,82,82,.35)" })))
+      vol.setData(bars.map((b) => ({ time: local(b.t) as Time, value: b.v, color: b.c >= b.o ? T.volH : T.volB })))
     }
     if (on.PIVOTS && bars.length > 2) {
       const day = (t: number) => new Date(t * 1000).toISOString().slice(0, 10)
@@ -86,7 +96,7 @@ export function PriceChart({ symbol, tf, onTf, decimals = 2, marks }: { symbol: 
       if (prev.length) {
         const pd = intraday ? prev.filter((b) => day(b.t) === day(prev[prev.length - 1].t)) : [prev[prev.length - 1]]
         const p = pivots({ h: Math.max(...pd.map((b) => b.h)), l: Math.min(...pd.map((b) => b.l)), c: pd[pd.length - 1].c }).classic
-        for (const [k, v] of Object.entries(p)) candles.createPriceLine({ price: v, color: k === "P" ? "#ff9e1b" : k.startsWith("R") ? "#ff5252" : "#31d17c", lineWidth: 1, lineStyle: LineStyle.Dotted, axisLabelVisible: true, title: k })
+        for (const [k, v] of Object.entries(p)) candles.createPriceLine({ price: v, color: k === "P" ? T.pivot : k.startsWith("R") ? T.baisse : T.hausse, lineWidth: 1, lineStyle: LineStyle.Dotted, axisLabelVisible: true, title: k })
       }
     }
     if (on.ICT && intraday) for (const lv of ictLevels(bars)) candles.createPriceLine({ price: lv.price, color: ICT_COLORS[lv.key] ?? "#ff7ad9", lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: lv.key })
@@ -192,17 +202,17 @@ export function PriceChart({ symbol, tf, onTf, decimals = 2, marks }: { symbol: 
     let sub: IChartApi | null = null
     if (osc !== "AUCUN" && subRef.current) {
       const se = subRef.current
-      sub = createChart(se, { ...theme, width: se.clientWidth, height: se.clientHeight, timeScale: { ...theme.timeScale, visible: false } })
+      sub = createChart(se, { ...theme, layout: { ...theme.layout, ...(moderne ? { attributionLogo: false } : {}) }, width: se.clientWidth, height: se.clientHeight, timeScale: { ...theme.timeScale, visible: false } })
       if (osc === "RSI") {
-        const r = sub.addLineSeries({ color: "#d36bff", lineWidth: 1, priceLineVisible: false })
-        r.setData(line(bars, rsi(closes)))
-        r.createPriceLine({ price: 70, color: "#5a2a2a", lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false, title: "" })
-        r.createPriceLine({ price: 30, color: "#1f4a33", lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false, title: "" })
+        const r = sub.addLineSeries({ color: T.rsi, lineWidth: moderne ? 2 : 1, priceLineVisible: false })
+        r.setData(calee(bars, rsi(closes)))
+        r.createPriceLine({ price: 70, color: T.h70, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false, title: "" })
+        r.createPriceLine({ price: 30, color: T.b30, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false, title: "" })
       } else {
         const m = macd(closes)
-        sub.addHistogramSeries({ priceLineVisible: false, lastValueVisible: false }).setData(bars.flatMap((b, i) => (m.hist[i] == null ? [] : [{ time: local(b.t) as Time, value: m.hist[i] as number, color: (m.hist[i] as number) >= 0 ? "rgba(49,209,124,.6)" : "rgba(255,82,82,.6)" }])))
-        sub.addLineSeries({ color: "#4ea4ff", lineWidth: 1, priceLineVisible: false }).setData(line(bars, m.line))
-        sub.addLineSeries({ color: "#ff9e1b", lineWidth: 1, priceLineVisible: false }).setData(line(bars, m.signal))
+        sub.addHistogramSeries({ priceLineVisible: false, lastValueVisible: false }).setData(bars.flatMap((b, i) => (m.hist[i] == null ? [{ time: local(b.t) as Time }] : [{ time: local(b.t) as Time, value: m.hist[i] as number, color: (m.hist[i] as number) >= 0 ? "rgba(49,209,124,.6)" : "rgba(255,82,82,.6)" }])))
+        sub.addLineSeries({ color: T.macd, lineWidth: 1, priceLineVisible: false }).setData(calee(bars, m.line))
+        sub.addLineSeries({ color: T.signal, lineWidth: 1, priceLineVisible: false }).setData(calee(bars, m.signal))
       }
       const sync = (r: LogicalRange | null) => { if (r) sub?.timeScale().setVisibleLogicalRange(r) }
       chart.timeScale().subscribeVisibleLogicalRangeChange(sync)
@@ -218,12 +228,25 @@ export function PriceChart({ symbol, tf, onTf, decimals = 2, marks }: { symbol: 
     if (subRef.current) ro.observe(subRef.current)
     return () => { cancelAnimationFrame(raf); ro.disconnect(); chart.remove(); sub?.remove() }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bars, on, osc, intraday, decimals, lines, drawing, tf, marks])
+  }, [bars, on, osc, intraday, decimals, lines, drawing, tf, marks, moderne])
 
   const last = bars[bars.length - 1], prev = bars[bars.length - 2]
   const shown = hover ?? last
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
+      {moderne ? (
+        <div className="m-outils">
+          <Tabs value={tf} options={TFS} onChange={onTf} />
+          <Indicateurs on={on} setOn={setOn} couleurs={COLORS} osc={osc} setOsc={setOsc} />
+          <span className="m-outils-sep" />
+          {([["h", <Minus key="h" size={15} />], ["t", <TrendingUp key="t" size={15} />], ["z", <Square key="z" size={14} />]] as const).map(([m, ic]) => (
+            <button key={m} className="m-ico" data-on={drawing === m ? "1" : "0"} aria-label={DRAW_HELP[m][1]} title={DRAW_HELP[m][1]} onClick={() => { pending.current = null; setDrawing((d) => (d === m ? null : m)) }}>{ic}</button>
+          ))}
+          {lines.length > 0 && <button className="m-ico" onClick={() => saveLines(lines.slice(0, -1))} aria-label="Retirer le dernier tracé" title="Retirer le dernier tracé"><Undo2 size={15} /></button>}
+          {lines.length > 0 && <button className="m-ico" onClick={() => saveLines([])} aria-label="Effacer tous les tracés" title={`Effacer ${lines.length} tracé(s)`}><Eraser size={15} /></button>}
+          {drawing && <span className="m-aide">{DRAW_HELP[drawing][0]}</span>}
+        </div>
+      ) : (
       <div className="t-bar">
         <Tabs value={tf} options={TFS} onChange={onTf} />
         <div className="t-tabs">
@@ -238,9 +261,10 @@ export function PriceChart({ symbol, tf, onTf, decimals = 2, marks }: { symbol: 
         {lines.length > 0 && <button className="t-btn" onClick={() => saveLines(lines.slice(0, -1))} title="Retirer la dernière ligne">↶</button>}
         {lines.length > 0 && <button className="t-btn danger" onClick={() => saveLines([])}>Effacer {lines.length}</button>}
       </div>
+      )}
       <SourceNote source={data?.source} />
       {shown && (
-        <div className="t-bar" style={{ gap: 12 }}>
+        <div className="t-bar m-ohlc" style={{ gap: 12 }}>
           <b className="t-amber">{data?.symbol}</b>
           <span className="t-muted">{data?.name}</span>
           <span>O <b>{fmt(shown.o, decimals)}</b></span>
@@ -255,11 +279,36 @@ export function PriceChart({ symbol, tf, onTf, decimals = 2, marks }: { symbol: 
       {error && <ErrorBox error={error} />}
       {data?.error && !bars.length && <ErrorBox error={data.error} />}
       {loading && !bars.length && !error && <Loading />}
-      <div style={{ flex: 3, minHeight: 160, position: "relative" }}>
+      <div style={{ flex: 3, minHeight: moderne ? 100 : 160, position: "relative" }}>
         <div ref={mainRef} style={{ position: "absolute", inset: 0 }} />
         <div ref={overlayRef} style={{ position: "absolute", inset: 0, pointerEvents: "none", overflow: "hidden", zIndex: 3 }} />
       </div>
-      {osc !== "AUCUN" && <div ref={subRef} style={{ flex: 1, minHeight: 70, borderTop: "1px solid var(--t-line)" }} />}
+      {osc !== "AUCUN" && <div ref={subRef} style={{ flex: 1, minHeight: moderne ? 46 : 70, borderTop: "1px solid var(--t-line)" }} />}
+    </div>
+  )
+}
+
+type Etat = Record<Overlay, boolean>
+/** Menu des indicateurs (thème moderne) : une ligne par couche, avec sa couleur. */
+function Indicateurs({ on, setOn, couleurs, osc, setOsc }: { on: Etat; setOn: (f: (o: Etat) => Etat) => void; couleurs: Record<string, string>; osc: "RSI" | "MACD" | "AUCUN"; setOsc: (o: "RSI" | "MACD" | "AUCUN") => void }) {
+  const [ouvert, setOuvert] = useState(false), ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!ouvert) return
+    const d = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOuvert(false) }, k = (e: KeyboardEvent) => { if (e.key === "Escape") setOuvert(false) }
+    window.addEventListener("mousedown", d); window.addEventListener("keydown", k)
+    return () => { window.removeEventListener("mousedown", d); window.removeEventListener("keydown", k) }
+  }, [ouvert])
+  const n = OVERLAYS.filter((k) => on[k]).length
+  return (
+    <div className="m-menu" ref={ref}>
+      <button className="m-btn" aria-label="Indicateurs" aria-expanded={ouvert} onClick={() => setOuvert((o) => !o)}><SlidersHorizontal size={14} /><span>Indicateurs</span><em>{n}</em></button>
+      {ouvert && (
+        <div className="m-pop">
+          {OVERLAYS.map((k) => <button key={k} role="menuitemcheckbox" aria-checked={on[k]} onClick={() => setOn((o) => ({ ...o, [k]: !o[k] }))}><i style={{ background: couleurs[k] ?? "#8b909c" }} />{NOMS[k]}{on[k] && <Check size={14} />}</button>)}
+          <p>Sous le graphique</p>
+          <Tabs value={osc} options={[["RSI", "RSI"], ["MACD", "MACD"], ["AUCUN", "Rien"]]} onChange={setOsc} />
+        </div>
+      )}
     </div>
   )
 }

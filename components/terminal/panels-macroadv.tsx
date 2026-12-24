@@ -86,10 +86,10 @@ export function GlobalLiquidityPanel() {
         <Kpi label="Corrélation bitcoin" value={fmt(d.corrBtc, 2)} />
       </div>
       <LineChart series={[
-        { name: "Total", color: "#ff9e1b", points: d.chart.map((x) => ({ date: x.date, value: x.total })) },
-        { name: "Fed", color: "#4ea4ff", points: d.chart.map((x) => ({ date: x.date, value: x.fed })), dashed: true },
-        { name: "BCE", color: "#31d17c", points: d.chart.map((x) => ({ date: x.date, value: x.ecb })), dashed: true },
-        { name: "BoJ", color: "#d36bff", points: d.chart.map((x) => ({ date: x.date, value: x.boj })), dashed: true },
+        { name: "Total", color: "var(--xff9e1b,#ff9e1b)", points: d.chart.map((x) => ({ date: x.date, value: x.total })) },
+        { name: "Fed", color: "var(--x4ea4ff,#4ea4ff)", points: d.chart.map((x) => ({ date: x.date, value: x.fed })), dashed: true },
+        { name: "BCE", color: "var(--x31d17c,#31d17c)", points: d.chart.map((x) => ({ date: x.date, value: x.ecb })), dashed: true },
+        { name: "BoJ", color: "var(--xd36bff,#d36bff)", points: d.chart.map((x) => ({ date: x.date, value: x.boj })), dashed: true },
       ]} unitLeft=" k Md$" />
       <p className="t-dim">Quand les banques centrales gonflent leur bilan, la liquidité abonde et soutient les actifs risqués (actions, crypto) ; quand elles le réduisent, le vent est contraire. Une partie des variations vient du taux de change (bilans convertis en dollars). {d.note}</p>
     </div>
@@ -158,7 +158,7 @@ export function GprPanel({ go }: { go: Go }) {
         <Kpi label="Actes (7 j)" value={fmt(d.acts7, 0)} sub="guerres, attaques" />
         <Kpi label="Menaces (7 j)" value={fmt(d.threats7, 0)} sub="tensions, ultimatums" />
       </div>
-      <LineChart series={[{ name: "Indice GPR quotidien", color: "#ff5252", points: d.chart }]} />
+      <LineChart series={[{ name: "Indice GPR quotidien", color: "var(--xff5252,#ff5252)", points: d.chart }]} />
       <div className="t-h" style={{ marginTop: 10 }}>Que font les marchés après un pic ? ({d.spikes.length} pics sur 2 ans)</div>
       <table className="t-table">
         <thead><tr><th className="l">Actif</th><th className="l">Logique</th><th>Après 1 séance</th><th>Après 5 séances</th><th>Hausse à 5 séances</th><th>Pics mesurés</th></tr></thead>

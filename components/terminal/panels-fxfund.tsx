@@ -31,10 +31,10 @@ export function CurrencyPanel({ symbol, go }: { symbol: string; go: Go }) {
   if (!d) return <div>{bar}<Loading text="Taux, anticipations, inflation, emploi, croissance, banque centrale…" /></div>
   const m = d.macro
   const series = [
-    { name: "Taux directeur", color: "#ff9e1b", points: d.curves.policy },
-    ...(d.curves.y2 ? [{ name: `2 ans (${d.curves.y2.freq})`, color: "#4ea4ff", points: d.curves.y2.obs }] : []),
-    ...(d.curves.m3 ? [{ name: `3 mois (${d.curves.m3.freq})`, color: "#00d1c1", points: d.curves.m3.obs, dashed: true }] : []),
-    ...(d.curves.y10 ? [{ name: `10 ans (${d.curves.y10.freq})`, color: "#d36bff", points: d.curves.y10.obs, dashed: true }] : []),
+    { name: "Taux directeur", color: "var(--xff9e1b,#ff9e1b)", points: d.curves.policy },
+    ...(d.curves.y2 ? [{ name: `2 ans (${d.curves.y2.freq})`, color: "var(--x4ea4ff,#4ea4ff)", points: d.curves.y2.obs }] : []),
+    ...(d.curves.m3 ? [{ name: `3 mois (${d.curves.m3.freq})`, color: "var(--x00d1c1,#00d1c1)", points: d.curves.m3.obs, dashed: true }] : []),
+    ...(d.curves.y10 ? [{ name: `10 ans (${d.curves.y10.freq})`, color: "var(--xd36bff,#d36bff)", points: d.curves.y10.obs, dashed: true }] : []),
   ]
   const pairs = ["EURUSD", "GBPUSD", "USDJPY", "USDCHF", "USDCAD", "AUDUSD", "NZDUSD", "EURGBP", "EURJPY", "GBPJPY", "EURCHF", "AUDJPY", "CADJPY", "EURAUD", "GBPAUD", "AUDNZD"].filter((p) => p.includes(ccy))
   return (
@@ -198,7 +198,7 @@ export function RateSpreadPanel({ symbol, go }: { symbol: string; go: Go }) {
         <Kpi label="Corrélation des variations" value={fmt(s?.corrChanges, 2)} sub="sur 20 séances, 1 an" />
       </div>
       <div className="t-h" style={{ marginTop: 10 }}>{d.symbol} (gauche) et écart de taux {d.tenor} (droite, {d.freq})</div>
-      <LineChart series={[{ name: d.symbol, color: "#ff9e1b", points: d.chart.price }, { name: `Écart ${d.tenor}`, color: "#4ea4ff", points: d.chart.spread, right: true }]} unitRight=" pt" h={220} />
+      <LineChart series={[{ name: d.symbol, color: "var(--xff9e1b,#ff9e1b)", points: d.chart.price }, { name: `Écart ${d.tenor}`, color: "var(--x4ea4ff,#4ea4ff)", points: d.chart.spread, right: true }]} unitRight=" pt" h={220} />
       <div className="t-box" style={{ marginTop: 10 }}>
         <div className="t-h">Lecture</div>
         {d.reading.map((r, i) => <p key={i} style={{ margin: "4px 0", whiteSpace: "normal" }}>{r}</p>)}
@@ -305,7 +305,7 @@ export function ReactionSheet({ r, k }: { r: Reactions | null; k: string }) {
   if (!rel) return null
   const pct = (v: number | null) => (v == null ? "—" : `${Math.round(v * 100)} %`)
   return (
-    <div className="t-sans" style={{ padding: "8px 10px", background: "#0b0b0b", borderLeft: "2px solid var(--t-amber)" }}>
+    <div className="t-sans" style={{ padding: "8px 10px", background: "var(--x0b0b0b,#0b0b0b)", borderLeft: "2px solid var(--t-amber)" }}>
       <div style={{ marginBottom: 6 }}><b>{rel.label}</b> <span className="t-dim">· {rel.count} publication(s) mesurée(s) · {rel.time}</span></div>
       <table className="t-table" style={{ maxWidth: 900 }}>
         <thead><tr><th className="l">Marché</th><th>En 1 h 30 (médiane)</th><th>En 4 h (médiane)</th><th>Face à une heure normale</th><th>Hausse après</th><th title="Calculé sur les publications archivées par le terminal, avec réel et prévision">Si le chiffre bat la prévision</th><th>S&apos;il la manque</th></tr></thead>

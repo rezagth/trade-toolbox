@@ -116,7 +116,7 @@ export function CentralBanksPanel() {
                   <span>Ton : <b>{d.diff.tonePrev.label}</b> → <b className={d.diff.toneNow.score > d.diff.tonePrev.score ? "t-down" : d.diff.toneNow.score < d.diff.tonePrev.score ? "t-up" : ""}>{d.diff.toneNow.label}</b> <span className="t-dim">({fmtSigned(d.diff.tonePrev.score, 2)} → {fmtSigned(d.diff.toneNow.score, 2)})</span></span>
                 </div>
                 <div className="t-box" style={{ lineHeight: 1.6, whiteSpace: "pre-wrap" }}>
-                  {d.diff.segments.map((s, i) => s.type === "same" ? <span key={i}>{s.text} </span> : s.type === "add" ? <ins key={i} style={{ background: "#0d2a18", color: "var(--t-up)", textDecoration: "none" }}>{s.text} </ins> : <del key={i} style={{ background: "#2a0d0d", color: "var(--t-down)" }}>{s.text} </del>)}
+                  {d.diff.segments.map((s, i) => s.type === "same" ? <span key={i}>{s.text} </span> : s.type === "add" ? <ins key={i} style={{ background: "var(--x0d2a18,#0d2a18)", color: "var(--t-up)", textDecoration: "none" }}>{s.text} </ins> : <del key={i} style={{ background: "var(--x2a0d0d,#2a0d0d)", color: "var(--t-down)" }}>{s.text} </del>)}
                 </div>
                 <p className="t-dim">En vert les mots ajoutés, en rouge les mots retirés. Les marchés réagissent souvent plus aux changements de formulation qu&apos;à la décision elle-même.</p>
               </div>
@@ -143,7 +143,7 @@ export function CentralBanksPanel() {
 }
 
 // ─── INFL / LAB / GROW / HOUS / CRED ───────────────────────────────────────
-const COLORS = ["#ff9e1b", "#4ea4ff", "#31d17c", "#c58cff"]
+const COLORS = ["var(--xff9e1b,#ff9e1b)", "var(--x4ea4ff,#4ea4ff)", "var(--x31d17c,#31d17c)", "var(--xc58cff,#c58cff)"]
 export function TopicPanel({ topic }: { topic: string }) {
   return (
     <Wrap<R<typeof getTopic>> url={`${D}topic?t=${topic}`} wait="Séries FRED…">
@@ -189,7 +189,7 @@ export function LiquidityPanel() {
               <Kpi label="Avec le Nasdaq 100" value={fmt(d.corrNas, 2)} />
             </div>
             <div className="t-h" style={{ marginTop: 10 }}>Liquidité nette et S&P 500 (3 ans)</div>
-            <LineChart series={[{ name: "Liquidité nette (Md$)", color: "#ff9e1b", points: d.chart.net }, { name: "S&P 500", color: "#4ea4ff", points: d.chart.spx, right: true }]} />
+            <LineChart series={[{ name: "Liquidité nette (Md$)", color: "var(--xff9e1b,#ff9e1b)", points: d.chart.net }, { name: "S&P 500", color: "var(--x4ea4ff,#4ea4ff)", points: d.chart.spx, right: true }]} />
             <table className="t-table" style={{ marginTop: 8 }}>
               <thead><tr><th className="l">Composante</th><th>Niveau</th><th>Sur 13 semaines</th><th className="l">Effet sur la liquidité</th></tr></thead>
               <tbody>
@@ -234,7 +234,7 @@ export function RecessionPanel() {
             </tbody>
           </table>
           <div className="t-h" style={{ marginTop: 10 }}>Pente 10 ans − 3 mois et règle de Sahm (8 ans)</div>
-          <LineChart zero series={[{ name: "Pente 10 ans − 3 mois (pt)", color: "#ff9e1b", points: d.chart.spread }, { name: "Règle de Sahm (pt)", color: "#ff5252", points: d.chart.sahm, right: true }]} />
+          <LineChart zero series={[{ name: "Pente 10 ans − 3 mois (pt)", color: "var(--xff9e1b,#ff9e1b)", points: d.chart.spread }, { name: "Règle de Sahm (pt)", color: "var(--xff5252,#ff5252)", points: d.chart.sahm, right: true }]} />
         </div>
       )}
     </Wrap>
@@ -306,7 +306,7 @@ export function VolPanel() {
             </tbody>
           </table>
           <div className="t-h" style={{ marginTop: 10 }}>VIX et VIX 3 mois (2 ans)</div>
-          <LineChart series={[{ name: "VIX", color: "#ff5252", points: d.chart.vix }, { name: "VIX 3 mois", color: "#4ea4ff", points: d.chart.vix3m, dashed: true }]} />
+          <LineChart series={[{ name: "VIX", color: "var(--xff5252,#ff5252)", points: d.chart.vix }, { name: "VIX 3 mois", color: "var(--x4ea4ff,#4ea4ff)", points: d.chart.vix3m, dashed: true }]} />
           <p className="t-dim">Quand le VIX passe au-dessus du VIX 3 mois (structure inversée), le marché craint les jours qui viennent plus que les mois suivants : typique des phases de stress. Source : FRED (Cboe).</p>
         </div>
       )}

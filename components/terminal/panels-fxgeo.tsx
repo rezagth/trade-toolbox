@@ -134,7 +134,7 @@ export function CommoditiesPanel() {
         <Kpi label="Écart" value={d.gold.gap != null ? `${fmtSigned(d.gold.gap, 1)} %` : "—"} cls={d.gold.gap != null && Math.abs(d.gold.gap) > 15 ? "t-amber" : ""} sub={d.gold.gap == null ? undefined : d.gold.gap > 0 ? "plus cher que ne le justifient les taux réels" : "moins cher que ne le justifient les taux réels"} />
         <Kpi label="Dollar large (3 mois)" value={fmtSigned(d.gold.dollar3m, 2)} sub={`indice ${fmt(d.gold.dollar, 1)}`} />
       </div>
-      <LineChart series={[{ name: "Or", color: "#ff9e1b", points: d.gold.chart.gold }, { name: "Taux réel 10 ans (%)", color: "#4ea4ff", points: d.gold.chart.real, right: true }]} />
+      <LineChart series={[{ name: "Or", color: "var(--xff9e1b,#ff9e1b)", points: d.gold.chart.gold }, { name: "Taux réel 10 ans (%)", color: "var(--x4ea4ff,#4ea4ff)", points: d.gold.chart.real, right: true }]} />
       <p className="t-dim">L&apos;or évolue habituellement à l&apos;inverse des taux réels. Depuis 2022, les achats des banques centrales ont décalé la relation vers le haut : un écart positif durable n&apos;est pas forcément une anomalie.</p>
       <div className="t-h" style={{ marginTop: 10 }}>Énergie</div>
       <div className="t-kpis">
@@ -146,13 +146,13 @@ export function CommoditiesPanel() {
         {inv("Stocks de gaz US", d.inventories.natgas, "Gpi³")}
       </div>
       {d.inventories.keyMissing && <p className="t-dim">Stocks hebdomadaires (EIA) : ajoute une clé gratuite EIA_API_KEY pour les afficher.</p>}
-      <LineChart series={[{ name: "WTI (2 ans, $)", color: "#ff9e1b", points: d.oil.chart }]} h={120} />
+      <LineChart series={[{ name: "WTI (2 ans, $)", color: "var(--xff9e1b,#ff9e1b)", points: d.oil.chart }]} h={120} />
       <div className="t-h" style={{ marginTop: 10 }}>Ratios</div>
       <div className="t-kpis">
         <Kpi label="Cuivre / or (×1000)" value={fmt(d.ratios.copperGold, 2)} sub={<span className={tone(d.ratios.copperGold3m)}>{fmtSigned(d.ratios.copperGold3m, 2)} sur 3 mois</span>} />
         <Kpi label="Or / argent" value={fmt(d.ratios.goldSilver, 1)} sub={<span className={tone(d.ratios.goldSilver3m == null ? null : -d.ratios.goldSilver3m)}>{fmtSigned(d.ratios.goldSilver3m, 1)} sur 3 mois</span>} />
       </div>
-      <LineChart series={[{ name: "Cuivre / or (3 ans)", color: "#31d17c", points: d.ratios.chart }]} h={120} />
+      <LineChart series={[{ name: "Cuivre / or (3 ans)", color: "var(--x31d17c,#31d17c)", points: d.ratios.chart }]} h={120} />
       <p className="t-dim">Le ratio cuivre/or suit l&apos;optimisme sur la croissance mondiale et les taux longs : en hausse, il soutient les actifs cycliques et les devises liées aux matières premières (AUD, CAD, NZD).</p>
     </div>
   )
@@ -192,12 +192,12 @@ export function GeoPanel({ go }: { go: Go }) {
                 <td className="l">{t.assets.map((a) => <a key={a.symbol} className="t-tag" title={a.why} onClick={(e) => { e.stopPropagation(); go(a.symbol, "GP") }} style={{ cursor: "pointer" }}>{a.symbol} {a.dir === "up" ? "↑" : a.dir === "down" ? "↓" : "↕"}</a>)}</td>
               </tr>
               {open === t.id && t.loading && (
-                <tr><td colSpan={6} className="l" style={{ whiteSpace: "normal", background: "#0d0d0d" }}>
+                <tr><td colSpan={6} className="l" style={{ whiteSpace: "normal", background: "var(--x0d0d0d,#0d0d0d)" }}>
                   {t.headlines.length ? t.headlines.map((a) => <div key={a.url}><span className="t-dim">{(a.date ?? "").slice(0, 16).replace("T", " ")} · Google Actualités</span> <a href={a.url} target="_blank" rel="noreferrer">{a.title}</a></div>) : <span className="t-dim">Titres en cours de collecte.</span>}
                 </td></tr>
               )}
               {open === t.id && !t.loading && (
-                <tr><td colSpan={6} className="l" style={{ whiteSpace: "normal", background: "#0d0d0d" }}>
+                <tr><td colSpan={6} className="l" style={{ whiteSpace: "normal", background: "var(--x0d0d0d,#0d0d0d)" }}>
                   {t.articles.length ? t.articles.map((a) => <div key={a.url}><span className="t-dim">{a.seendate.slice(0, 16).replace("T", " ")} · {a.domain}</span> <a href={a.url} target="_blank" rel="noreferrer">{a.title}</a></div>) : <span className="t-dim">Aucun article récent.</span>}
                   <div className="t-dim" style={{ marginTop: 4 }}>{t.assets.map((a) => `${a.symbol} : ${a.why}`).join(" · ")}</div>
                 </td></tr>
@@ -207,7 +207,7 @@ export function GeoPanel({ go }: { go: Go }) {
         </tbody>
       </table>
       <div className="t-h" style={{ marginTop: 10 }}>Incertitude politique mondiale (8 ans)</div>
-      <LineChart series={[{ name: "Indice mondial d'incertitude politique et économique", color: "#ff5252", points: d.globalEpu.chart }]} h={120} />
+      <LineChart series={[{ name: "Indice mondial d'incertitude politique et économique", color: "var(--xff5252,#ff5252)", points: d.globalEpu.chart }]} h={120} />
       <p className="t-dim">Intensité : nombre d&apos;articles des 7 derniers jours rapporté aux 23 jours précédents, dans la presse mondiale analysée par GDELT. Ton : négatif = couverture alarmiste. Clique un thème pour voir les articles. Sources : GDELT, indices d&apos;incertitude de Baker, Bloom et Davis (FRED).</p>
     </div>
   )
@@ -236,7 +236,7 @@ export function NewsPanel({ symbol, go }: { symbol: string; go: Go }) {
               {d.items.filter((i) => impact === "all" || i.impact === "high").map((i, k) => (
                 <tr key={k}>
                   <td className="l t-dim" style={{ width: 90 }}>{ago(i.date)}</td>
-                  <td className="l" style={{ width: 8 }}><span style={{ display: "inline-block", width: 6, height: 6, background: i.impact === "high" ? "var(--t-down)" : i.impact === "medium" ? "var(--t-amber)" : "#444" }} /></td>
+                  <td className="l" style={{ width: 8 }}><span style={{ display: "inline-block", width: 6, height: 6, background: i.impact === "high" ? "var(--t-down)" : i.impact === "medium" ? "var(--t-alerte,var(--t-amber))" : "var(--x444,#444)" }} /></td>
                   <td className="l" style={{ whiteSpace: "normal" }}><a href={i.url} target="_blank" rel="noreferrer">{i.title}</a> <span className="t-dim">{i.source}</span>{i.official && <span className="t-pill t-amber" style={{ marginLeft: 4 }}>officiel</span>}</td>
                   <td className="l">{i.symbols.slice(0, 4).map((s) => <a key={s} className="t-tag" onClick={() => go(s, "GP")} style={{ cursor: "pointer" }}>{s}</a>)}</td>
                 </tr>
@@ -310,10 +310,10 @@ export function CalendarPanel() {
             const past = e.at < now
             return (
               <Fragment key={e.id}>
-                {head && <tr><td colSpan={cols} className="l t-amber" style={{ background: "#111", textTransform: "capitalize" }}>{dlabel}</td></tr>}
+                {head && <tr><td colSpan={cols} className="l t-amber" style={{ background: "var(--x111,#111)", textTransform: "capitalize" }}>{dlabel}</td></tr>}
                 <tr style={{ opacity: past ? 0.55 : 1, cursor: releaseKey(e.event, e.currency) ? "pointer" : undefined }} onClick={() => { const k = releaseKey(e.event, e.currency); if (k) setOpen(open === e.id ? null : e.id) }}>
                   <td className="l">{new Date(e.at).toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" })}</td>
-                  <td className="l"><span style={{ display: "inline-block", width: 6, height: 6, marginRight: 4, background: e.impact === "high" ? "var(--t-down)" : e.impact === "medium" ? "var(--t-amber)" : "#555" }} />{e.currency}</td>
+                  <td className="l"><span style={{ display: "inline-block", width: 6, height: 6, marginRight: 4, background: e.impact === "high" ? "var(--t-down)" : e.impact === "medium" ? "var(--t-alerte,var(--t-amber))" : "var(--x555,#555)" }} />{e.currency}</td>
                   <td className="l" style={{ whiteSpace: "normal" }}>{e.event}</td>
                   {hasActual && <td><b>{e.actual ?? ""}</b></td>}
                   <td>{e.forecast ?? ""}</td>

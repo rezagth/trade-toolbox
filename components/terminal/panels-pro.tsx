@@ -29,10 +29,10 @@ function XYChart({ series, h = 160, xLabel, marker, yPct }: { series: { name: st
   return (
     <div>
       <svg viewBox={`0 0 ${W} ${h}`} style={{ width: "100%", maxHeight: h + 40 }}>
-        {yt.map((v) => <g key={v}><line x1={pl} x2={W - pr} y1={Y(v)} y2={Y(v)} stroke="#1c1c1c" /><text x={4} y={Y(v) + 3} fill="#777" fontSize="10">{yPct ? `${(v * 100).toFixed(0)} %` : Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(2)}</text></g>)}
-        {xt.map((v) => <text key={v} x={X(v)} y={h - 4} fill="#666" fontSize="10" textAnchor="middle">{xLabel ? xLabel(v) : v.toFixed(0)}</text>)}
-        {y0 < 0 && y1 > 0 && <line x1={pl} x2={W - pr} y1={Y(0)} y2={Y(0)} stroke="#444" />}
-        {marker && marker.x >= x0 && marker.x <= x1 && <g><line x1={X(marker.x)} x2={X(marker.x)} y1={pt} y2={h - pb} stroke="#ff9e1b" strokeDasharray="3 3" /><text x={X(marker.x) + 4} y={pt + 10} fill="#ff9e1b" fontSize="10">{marker.label}</text></g>}
+        {yt.map((v) => <g key={v}><line x1={pl} x2={W - pr} y1={Y(v)} y2={Y(v)} stroke="var(--x1c1c1c,#1c1c1c)" /><text x={4} y={Y(v) + 3} fill="var(--x777,#777)" fontSize="10">{yPct ? `${(v * 100).toFixed(0)} %` : Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(2)}</text></g>)}
+        {xt.map((v) => <text key={v} x={X(v)} y={h - 4} fill="var(--x666,#666)" fontSize="10" textAnchor="middle">{xLabel ? xLabel(v) : v.toFixed(0)}</text>)}
+        {y0 < 0 && y1 > 0 && <line x1={pl} x2={W - pr} y1={Y(0)} y2={Y(0)} stroke="var(--x444,#444)" />}
+        {marker && marker.x >= x0 && marker.x <= x1 && <g><line x1={X(marker.x)} x2={X(marker.x)} y1={pt} y2={h - pb} stroke="var(--xff9e1b,#ff9e1b)" strokeDasharray="3 3" /><text x={X(marker.x) + 4} y={pt + 10} fill="var(--xff9e1b,#ff9e1b)" fontSize="10">{marker.label}</text></g>}
         {series.map((s) => s.pts.length > 1 && <polyline key={s.name} fill="none" stroke={s.color} strokeWidth={1.5} strokeDasharray={s.dashed ? "4 3" : undefined} points={s.pts.map((p) => `${X(p.x).toFixed(1)},${Y(p.y).toFixed(1)}`).join(" ")} />)}
       </svg>
       {series.length > 1 && <div className="t-row" style={{ gap: 12 }}>{series.map((s) => <span key={s.name} className="t-muted"><i style={{ display: "inline-block", width: 10, height: 2, background: s.color, verticalAlign: "middle", marginRight: 4 }} />{s.name}</span>)}</div>}
@@ -51,17 +51,17 @@ function StrikeBars({ rows, spot, h = 170, marks }: { rows: { k: number; call: n
   const lab = (v: number) => (Math.abs(v) >= 1e9 ? `${(v / 1e9).toFixed(1)} Md$` : `${(v / 1e6).toFixed(0)} M$`)
   return (
     <svg viewBox={`0 0 ${W} ${h}`} style={{ width: "100%", maxHeight: h + 20 }}>
-      <line x1={pl} x2={W - pr} y1={mid} y2={mid} stroke="#444" />
-      <text x={4} y={pt + 8} fill="#31d17c" fontSize="10">{lab(mx)}</text>
-      <text x={4} y={h - pb} fill="#ff5252" fontSize="10">−{lab(mx)}</text>
+      <line x1={pl} x2={W - pr} y1={mid} y2={mid} stroke="var(--x444,#444)" />
+      <text x={4} y={pt + 8} fill="var(--x31d17c,#31d17c)" fontSize="10">{lab(mx)}</text>
+      <text x={4} y={h - pb} fill="var(--xff5252,#ff5252)" fontSize="10">−{lab(mx)}</text>
       {rows.map((r) => <g key={r.k}>
-        <rect x={X(r.k) - bw / 2} y={mid - (r.call / mx) * half} width={bw} height={(r.call / mx) * half} fill="#31d17c" opacity={0.8} />
-        <rect x={X(r.k) - bw / 2} y={mid} width={bw} height={(-r.put / mx) * half} fill="#ff5252" opacity={0.8} />
+        <rect x={X(r.k) - bw / 2} y={mid - (r.call / mx) * half} width={bw} height={(r.call / mx) * half} fill="var(--x31d17c,#31d17c)" opacity={0.8} />
+        <rect x={X(r.k) - bw / 2} y={mid} width={bw} height={(-r.put / mx) * half} fill="var(--xff5252,#ff5252)" opacity={0.8} />
       </g>)}
-      {[{ k: spot, label: "cours", color: "#ff9e1b" }, ...marks].filter((m) => m.k != null && m.k >= k0 && m.k <= k1).map((m, i) => (
+      {[{ k: spot, label: "cours", color: "var(--xff9e1b,#ff9e1b)" }, ...marks].filter((m) => m.k != null && m.k >= k0 && m.k <= k1).map((m, i) => (
         <g key={m.label}><line x1={X(m.k!)} x2={X(m.k!)} y1={pt} y2={h - pb} stroke={m.color} strokeDasharray="3 3" /><text x={X(m.k!) + 3} y={pt + 10 + i * 11} fill={m.color} fontSize="10">{m.label}</text></g>
       ))}
-      {[k0, (k0 + k1) / 2, k1].map((k) => <text key={k} x={X(k)} y={h - 4} fill="#666" fontSize="10" textAnchor="middle">{k.toFixed(0)}</text>)}
+      {[k0, (k0 + k1) / 2, k1].map((k) => <text key={k} x={X(k)} y={h - 4} fill="var(--x666,#666)" fontSize="10" textAnchor="middle">{k.toFixed(0)}</text>)}
     </svg>
   )
 }
@@ -89,15 +89,15 @@ export function OptionsPanel({ symbol }: { symbol: string }) {
       <p className={g.total >= 0 ? "t-up" : "t-down"} style={{ margin: "4px 0" }}>{regime}. Bascule du gamma : <b>{g.flip != null ? fmt(g.flip, 0) : "hors de ±10 %"}</b> · mur des calls : <b>{g.callWall ?? "—"}</b> · mur des puts : <b>{g.putWall ?? "—"}</b>.</p>
       <div className="t-grid2">
         <Card title="Structure par terme" sub="volatilité à la monnaie par échéance">
-          <XYChart series={[{ name: "Vol. à la monnaie", color: "#ff9e1b", pts: d.term.map((t) => ({ x: t.days, y: t.atmIv })) }, { name: "Put 25Δ", color: "#ff5252", dashed: true, pts: d.term.filter((t) => t.put25 != null).map((t) => ({ x: t.days, y: t.put25! })) }, { name: "Call 25Δ", color: "#31d17c", dashed: true, pts: d.term.filter((t) => t.call25 != null).map((t) => ({ x: t.days, y: t.call25! })) }]} xLabel={(x) => `${x.toFixed(0)} j`} yPct />
+          <XYChart series={[{ name: "Vol. à la monnaie", color: "var(--xff9e1b,#ff9e1b)", pts: d.term.map((t) => ({ x: t.days, y: t.atmIv })) }, { name: "Put 25Δ", color: "var(--xff5252,#ff5252)", dashed: true, pts: d.term.filter((t) => t.put25 != null).map((t) => ({ x: t.days, y: t.put25! })) }, { name: "Call 25Δ", color: "var(--x31d17c,#31d17c)", dashed: true, pts: d.term.filter((t) => t.call25 != null).map((t) => ({ x: t.days, y: t.call25! })) }]} xLabel={(x) => `${x.toFixed(0)} j`} yPct />
           <p className="t-dim">{d.slope != null ? (d.slope > 0 ? `Pente positive (+${fmt(d.slope * 100, 1)} pts jusqu'à 3 mois) : situation normale.` : `Pente inversée (${fmt(d.slope * 100, 1)} pts) : le marché paie cher la protection immédiate, signe de stress.`) : ""}</p>
         </Card>
         <Card title={`Sourire de volatilité${d.ref ? ` (${frDay(d.ref.exp)})` : ""}`} sub="puts sous le cours, calls au-dessus">
-          <XYChart series={[{ name: "Vol. implicite", color: "#4ea4ff", pts: d.smile.map((p) => ({ x: p.k, y: p.iv })) }]} marker={{ x: d.spot, label: "cours" }} yPct />
+          <XYChart series={[{ name: "Vol. implicite", color: "var(--x4ea4ff,#4ea4ff)", pts: d.smile.map((p) => ({ x: p.k, y: p.iv })) }]} marker={{ x: d.spot, label: "cours" }} yPct />
         </Card>
       </div>
       <Card title="Gamma par prix d'exercice (60 jours)" sub="vert : calls, rouge : puts, en $ par mouvement de 1 %">
-        <StrikeBars rows={g.strikes} spot={d.spot} marks={[{ k: g.flip, label: "bascule", color: "#d36bff" }, { k: g.callWall, label: "mur calls", color: "#31d17c" }, { k: g.putWall, label: "mur puts", color: "#ff5252" }]} />
+        <StrikeBars rows={g.strikes} spot={d.spot} marks={[{ k: g.flip, label: "bascule", color: "var(--xd36bff,#d36bff)" }, { k: g.callWall, label: "mur calls", color: "var(--x31d17c,#31d17c)" }, { k: g.putWall, label: "mur puts", color: "var(--xff5252,#ff5252)" }]} />
       </Card>
       <table className="t-table" style={{ marginTop: 8 }}>
         <thead><tr><th className="l">Échéance</th><th>Jours</th><th>Vol. à la monnaie</th><th>Put 25Δ</th><th>Call 25Δ</th><th>Skew</th><th>Mouvement attendu</th></tr></thead>
@@ -119,7 +119,7 @@ export function VolBoardPanel({ go }: { go: Go }) {
     <div className="t-pad">
       <div className="t-grid2">
         <Card title="Structure par terme du VIX" sub={d.regime ?? undefined} tone={d.vixRatio != null && d.vixRatio > 1 ? "down" : d.vixRatio != null && d.vixRatio > 0.9 ? "amber" : "up"}>
-          <XYChart series={[{ name: "VIX", color: "#ff9e1b", pts: d.curve.map(([, v], i) => ({ x: i, y: v })) }]} xLabel={(x) => d.curve[Math.round(x)]?.[0] ?? ""} h={130} />
+          <XYChart series={[{ name: "VIX", color: "var(--xff9e1b,#ff9e1b)", pts: d.curve.map(([, v], i) => ({ x: i, y: v })) }]} xLabel={(x) => d.curve[Math.round(x)]?.[0] ?? ""} h={130} />
           <p className="t-dim">VIX 1 mois / VIX 3 mois : <b>{fmt(d.vixRatio, 2)}</b> (au-dessus de 1 : inversion, rare et associée aux phases de stress).</p>
         </Card>
         <Card title="Indices de volatilité">
@@ -205,7 +205,7 @@ export function PairPanel({ go }: { go: Go }) {
           <Kpi label="Corrélation 1 an" value={fmt(d.corr1y, 2)} sub={`60 j : ${fmt(d.corr60, 2)}`} />
           <Kpi label="Séances" value={d.n} />
         </div>
-        <LineChart series={[{ name: `Écart ${d.a} / ${d.b} (en écarts-types)`, color: "#ff9e1b", points: d.chart }]} h={150} zero />
+        <LineChart series={[{ name: `Écart ${d.a} / ${d.b} (en écarts-types)`, color: "var(--xff9e1b,#ff9e1b)", points: d.chart }]} h={150} zero />
         <p className="t-dim">Une paire cointégrée garde un écart qui revient vers sa moyenne : à ±2 σ, l&apos;écart est historiquement tendu. Test sur 3 ans au plus ; une cointégration peut se rompre (changement de régime). Ce n&apos;est pas un signal d&apos;entrée.</p>
       </>}
       <div className="t-h" style={{ marginTop: 8 }}>Balayage de paires classiques</div>
@@ -284,7 +284,7 @@ export function RelStrengthPanel({ symbol }: { symbol: string }) {
           <Kpi label="Rapport / sa MM50" value={d.aboveMa == null ? "—" : d.aboveMa ? "au-dessus" : "en dessous"} cls={d.aboveMa ? "t-up" : "t-down"} />
           <Kpi label={`Bêta face à ${d.b}`} value={fmt(d.beta, 2)} />
         </div>
-        <LineChart series={[{ name: `${d.a} / ${d.b} (base 100)`, color: "#ff9e1b", points: d.chart }, { name: "Moyenne 50 jours", color: "#4ea4ff", points: d.ma, dashed: true }]} h={170} />
+        <LineChart series={[{ name: `${d.a} / ${d.b} (base 100)`, color: "var(--xff9e1b,#ff9e1b)", points: d.chart }, { name: "Moyenne 50 jours", color: "var(--x4ea4ff,#4ea4ff)", points: d.ma, dashed: true }]} h={170} />
         <p className="t-dim">Un rapport qui monte : {d.a} fait mieux que {d.b}, quelle que soit la direction du marché. Rang : position du rapport dans son année (100 % = plus haut d&apos;un an).</p>
       </>}
     </div>
@@ -307,14 +307,14 @@ export function NowcastPanel() {
       </div>
       <div className="t-grid2">
         <Card title="Croissance du PIB : estimée et publiée" sub="% annualisé">
-          <LineChart series={[{ name: "PIB publié", color: "#4ea4ff", points: d.charts.gdp }, { name: "GDPNow (dernière estimation de chaque trimestre)", color: "#ff9e1b", points: d.charts.gdpnow, dashed: true }]} h={150} unitLeft=" %" zero />
+          <LineChart series={[{ name: "PIB publié", color: "var(--x4ea4ff,#4ea4ff)", points: d.charts.gdp }, { name: "GDPNow (dernière estimation de chaque trimestre)", color: "var(--xff9e1b,#ff9e1b)", points: d.charts.gdpnow, dashed: true }]} h={150} unitLeft=" %" zero />
         </Card>
         <Card title="Indice économique hebdomadaire" sub="croissance sur un an estimée chaque semaine">
-          <LineChart series={[{ name: "WEI", color: "#31d17c", points: d.charts.wei }]} h={150} unitLeft=" %" zero />
+          <LineChart series={[{ name: "WEI", color: "var(--x31d17c,#31d17c)", points: d.charts.wei }]} h={150} unitLeft=" %" zero />
         </Card>
       </div>
       <Card title="Activité nationale (CFNAI, moyenne 3 mois)" sub="seuil de récession : −0,7">
-        <LineChart series={[{ name: "CFNAI MA3", color: "#d36bff", points: d.charts.cfnaiMa }]} h={120} zero />
+        <LineChart series={[{ name: "CFNAI MA3", color: "var(--xd36bff,#d36bff)", points: d.charts.cfnaiMa }]} h={120} zero />
       </Card>
       <p className="t-dim">{d.note}</p>
     </div>
@@ -364,16 +364,16 @@ function TensionMap({ countries, chokes }: { countries: { iso: string; name: str
   const by = new Map(countries.map((c) => [c.iso, c]))
   const fill = (iso: string) => {
     const c = by.get(iso)
-    if (!c || c.z == null) return "#1a1a1a"
+    if (!c || c.z == null) return "var(--x1a1a1a,#1a1a1a)"
     const a = Math.min(1, Math.max(0, c.z) / 3)
-    return c.z <= 0 ? "#22313a" : `rgba(255,${Math.round(150 - a * 110)},${Math.round(60 - a * 40)},${0.35 + a * 0.6})`
+    return c.z <= 0 ? "var(--x22313a,#22313a)" : `rgba(255,${Math.round(150 - a * 110)},${Math.round(60 - a * 40)},${0.35 + a * 0.6})`
   }
-  const lvl = (l: string) => (l === "En forte hausse" ? "#ff3b3b" : l === "En hausse" ? "#ff9e1b" : l === "Calme" ? "#31d17c" : "#e0e0e0")
+  const lvl = (l: string) => (l === "En forte hausse" ? "var(--xff3b3b,#ff3b3b)" : l === "En hausse" ? "var(--xff9e1b,#ff9e1b)" : l === "Calme" ? "var(--x31d17c,#31d17c)" : "var(--xe0e0e0,#e0e0e0)")
   return (
     <div style={{ position: "relative" }}>
-      <svg viewBox={`0 0 ${MAP_W} ${MAP_H}`} style={{ width: "100%", background: "#0a0d10", borderRadius: 4 }}>
+      <svg viewBox={`0 0 ${MAP_W} ${MAP_H}`} style={{ width: "100%", background: "var(--x0a0d10,#0a0d10)", borderRadius: 4 }}>
         {COUNTRY_PATHS.map(([iso, d]) => (
-          <path key={iso} d={d} fill={fill(iso)} stroke="#0a0d10" strokeWidth={0.6} onMouseEnter={() => setHover(iso)} onMouseLeave={() => setHover(null)}>
+          <path key={iso} d={d} fill={fill(iso)} stroke="var(--x0a0d10,#0a0d10)" strokeWidth={0.6} onMouseEnter={() => setHover(iso)} onMouseLeave={() => setHover(null)}>
             <title>{by.get(iso) ? `${by.get(iso)!.name} : ${fmtSigned(by.get(iso)!.z, 1)} σ face à la normale` : iso}</title>
           </path>
         ))}
@@ -384,12 +384,12 @@ function TensionMap({ countries, chokes }: { countries: { iso: string; name: str
           </g>
         ) })}
       </svg>
-      {hover && by.get(hover) && <div className="t-dim" style={{ position: "absolute", left: 8, bottom: 6, background: "#000a", padding: "2px 6px", borderRadius: 3 }}>{by.get(hover)!.name} : <b>{fmtSigned(by.get(hover)!.z, 1)} σ</b> · indice {fmt(by.get(hover)!.value, 2)}</div>}
+      {hover && by.get(hover) && <div className="t-dim" style={{ position: "absolute", left: 8, bottom: 6, background: "var(--x000a,#000a)", padding: "2px 6px", borderRadius: 3 }}>{by.get(hover)!.name} : <b>{fmtSigned(by.get(hover)!.z, 1)} σ</b> · indice {fmt(by.get(hover)!.value, 2)}</div>}
       <div className="t-row" style={{ gap: 12, marginTop: 4, flexWrap: "wrap" }}>
-        <span className="t-dim"><i style={{ display: "inline-block", width: 10, height: 10, background: "#22313a", marginRight: 4 }} />sous la normale</span>
+        <span className="t-dim"><i style={{ display: "inline-block", width: 10, height: 10, background: "var(--x22313a,#22313a)", marginRight: 4 }} />sous la normale</span>
         <span className="t-dim"><i style={{ display: "inline-block", width: 10, height: 10, background: "rgba(255,113,49,0.6)", marginRight: 4 }} />au-dessus</span>
         <span className="t-dim"><i style={{ display: "inline-block", width: 10, height: 10, background: "rgba(255,40,20,0.95)", marginRight: 4 }} />très au-dessus (≥ 3 σ)</span>
-        <span className="t-dim">◯ points de passage : <span style={{ color: "#31d17c" }}>calme</span> · <span style={{ color: "#ff9e1b" }}>en hausse</span> · <span style={{ color: "#ff3b3b" }}>forte</span></span>
+        <span className="t-dim">◯ points de passage : <span style={{ color: "var(--x31d17c,#31d17c)" }}>calme</span> · <span style={{ color: "var(--xff9e1b,#ff9e1b)" }}>en hausse</span> · <span style={{ color: "var(--xff3b3b,#ff3b3b)" }}>forte</span></span>
         <span className="t-dim">gris : pays non couvert</span>
       </div>
     </div>
@@ -457,7 +457,7 @@ export function ChokepointsPanel({ go }: { go: Go }) {
               <td className="l">{c.assets.map((a) => <a key={a.symbol} className="t-tag" title={a.why} onClick={(e) => { e.stopPropagation(); go(a.symbol, "GP") }} style={{ cursor: "pointer" }}>{a.symbol} <span className={tone(a.changePct)}>{a.changePct != null ? `${fmtSigned(a.changePct, 1)} %` : ""}</span></a>)}</td>
             </tr>
             {open === c.id && (
-              <tr><td colSpan={4} className="l" style={{ whiteSpace: "normal", background: "#0d0d0d" }}>
+              <tr><td colSpan={4} className="l" style={{ whiteSpace: "normal", background: "var(--x0d0d0d,#0d0d0d)" }}>
                 <div><b>Flux :</b> {c.flows}</div>
                 <div><b>Risque :</b> {c.risk}</div>
                 <div style={{ marginTop: 4 }}>{c.headlines.length ? c.headlines.map((h) => <div key={h.url}><span className="t-dim">{(h.date ?? "").slice(0, 16).replace("T", " ")}</span> <a href={h.url} target="_blank" rel="noreferrer">{h.title}</a></div>) : <span className="t-dim">Aucun titre récent.</span>}</div>
@@ -533,7 +533,7 @@ export function QuestionsPanel({ run }: { run: (cmd: string) => void }) {
         <div key={g.domain} style={{ marginBottom: 8 }}>
           <div className="t-h">{g.domain}</div>
           {g.items.map((it) => (
-            <div key={it.q} className="t-row" style={{ gap: 8, padding: "3px 0", borderBottom: "1px solid #1a1a1a", alignItems: "center", flexWrap: "wrap" }}>
+            <div key={it.q} className="t-row" style={{ gap: 8, padding: "3px 0", borderBottom: "1px solid var(--x1a1a1a,#1a1a1a)", alignItems: "center", flexWrap: "wrap" }}>
               <span style={{ flex: "1 1 280px" }}>{it.q}</span>
               {it.cmds.map((c) => <button key={c.cmd} className="t-btn" title={c.why} onClick={() => run(c.cmd)}><b className="t-amber">{c.cmd}</b> <span className="t-dim">{c.why}</span></button>)}
             </div>

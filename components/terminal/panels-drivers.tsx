@@ -12,13 +12,13 @@ const corrCls = (c: number | null, usual: number) => (c == null || Math.abs(c) <
 
 /** Barre de corrélation de −1 à +1, centrée sur 0 ; repère gris pour la valeur sur 60 séances. */
 function CorrBar({ c, c60, usual }: { c: number | null; c60: number | null; usual: number }) {
-  const col = c == null || Math.abs(c) < 0.25 ? "#636363" : Math.sign(c) === usual ? "var(--t-up)" : "var(--t-amber)"
+  const col = c == null || Math.abs(c) < 0.25 ? "var(--x636363,#636363)" : Math.sign(c) === usual ? "var(--t-up)" : "var(--t-amber)"
   return (
-    <div style={{ position: "relative", height: 14, background: "#121212", borderRadius: 3, border: "1px solid var(--t-line)" }}>
-      <div style={{ position: "absolute", left: "50%", top: 0, bottom: 0, width: 1, background: "#454545" }} />
-      {[-0.5, 0.5].map((v) => <div key={v} style={{ position: "absolute", left: `${(v + 1) * 50}%`, top: 0, bottom: 0, width: 1, background: "#272727" }} />)}
+    <div style={{ position: "relative", height: 14, background: "var(--x121212,#121212)", borderRadius: 3, border: "1px solid var(--t-line)" }}>
+      <div style={{ position: "absolute", left: "50%", top: 0, bottom: 0, width: 1, background: "var(--x454545,#454545)" }} />
+      {[-0.5, 0.5].map((v) => <div key={v} style={{ position: "absolute", left: `${(v + 1) * 50}%`, top: 0, bottom: 0, width: 1, background: "var(--x272727,#272727)" }} />)}
       {c != null && <div style={{ position: "absolute", top: 2, bottom: 2, left: `${c >= 0 ? 50 : (c + 1) * 50}%`, width: `${Math.abs(c) * 50}%`, background: col, borderRadius: 2 }} />}
-      {c60 != null && <div title={`60 séances : ${fmtSigned(c60)}`} style={{ position: "absolute", top: -2, bottom: -2, left: `calc(${(c60 + 1) * 50}% - 1px)`, width: 2, background: "#d8d8d8", opacity: 0.7 }} />}
+      {c60 != null && <div title={`60 séances : ${fmtSigned(c60)}`} style={{ position: "absolute", top: -2, bottom: -2, left: `calc(${(c60 + 1) * 50}% - 1px)`, width: 2, background: "var(--xd8d8d8,#d8d8d8)", opacity: 0.7 }} />}
     </div>
   )
 }
@@ -45,7 +45,7 @@ function Drivers() {
                     </div>
                     <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
                       <div style={{ flex: 1 }}><CorrBar c={d.c20} c60={d.c60} usual={d.usual} /></div>
-                      <div style={{ width: 90, flex: "none" }}>{d.history.length > 5 ? <Spark data={d.history.map((h) => h.value)} w={90} h={22} color="#979797" /> : null}</div>
+                      <div style={{ width: 90, flex: "none" }}>{d.history.length > 5 ? <Spark data={d.history.map((h) => h.value)} w={90} h={22} color="var(--x979797,#979797)" /> : null}</div>
                     </div>
                     <div className="t-dim t-sans" style={{ fontSize: 10.5, marginTop: 3 }}>{!d.available ? "Série indisponible." : d.read?.text ?? "Pas assez de données."}</div>
                   </div>
@@ -123,7 +123,7 @@ function Valuation() {
       </div>
       <p style={{ whiteSpace: "normal", margin: "10px 0" }}>{d.read}</p>
       <div className="t-h">Prime de risque et taux à 10 ans sur 10 ans</div>
-      <LineChart series={[{ name: "Prime de risque", color: "#ff9e1b", points: d.history }, { name: "Taux 10 ans", color: "#4ea4ff", points: d.tbondHist, dashed: true }]} unitLeft="%" />
+      <LineChart series={[{ name: "Prime de risque", color: "var(--xff9e1b,#ff9e1b)", points: d.history }, { name: "Taux 10 ans", color: "var(--x4ea4ff,#4ea4ff)", points: d.tbondHist, dashed: true }]} unitLeft="%" />
       <p className="t-dim" style={{ whiteSpace: "normal" }}>La prime de risque est le rendement attendu des actions moins le taux sans risque : plus elle est basse, plus l&apos;indice est cher par rapport aux obligations. Chiffre publié chaque début de mois ; l&apos;estimation du jour suppose flux et taux inchangés. Le Nasdaq 100 et le Dow Jones n&apos;ont pas d&apos;équivalent gratuit et fiable : ils suivent en général le S&amp;P 500 sur ce terrain. Source : {d.source}.</p>
     </div>
   )

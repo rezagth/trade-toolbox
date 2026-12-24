@@ -60,7 +60,7 @@ export function CurvePanel() {
   const min = Math.floor(Math.min(...all) * 2) / 2, max = Math.ceil(Math.max(...all) * 2) / 2
   const xs = data.curves[0].points.map((_, i) => pad + (i / (data.curves[0].points.length - 1)) * (W - pad * 2))
   const y = (v: number) => H - pad - ((v - min) / (max - min || 1)) * (H - pad * 2)
-  const colors = ["#ff9e1b", "#4ea4ff", "#666"]
+  const colors = ["var(--xff9e1b,#ff9e1b)", "var(--x4ea4ff,#4ea4ff)", "var(--x666,#666)"]
   const inverted = (data.spreads["10A − 2A"] ?? 0) < 0
   return (
     <div className="t-pad">
@@ -70,9 +70,9 @@ export function CurvePanel() {
       </div>
       <svg viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", maxHeight: 320 }}>
         {Array.from({ length: Math.round((max - min) * 2) + 1 }, (_, i) => min + i * 0.5).map((v) => (
-          <g key={v}><line x1={pad} x2={W - pad} y1={y(v)} y2={y(v)} stroke="#1c1c1c" /><text x={4} y={y(v) + 3} fill="#777" fontSize="10">{v.toFixed(1)}</text></g>
+          <g key={v}><line x1={pad} x2={W - pad} y1={y(v)} y2={y(v)} stroke="var(--x1c1c1c,#1c1c1c)" /><text x={4} y={y(v) + 3} fill="var(--x777,#777)" fontSize="10">{v.toFixed(1)}</text></g>
         ))}
-        {data.curves[0].points.map((p, i) => <text key={p.label} x={xs[i]} y={H - 10} fill="#777" fontSize="10" textAnchor="middle">{p.label}</text>)}
+        {data.curves[0].points.map((p, i) => <text key={p.label} x={xs[i]} y={H - 10} fill="var(--x777,#777)" fontSize="10" textAnchor="middle">{p.label}</text>)}
         {data.curves.map((c, k) => (
           <polyline key={c.name} fill="none" stroke={colors[k]} strokeWidth={k ? 1 : 2} strokeDasharray={k === 2 ? "4 3" : undefined}
             points={c.points.map((p, i) => (p.value == null ? null : `${xs[i]},${y(p.value)}`)).filter(Boolean).join(" ")} />
@@ -145,8 +145,8 @@ export function RiskPanel() {
           <b className={`t-big ${data.regime === "Risk-on" ? "t-up" : data.regime === "Risk-off" ? "t-down" : "t-amber"}`}>{data.regime.toUpperCase()}</b>
           <span className="t-muted">{data.signals.filter((s) => s.vote > 0).length} signaux risk-on sur {data.signals.length}</span>
         </div>
-        <div style={{ margin: "8px 0 12px", position: "relative", height: 10, background: "linear-gradient(90deg, #ff5252, #333 50%, #31d17c)" }}>
-          <div style={{ position: "absolute", left: `calc(${pct}% - 2px)`, top: -3, width: 4, height: 16, background: "#fff" }} />
+        <div style={{ margin: "8px 0 12px", position: "relative", height: 10, background: "linear-gradient(90deg, var(--xff5252,#ff5252), var(--x333,#333) 50%, var(--x31d17c,#31d17c))" }}>
+          <div style={{ position: "absolute", left: `calc(${pct}% - 2px)`, top: -3, width: 4, height: 16, background: "var(--xfff,#fff)" }} />
         </div>
         <table className="t-table">
           <tbody>

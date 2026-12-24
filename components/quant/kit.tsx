@@ -9,7 +9,7 @@ import { baisseMax, type TradeR } from "@/lib/quant/calc"
 const net = (v: number, d: number) => (Math.abs(v) < 0.5 * 10 ** -d ? 0 : v)
 /** Couleurs des séries, dans cet ordre (vérifiées pour les daltoniens sur ce fond). */
 export const C = ["#8b6cf0", "#1f9e8f", "#d08a1e", "#d4568f", "#3f86e0"]
-export const VERT = "#2fd27f", ROUGE = "#ff5a5f", GRIS = "#6d6885"
+export const VERT = "var(--x2fd27f,#2fd27f)", ROUGE = "var(--xff5a5f,#ff5a5f)", GRIS = "var(--x6d6885,#6d6885)"
 export const R = (v: number | null | undefined, d = 2) => (v == null || !Number.isFinite(v) ? "–" : `${fmtSigned(net(v, d), d)} R`)
 export const pc = (v: number | null | undefined, d = 0) => (v == null || !Number.isFinite(v) ? "–" : `${fmt(net(v * 100, d), d)} %`)
 export const jourFr = (d: string | null | undefined) => (d ? new Date(`${d.slice(0, 10)}T12:00:00Z`).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" }) : "–")
@@ -47,13 +47,13 @@ export function Courbes({ series, x, h = 220, f = (v) => fmt(v, 1), bandes = [],
       {(series.filter((s) => !s.fin).length > 1 || bandes.some((b) => b.nom)) && <div className="q-leg">{series.filter((s) => !s.fin).map((s) => <span key={s.nom}><i style={{ background: s.couleur }} />{s.nom}</span>)}{bandes.filter((b) => b.nom).map((b) => <span key={b.nom}><i style={{ background: b.couleur, height: 9, opacity: 0.5 }} />{b.nom}</span>)}</div>}
       <div ref={ref} style={{ position: "relative" }} onPointerMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); setI(Math.max(0, Math.min(n - 1, Math.round(((e.clientX - r.left - L) / (W - L - D)) * (n - 1))))) }} onPointerLeave={() => setI(null)}>
         {W > 0 && <svg className="q-svg" height={h} viewBox={`0 0 ${W} ${h}`} role="img" aria-label={series.map((s) => s.nom).join(", ")}>
-          {zone && <><rect x={X(zone.de)} y={H} width={Math.max(0, W - D - X(zone.de))} height={h - H - B} fill="#b39dff" opacity={0.07} /><text x={X(zone.de) + 6} y={H + 12}>{zone.nom}</text></>}
-          {gr.map((v) => <g key={v}><line x1={L} x2={W - D} y1={Y(v)} y2={Y(v)} stroke={v === 0 ? "#4a4465" : "#211d30"} /><text x={L - 6} y={Y(v) + 4} textAnchor="end">{f(v)}</text></g>)}
+          {zone && <><rect x={X(zone.de)} y={H} width={Math.max(0, W - D - X(zone.de))} height={h - H - B} fill="var(--xb39dff,#b39dff)" opacity={0.07} /><text x={X(zone.de) + 6} y={H + 12}>{zone.nom}</text></>}
+          {gr.map((v) => <g key={v}><line x1={L} x2={W - D} y1={Y(v)} y2={Y(v)} stroke={v === 0 ? "var(--x4a4465,#4a4465)" : "var(--x211d30,#211d30)"} /><text x={L - 6} y={Y(v) + 4} textAnchor="end">{f(v)}</text></g>)}
           {xs.map((k, j) => <text key={j} x={X(k)} y={h - 5} textAnchor={j === 0 ? "start" : j === nb - 1 ? "end" : "middle"}>{xf(x[k])}</text>)}
           {bandes.map((b, k) => <path key={k} d={aire(b)} fill={b.couleur} opacity={0.16} />)}
           {reperes.map((r) => <g key={r.nom}><line x1={L} x2={W - D} y1={Y(r.v)} y2={Y(r.v)} stroke={r.couleur ?? GRIS} strokeDasharray="5 4" /><text x={W - D - 4} y={Y(r.v) - 5} textAnchor="end">{r.nom}</text></g>)}
           {series.map((s) => <path key={s.nom} d={trace(s.v)} fill="none" stroke={s.couleur} strokeWidth={s.fin ? 1 : 2} opacity={s.fin ? 0.3 : 1} strokeDasharray={s.pointille ? "5 4" : undefined} strokeLinejoin="round" />)}
-          {i != null && <><line x1={X(i)} x2={X(i)} y1={H} y2={h - B} stroke="#6d6885" />{series.filter((s) => !s.fin && s.v[i] != null).map((s) => <circle key={s.nom} cx={X(i)} cy={Y(s.v[i]!)} r={4} fill={s.couleur} stroke="#13111c" strokeWidth={2} />)}</>}
+          {i != null && <><line x1={X(i)} x2={X(i)} y1={H} y2={h - B} stroke="var(--x6d6885,#6d6885)" />{series.filter((s) => !s.fin && s.v[i] != null).map((s) => <circle key={s.nom} cx={X(i)} cy={Y(s.v[i]!)} r={4} fill={s.couleur} stroke="var(--x13111c,#13111c)" strokeWidth={2} />)}</>}
         </svg>}
         {i != null && <div className="q-bulle" style={{ top: 8, ...(X(i) > W / 2 ? { right: W - X(i) + 12 } : { left: X(i) + 12 }) }}><b>{xf(x[i])}</b>{series.filter((s) => !s.fin && s.v[i] != null).map((s) => <div key={s.nom}><i style={{ background: s.couleur }} />{s.nom} <b>{f(s.v[i]!)}</b></div>)}{bandes.filter((b) => b.nom && b.bas[i] != null).map((b) => <div key={b.nom} className="t-muted">{b.nom} : {f(b.bas[i]!)} à {f(b.haut[i]!)}</div>)}</div>}
       </div>
@@ -67,8 +67,8 @@ export function Barres({ d, h = 140, f = (v) => fmt(v, 1), signe, couleur = C[0]
   const lo = Math.min(0, ...d.map((x) => x.v)), hi = Math.max(0, ...d.map((x) => x.v), ref0?.v ?? 0), gr = graduations(lo, hi || 1, 3), L = Math.max(...gr.map((v) => f(v).length)) * 6.4 + 10, B = 20, H = 8, p = (W - L - 6) / d.length, Y = (v: number) => H + (1 - (v - lo) / (hi - lo || 1)) * (h - H - B), e = p > 4 ? 2 : 0, pas = Math.max(1, Math.ceil((d[0].x.length * 7 + 14) / p))
   return <div ref={ref} style={{ position: "relative" }} onPointerMove={(ev) => { const r = ev.currentTarget.getBoundingClientRect(), k = Math.floor((ev.clientX - r.left - L) / p); setI(k >= 0 && k < d.length ? k : null) }} onPointerLeave={() => setI(null)}>
     {W > 0 && <svg className="q-svg" height={h} viewBox={`0 0 ${W} ${h}`}>
-      {gr.map((v) => <g key={v}><line x1={L} x2={W} y1={Y(v)} y2={Y(v)} stroke={v === 0 ? "#4a4465" : "#211d30"} /><text x={L - 6} y={Y(v) + 4} textAnchor="end">{f(v)}</text></g>)}
-      {d.map((x, k) => { const a = Y(Math.max(0, x.v)), b = Y(Math.min(0, x.v)), l = Math.max(1, Math.min(24, p - e)); return <rect key={k} x={L + k * p + (p - l) / 2} y={a} width={l} height={Math.max(x.v ? 1 : 0, b - a)} rx={Math.min(3, l / 3)} fill={signe ? (x.v >= 0 ? VERT : ROUGE) : x.repere ? "#d08a1e" : couleur} opacity={i == null || i === k ? 0.95 : 0.5} /> })}
+      {gr.map((v) => <g key={v}><line x1={L} x2={W} y1={Y(v)} y2={Y(v)} stroke={v === 0 ? "var(--x4a4465,#4a4465)" : "var(--x211d30,#211d30)"} /><text x={L - 6} y={Y(v) + 4} textAnchor="end">{f(v)}</text></g>)}
+      {d.map((x, k) => { const a = Y(Math.max(0, x.v)), b = Y(Math.min(0, x.v)), l = Math.max(1, Math.min(24, p - e)); return <rect key={k} x={L + k * p + (p - l) / 2} y={a} width={l} height={Math.max(x.v ? 1 : 0, b - a)} rx={Math.min(3, l / 3)} fill={signe ? (x.v >= 0 ? VERT : ROUGE) : x.repere ? "var(--xd08a1e,#d08a1e)" : couleur} opacity={i == null || i === k ? 0.95 : 0.5} /> })}
       {ref0 && <><line x1={L} x2={W} y1={Y(ref0.v)} y2={Y(ref0.v)} stroke={GRIS} strokeDasharray="5 4" /><text x={W - 4} y={Y(ref0.v) - 4} textAnchor="end">{ref0.nom}</text></>}
       {d.map((x, k) => k % pas === 0 && <text key={k} x={L + (k + 0.5) * p} y={h - 5} textAnchor="middle">{x.x}</text>)}
     </svg>}

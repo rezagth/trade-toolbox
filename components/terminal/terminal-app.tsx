@@ -30,6 +30,11 @@ import { IntradayPanel, SizePanel, TechPanel, WatchPanel, WorldPanel } from "./p
 import { Flash, Pct, PanelMetaCtx, prefetchApi, useApi, type PanelMeta } from "./ui"
 import { ChokepointsPanel, ConsensusPanel, CountryRiskPanel, MtfPanel, NowcastPanel, OptionsPanel, QuestionsPanel, RelStrengthPanel, VolBoardPanel } from "./panels-pro"
 import { useGlossaryHover } from "./glossary"
+import { ChevronLeft, ChevronRight, Maximize2, Minimize2 } from "lucide-react"
+import { MotionConfig } from "motion/react"
+import { flushSync } from "react-dom"
+import { Moderne } from "./moderne"
+import { ThemeCtx, useModerne } from "./theme"
 import { FnPicker, gridTemplate, KNOWN_SYMBOLS, PanelBoundary, SourcesDot, Splitters, SymbolInput } from "./chrome"
 
 const KNOWN = KNOWN_SYMBOLS
@@ -130,6 +135,7 @@ function PanelBody({ p, i, go, run }: { p: Panel; i: number; go: (s: string, fn?
 function PanelView({ i, run }: { i: number; run: (cmd: string) => void }) {
   const p = useTerminal((s) => s.panels[i])
   const active = useTerminal((s) => s.active === i)
+  const moderne = useModerne(), grand = useTerminal((s) => s.maximized === i)
   const { setActive, update, toggleMax, goBack, goForward } = useTerminal.getState()
   const def = FN[p.fn] ?? FN.HELP
   const go = useCallback((s: string, fn?: string) => {
@@ -149,9 +155,9 @@ function PanelView({ i, run }: { i: number; run: (cmd: string) => void }) {
         {def.symbol && <SymbolInput value={p.symbol} onCommit={(s) => update(i, { symbol: s })} />}
         <span className="t-title" title={def.help}>{title}{def.equityOnly && p.symbol && !isEquity(resolveSymbol(p.symbol)) ? " · actions US uniquement" : ""}</span>
         {meta && <span className="t-meta t-hide-sm" title="Dernière mise à jour des données de ce panneau">{new Date(meta.at).toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" })}{meta.source ? ` · ${meta.source}` : ""}</span>}
-        <button className="t-ico" title="Écran précédent (Alt+←)" disabled={!p.back?.length} onClick={() => goBack(i)}>◀</button>
-        <button className="t-ico" title="Écran suivant (Alt+→)" disabled={!p.fwd?.length} onClick={() => goForward(i)}>▶</button>
-        <button className="t-ico" title="Agrandir (Alt+M)" onClick={() => toggleMax(i)}>⤢</button>
+        <button className="t-ico" title="Écran précédent (Alt+←)" disabled={!p.back?.length} onClick={() => goBack(i)}>{moderne ? <ChevronLeft size={15} /> : "◀"}</button>
+        <button className="t-ico" title="Écran suivant (Alt+→)" disabled={!p.fwd?.length} onClick={() => goForward(i)}>{moderne ? <ChevronRight size={15} /> : "▶"}</button>
+        <button className="t-ico" title="Agrandir (Alt+M)" onClick={() => toggleMax(i)}>{moderne ? (grand ? <Minimize2 size={14} /> : <Maximize2 size={14} />) : "⤢"}</button>
       </header>
       <div className="t-pb">
         <PanelMetaCtx.Provider value={report}>
@@ -264,6 +270,13 @@ function useAlertWatcher(push: (m: string) => void) {
   }, [push])
 }
 
+/** Change d'habillage, avec un fondu quand le navigateur sait le faire. */
+function changerTheme() {
+  const st = useTerminal.getState(), suite = () => flushSync(() => st.setTheme(st.theme === "moderne" ? "bloomberg" : "moderne"))
+  const d = document as Document & { startViewTransition?: (f: () => void) => unknown }
+  if (d.startViewTransition && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) d.startViewTransition(suite); else suite()
+}
+
 /** Bip court (deux notes) pour les alertes du setup ; le navigateur n'autorise le son qu'après un premier clic. */
 let audio: AudioContext | null = null
 function beep(kind: string) {
@@ -354,7 +367,7 @@ function usePrefetch() {
 }
 
 export function TerminalApp() {
-  const { panels, active, layout, maximized, history, split } = useTerminal()
+  const { panels, active, layout, maximized, history, split, theme } = useTerminal()
   const gridRef = useRef<HTMLElement>(null)
   const { update, setActive, setLayout, toggleMax, pushHistory, reset } = useTerminal.getState()
   const [hydrated, setHydrated] = useState(false)
@@ -379,6 +392,7 @@ export function TerminalApp() {
     // Le journal de trading vit dans son application : les anciennes commandes l'ouvrent dans un nouvel onglet
     if (JOURNAL_CMDS.has(raw.trim().toUpperCase())) { openApp("journal", "/journal", true); return }
     // Robot, labo et statistiques quant : application à part (/quant)
+    if (/^(THEME|THÈME|STYLE|SKIN)$/i.test(raw.trim())) { changerTheme(); return }
     const quant = versQuant(raw)
     if (quant) { openApp("quant", quant, true); return }
     const c = parseCommand(raw)
@@ -411,7 +425,7 @@ export function TerminalApp() {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName
       const typing = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT"
-      if ((e.key === "k" && (e.metaKey || e.ctrlKey)) || (e.key === "/" && !typing)) { e.preventDefault(); inputRef.current?.focus(); return }
+      if (inputRef.current && ((e.key === "k" && (e.metaKey || e.ctrlKey)) || (e.key === "/" && !typing))) { e.preventDefault(); inputRef.current?.focus(); return }
       if (e.altKey && /^Digit[1-4]$/.test(e.code)) { e.preventDefault(); setActive(+e.code.slice(5) - 1); return }
       if (e.altKey && e.code === "KeyM") { e.preventDefault(); toggleMax(useTerminal.getState().active) }
       if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight") && !typing) { e.preventDefault(); const st = useTerminal.getState(); (e.key === "ArrowLeft" ? st.goBack : st.goForward)(st.active) }
@@ -423,6 +437,21 @@ export function TerminalApp() {
   const count = maximized != null ? 1 : layout
   const shown = maximized != null ? [maximized] : Array.from({ length: count }, (_, k) => k)
   if (!hydrated) return <div className="t-root" />
+  const choisir = (s: string) => update(useTerminal.getState().active, { symbol: s, fn: FN[panels[active].fn].symbol ? panels[active].fn : "OV" })
+  const grille = (
+    <main ref={gridRef} className="t-grid" data-l={count} style={{ ["--t-gt" as string]: gridTemplate(count, split) }}>
+      {shown.map((i) => <PanelView key={i} i={i} run={run} />)}
+      {maximized == null && <Splitters layout={count} gridRef={gridRef} />}
+    </main>
+  )
+  if (theme === "moderne") return (
+    <ThemeCtx.Provider value="moderne"><MotionConfig reducedMotion="user">
+      <div className="t-root" data-theme="moderne">
+        <Moderne run={run} choisir={choisir} theme={changerTheme}>{grille}</Moderne>
+        <div className="t-toast">{toasts.map((t) => <div key={t.id}>{t.text}</div>)}</div>
+      </div>
+    </MotionConfig></ThemeCtx.Provider>
+  )
   return (
     <div className="t-root">
       <div className="t-top">
@@ -464,16 +493,14 @@ export function TerminalApp() {
           <WorkspaceBar />
           {([1, 2, 3, 4] as const).map((l) => <button key={l} className="t-btn" data-on={layout === l && maximized == null ? "1" : "0"} onClick={() => setLayout(l)} title={`${l} panneau${l > 1 ? "x" : ""}`}>{l}</button>)}
           <button className="t-btn" onClick={() => { if (confirm("Remettre la disposition par défaut ?")) reset() }} title="Disposition par défaut">↺</button>
+          <button className="t-btn" onClick={changerTheme} title="Changer l'habillage du terminal (commande THEME)">◐ Style moderne</button>
           <button className="t-btn" onClick={() => run("QA")} title="Pose ta question : le terminal ouvre les bons écrans (QA)"><b className="t-amber">?</b> Questions</button>
           <button className="t-btn" onClick={async () => { await fetch("/api/auth/logout", { method: "POST" }); location.href = "/login" }} title="Se déconnecter">Déconnexion</button>
         </div>
       </div>
-      <TickerStrip onPick={(s) => update(useTerminal.getState().active, { symbol: s, fn: FN[panels[active].fn].symbol ? panels[active].fn : "OV" })} />
+      <TickerStrip onPick={choisir} />
       <NavBar run={run} />
-      <main ref={gridRef} className="t-grid" data-l={count} style={{ ["--t-gt" as string]: gridTemplate(count, split) }}>
-        {shown.map((i) => <PanelView key={i} i={i} run={run} />)}
-        {maximized == null && <Splitters layout={count} gridRef={gridRef} />}
-      </main>
+      {grille}
       <StatusBar run={run} />
       <div className="t-toast">{toasts.map((t) => <div key={t.id}>{t.text}</div>)}</div>
     </div>

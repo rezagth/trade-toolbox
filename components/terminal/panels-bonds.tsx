@@ -7,7 +7,7 @@ import { Card, ErrorBox, fmt, LineChart, Loading, Spark, Tabs, useApi } from "./
 import type { Go } from "./panels-market"
 
 type W = Awaited<ReturnType<typeof getWorldBonds>>
-const COLORS = ["#f5a623", "#4ea1ff", "#31d17c", "#ff5252", "#b78cff", "#e0e0e0"]
+const COLORS = ["var(--xf5a623,#f5a623)", "var(--x4ea1ff,#4ea1ff)", "var(--x31d17c,#31d17c)", "var(--xff5252,#ff5252)", "var(--xb78cff,#b78cff)", "var(--xe0e0e0,#e0e0e0)"]
 
 /** Variation en points de base : hausse de taux en rouge (prix de l'obligation en baisse), baisse en vert. */
 function Bp({ v }: { v: number | null | undefined }) {
