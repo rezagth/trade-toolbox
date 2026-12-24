@@ -58,13 +58,14 @@ const DEFAULT_PANELS: Panel[] = [
   { fn: "MKT", symbol: "", tf: "1d", link: "none" },
   { fn: "CAL", symbol: "", tf: "1d", link: "none" },
 ]
-export const DEFAULT_FAVORITES: FnCode[] = ["MKT", "CAL", "BIAS", "WB", "WIRP", "FXF", "GP", "QNT", "BOT"]
+export const DEFAULT_FAVORITES: FnCode[] = ["MKT", "CAL", "DOSS", "JV", "SCEN", "BIAS", "WIRP", "FXF", "GP", "NIV"]
 const P = (fn: FnCode, symbol = "", tf = "1d", link: LinkColor = "none"): Panel => ({ fn, symbol, tf, link })
 export const DEFAULT_WORKSPACES: Workspace[] = [
   { name: "Matin", layout: 4, panels: [P("MKT"), P("WEEK"), P("CAL"), P("DRV")] },
   { name: "Macro", layout: 4, panels: [P("WB"), P("WIRP"), P("CB"), P("ECOW")] },
   { name: "Analyse", layout: 4, panels: [P("OV", "NAS100", "1d", "amber"), P("GP", "NAS100", "4h", "amber"), P("THES", "NAS100", "1d", "amber"), P("GP", "NAS100", "15m", "amber")] },
-  { name: "Quant", layout: 4, panels: [P("QNT", "XAUUSD", "1d", "blue"), P("HRA", "XAUUSD", "1d", "blue"), P("BOT"), P("LAB")] },
+  { name: "Dossier", layout: 4, panels: [P("DOSS", "XAUUSD", "1d", "blue"), P("GP", "XAUUSD", "4h", "blue"), P("NIV", "XAUUSD", "1d", "blue"), P("JV", "XAUUSD", "1d", "blue")] },
+  { name: "Technique", layout: 4, panels: [P("GP", "NAS100", "4h", "green"), P("NIV", "NAS100", "1d", "green"), P("GP", "NAS100", "15m", "green"), P("MTF", "NAS100", "1d", "green")] },
   { name: "Géopolitique", layout: 4, panels: [P("GEOR"), P("CHOK"), P("GEO"), P("GPR")] },
   { name: "Volatilité", layout: 4, panels: [P("VOLX"), P("OPT", "SPX", "1d", "green"), P("SENT"), P("MTF", "SPX", "1d", "green")] },
 ]
@@ -140,7 +141,7 @@ export const useTerminal = create<State>()(
     }),
     {
       name: "ttb-terminal-v1",
-      version: 7,
+      version: 8,
       // Passage à la v2 : une seule fois, la disposition de départ devient la routine ; l'historique est gardé.
       migrate: (old, v) => {
         const o = (old ?? {}) as Partial<State>
@@ -157,7 +158,6 @@ export const useTerminal = create<State>()(
           o.panels = (o.panels ?? DEFAULT_PANELS).map(fix)
           o.favorites = [...new Set((o.favorites ?? DEFAULT_FAVORITES).map((f) => map[f as string] ?? f).filter((f) => f !== "OV"))]
           if (!o.favorites.includes("WB")) o.favorites.push("WB")
-          if (!o.favorites.includes("QNT")) o.favorites.push("QNT")
           const names = new Set((o.workspaces ?? []).map((w) => w.name))
           o.workspaces = [...(o.workspaces ?? []).filter((w) => w.name !== "Séance").map((w) => ({ ...w, panels: w.panels.map(fix) })), ...DEFAULT_WORKSPACES.filter((w) => !names.has(w.name))]
           if (o.workspace === "Séance") o.workspace = null
@@ -175,6 +175,21 @@ export const useTerminal = create<State>()(
           if (o.favorites) o.favorites = o.favorites.filter((f) => !gone.has(f as string))
           if (o.workspaces) o.workspaces = o.workspaces.filter((w) => w.name !== "Revue").map((w) => ({ ...w, panels: w.panels.map(fix) }))
           if (o.workspace === "Revue") o.workspace = null
+        }
+        // v8 : robot, labo et statistiques quant partent dans l'app Quant ; dossier, juste valeur, scénarios et niveaux arrivent
+        if (v < 8) {
+          const map: Record<string, FnCode> = { QNT: "DOSS", HRA: "JV", BOT: "SCEN", LAB: "SCEN", BTST: "SCEN", RSIM: "SCEN", CORR: "DRV", FACT: "DRV", PAIR: "DRV" }
+          const fix = (p: Panel): Panel => {
+            const parti = (f: string) => f in map || (f === "MENU"), garde = (l?: View[]) => (l ?? []).filter((b) => !parti(b.fn as string))
+            const fn = map[p.fn as string] ?? (p.fn === "MENU" && p.arg === "Quant et algo" ? "SCEN" : p.fn)
+            return { ...p, fn, ...(fn !== p.fn ? { arg: undefined } : {}), symbol: (fn === "DOSS" || fn === "JV") && !p.symbol ? "XAUUSD" : p.symbol, back: garde(p.back), fwd: garde(p.fwd) }
+          }
+          if (o.panels) o.panels = o.panels.map(fix)
+          const f = (o.favorites ?? []).filter((x) => !(x in map))
+          o.favorites = [...f, ...(["DOSS", "JV", "SCEN", "NIV"] as FnCode[]).filter((x) => !f.includes(x))]
+          const names = new Set((o.workspaces ?? []).map((w) => w.name))
+          o.workspaces = [...(o.workspaces ?? []).filter((w) => w.name !== "Quant").map((w) => ({ ...w, panels: w.panels.map(fix) })), ...DEFAULT_WORKSPACES.filter((w) => !names.has(w.name) && (w.name === "Dossier" || w.name === "Technique"))]
+          if (o.workspace === "Quant") o.workspace = null
         }
         return o as State
       },

@@ -9,14 +9,14 @@ export type FnCode =
   | "DES" | "FA" | "RV" | "VAL" | "QUAL" | "ERN" | "DVD" | "INS" | "HDS" | "SI" | "CN" | "FSCR" | "EQS"
   | "CMDT"
   | "WB" | "GC" | "WIRP" | "CRED"
-  | "ECOW" | "CB" | "USEC" | "USFIN" | "INFL" | "LAB" | "GROW" | "HOUS" | "LIQ" | "REC" | "GLIQ" | "REGM" | "ESI" | "CAL"
+  | "ECOW" | "CB" | "USEC" | "USFIN" | "INFL" | "EMPL" | "GROW" | "HOUS" | "LIQ" | "REC" | "GLIQ" | "REGM" | "ESI" | "CAL"
   | "NEWS" | "GEO" | "GPR" | "ELEC"
-  | "GP" | "TA" | "DAY" | "SCAN" | "HOUR" | "SEAS"
+  | "GP" | "TA" | "DAY" | "SCAN" | "HOUR" | "SEAS" | "NIV"
   | "BIAS" | "THES" | "THJ" | "WEEK" | "COT"
-  | "QNT" | "HRA" | "CORR" | "DRV" | "EVTS" | "LAB" | "BTST" | "BOT" | "RSIM"
+  | "DOSS" | "JV" | "SCEN" | "DRV" | "EVTS"
   | "SIZE" | "ALRT" | "SMT" | "LIQM" | "ICT"
   | "AI" | "STAT" | "HELP"
-  | "OPT" | "VOLX" | "FACT" | "PAIR" | "MTF" | "RS" | "NOWC" | "EST" | "GEOR" | "CHOK" | "QA"
+  | "OPT" | "VOLX" | "MTF" | "RS" | "NOWC" | "EST" | "GEOR" | "CHOK" | "QA"
 
 export type FnDef = { code: FnCode; title: string; group: string; symbol: boolean; equityOnly?: boolean; hidden?: boolean; help: string }
 
@@ -29,6 +29,12 @@ export const FUNCTIONS: FnDef[] = [
   { code: "WEI", title: "Marchés mondiaux", group: "Vue d'ensemble", symbol: false, help: "Indices, devises, taux, matières premières, crypto" },
   { code: "W", title: "Listes de suivi", group: "Vue d'ensemble", symbol: false, help: "Tes listes avec cours et variation" },
   { code: "MENU", title: "Menu d'une classe d'actifs", group: "Vue d'ensemble", symbol: false, hidden: true, help: "Toutes les fonctions d'une classe d'actifs (touches de la barre de secteurs)" },
+  // ─── Fondamental (écrans experts) ───
+  { code: "DOSS", title: "Dossier d'analyse", group: "Fondamental", symbol: true, help: "Tout ce qu'il faut savoir sur un actif, réuni et confronté : fondamental, juste valeur, tendance, unités de temps, positions, saison, scénarios haussier et baissier, ce qui ferait changer d'avis" },
+  { code: "JV", title: "Juste valeur", group: "Fondamental", symbol: true, help: "Prix expliqué par ses moteurs (écart de taux, taux réels, dollar, crédit, pétrole…) : écart actuel, ce qui l'a fait bouger, et test de ce qui a suivi les grands écarts passés" },
+  { code: "SCEN", title: "Scénarios", group: "Fondamental", symbol: false, help: "Que devient chaque marché si les taux, le dollar, le VIX, le pétrole, les actions ou le crédit bougent : effet attendu, fourchette, et vraies semaines qui y ressemblent" },
+  { code: "DRV", title: "Moteurs des marchés", group: "Fondamental", symbol: false, help: "Corrélation de tes marchés avec leurs moteurs (écarts de taux, dollar, taux réels, VIX, géopolitique) et résultats des poids lourds" },
+  { code: "EVTS", title: "Étude d'événements", group: "Fondamental", symbol: true, help: "Réaction de l'actif aux décisions de la Fed et à l'emploi américain, plus grosses séances" },
   // ─── Forex ───
   { code: "FXF", title: "Fondamentaux d'une paire", group: "Forex", symbol: true, help: "Écart de taux, anticipations, taux réels, inflation, indicateur avancé, PPA, COT, saisonnalité de la paire" },
   { code: "CCY", title: "Fiche devise", group: "Forex", symbol: true, help: "Taux, anticipations, inflation, emploi, croissance, balance courante, banque centrale, annonces, points clés" },
@@ -70,7 +76,7 @@ export const FUNCTIONS: FnDef[] = [
   { code: "USEC", title: "Économie américaine", group: "Macro", symbol: false, help: "Onglets vue d'ensemble, inflation, emploi, croissance et immobilier" },
   { code: "USFIN", title: "Conditions financières US", group: "Macro", symbol: false, help: "Onglets crédit, liquidité de la Fed, liquidité mondiale et récession" },
   { code: "INFL", title: "Inflation US", group: "Macro", symbol: false, hidden: true, help: "Onglet inflation de USEC" },
-  { code: "LAB", title: "Emploi US", group: "Macro", symbol: false, hidden: true, help: "Onglet emploi de USEC" },
+  { code: "EMPL", title: "Emploi US", group: "Macro", symbol: false, hidden: true, help: "Onglet emploi de USEC" },
   { code: "GROW", title: "Croissance US", group: "Macro", symbol: false, hidden: true, help: "Onglet croissance de USEC" },
   { code: "HOUS", title: "Immobilier US", group: "Macro", symbol: false, hidden: true, help: "Onglet immobilier de USEC" },
   { code: "LIQ", title: "Liquidité de la Fed", group: "Macro", symbol: false, hidden: true, help: "Onglet liquidité de USFIN" },
@@ -89,6 +95,7 @@ export const FUNCTIONS: FnDef[] = [
   { code: "ELEC", title: "Agenda politique", group: "Actualités et géopolitique", symbol: false, help: "Élections et décisions de banques centrales à venir" },
   // ─── Analyse technique ───
   { code: "GP", title: "Graphique", group: "Analyse technique", symbol: true, help: "Bougies multi-unités de temps, moyennes, Bollinger, VWAP, RSI, MACD, structure ICT, FVG, sessions, profil de volume, tracés" },
+  { code: "NIV", title: "Carte des niveaux", group: "Analyse technique", symbol: true, help: "Zones où se superposent plus hauts et plus bas, moyennes, profil de volume, VWAP ancrés, pivots, Fibonacci, déséquilibres et nombres ronds : force, distance en ATR, chances d'être touchée, et test de leur tenue" },
   { code: "TA", title: "Niveaux techniques", group: "Analyse technique", symbol: true, help: "Tendance, moyennes, RSI, ATR, plus hauts et plus bas, pivots, profil de volume : des faits, sans note ni signal" },
   { code: "MTF", title: "Confluence multi-unités de temps", group: "Analyse technique", symbol: true, help: "Du 15 minutes au mensuel : tendance, moyennes, RSI, structure, position dans le range, alignement" },
   { code: "RS", title: "Force relative", group: "Analyse technique", symbol: true, help: "Rapport de l'actif à une référence (S&P 500, dollar…) : tendance du rapport, rang sur un an, bêta" },
@@ -102,18 +109,6 @@ export const FUNCTIONS: FnDef[] = [
   { code: "THJ", title: "Journal des thèses", group: "Biais et positionnement", symbol: false, help: "Tes thèses, leur résultat, et le taux de réussite du biais du terminal" },
   { code: "WEEK", title: "Plan de la semaine", group: "Biais et positionnement", symbol: false, help: "Top-down de tes marchés : structure mensuelle, hebdo et Daily, niveaux encore valides, annonces, scénarios" },
   { code: "COT", title: "Positions COT", group: "Biais et positionnement", symbol: false, help: "Positionnement des spéculateurs (CFTC) et extrêmes" },
-  // ─── Quant et algo ───
-  { code: "QNT", title: "Statistiques quant", group: "Quant et algo", symbol: true, help: "Distribution des rendements, volatilité réalisée et son rang, asymétrie, queues, pertes maximales, autocorrélation, ratio de variance, exposant de Hurst, demi-vie de retour à la moyenne, rendements par jour et par session" },
-  { code: "HRA", title: "Régression", group: "Quant et algo", symbol: true, help: "Régression des rendements d'un actif sur un facteur (dollar, taux, VIX, indice…) : bêta, alpha, R², corrélation glissante, résidu" },
-  { code: "FACT", title: "Facteurs cross-asset", group: "Quant et algo", symbol: false, help: "Momentum, tendance, volatilité, portage et valeur de 30 marchés, scores standardisés par classe d'actifs" },
-  { code: "PAIR", title: "Paires et cointégration", group: "Quant et algo", symbol: false, help: "Test d'Engle-Granger, rapport de couverture, demi-vie, écart en écarts-types ; balayage de paires classiques" },
-  { code: "CORR", title: "Corrélations", group: "Quant et algo", symbol: false, help: "Matrice de corrélation des rendements journaliers" },
-  { code: "DRV", title: "Moteurs des marchés", group: "Quant et algo", symbol: false, help: "Corrélation de tes marchés avec leurs moteurs (écarts de taux, dollar, taux réels, VIX, géopolitique) et résultats des poids lourds" },
-  { code: "EVTS", title: "Étude d'événements", group: "Quant et algo", symbol: true, help: "Réaction de l'actif aux décisions de la Fed et à l'emploi américain, plus grosses séances" },
-  { code: "LAB", title: "Labo de backtest", group: "Quant et algo", symbol: false, help: "Ton historique de recherche (715 variantes, 716 essais, rapports v12 à v19) et de nouveaux tests lancés sur GitHub Actions avec ton moteur Python : grille de réglages, filtre anti-chance, ouverture unique de 2018-2026, suivi sans argent dans BOT" },
-  { code: "BTST", title: "Backtests", group: "Quant et algo", symbol: false, help: "Résultats des backtests de tes stratégies par marché et par période (contrôle, sélection, validation)" },
-  { code: "BOT", title: "Robot algorithmique", group: "Quant et algo", symbol: false, help: "Règles de retour à la moyenne calculées chaque soir, exécutées sur le compte démo Capital.com hors forex (forex suivi sans argent), stratégie IBS sur 99 actions US, plan de risque, fiche investisseur" },
-  { code: "RSIM", title: "Simulateur Monte-Carlo", group: "Quant et algo", symbol: false, help: "Réussite, R, risque par trade : probabilité de passer ou de casser le compte" },
   // ─── Journal et compte (le journal de trading est une application à part : /journal) ───
   { code: "SIZE", title: "Taille de position", group: "Journal et compte", symbol: true, help: "Calcul de la taille selon le risque, le stop et l'ATR" },
   { code: "ALRT", title: "Alertes de prix", group: "Journal et compte", symbol: true, help: "Alertes de cours, RSI et variation, dans le navigateur et sur Telegram" },
@@ -129,6 +124,9 @@ export const FUNCTIONS: FnDef[] = [
 /** Touches de secteur (façon Bloomberg) : une touche ouvre le menu de sa classe d'actifs. */
 export const SECTORS: { key: string; label: string; group: string }[] = [
   { key: "GO", label: "Accueil", group: "Vue d'ensemble" },
+  { key: "FOND", label: "Fondamental", group: "Fondamental" },
+  { key: "TECH", label: "Technique", group: "Analyse technique" },
+  { key: "BIAS", label: "Biais", group: "Biais et positionnement" },
   { key: "FX", label: "Forex", group: "Forex" },
   { key: "IDX", label: "Indices", group: "Indices" },
   { key: "EQ", label: "Actions", group: "Actions" },
@@ -136,9 +134,6 @@ export const SECTORS: { key: string; label: string; group: string }[] = [
   { key: "GOVT", label: "Taux", group: "Taux et obligations" },
   { key: "ECO", label: "Macro", group: "Macro" },
   { key: "N", label: "Actu", group: "Actualités et géopolitique" },
-  { key: "TECH", label: "Technique", group: "Analyse technique" },
-  { key: "BIAS", label: "Biais", group: "Biais et positionnement" },
-  { key: "QNT", label: "Quant", group: "Quant et algo" },
   { key: "PORT", label: "Compte", group: "Journal et compte" },
 ]
 
@@ -165,14 +160,14 @@ export function functionsFor(cls: string | null | undefined): FnDef[] {
 export const FN: Record<FnCode, FnDef> = Object.fromEntries(FUNCTIONS.map((f) => [f.code, f])) as Record<FnCode, FnDef>
 
 const NOISE = new Set(["US", "EQUITY", "CURNCY", "INDEX", "COMDTY", "GO", "<GO>"])
-const ALIASES: Record<string, FnCode> = { DRIVERS: "DRV", MOTEURS: "DRV", SEMAINE: "WEEK", WPLAN: "WEEK", SEANCE: "OV", POST: "OV", FICHEINSTR: "OV", DESCRIPTION: "OV", BONDS: "WB", OBLIG: "WB", OBLIGATIONS: "WB", WORLDBONDS: "WB", TAUX: "WB", RATES: "WB", QUANT: "QNT", STATS: "QNT", HVOL: "QNT", HVT: "QNT", REGRESSION: "HRA", BETA: "HRA", BACKTEST: "LAB", BT: "BTST", LABO: "LAB", RECHERCHE: "LAB", RESEARCH: "LAB", ALGO: "BOT", ECO: "USEC", SURP: "ESI", MENUS: "MENU", SECTEURS: "MENU", ROBOT: "BOT", SWING: "BOT", PAPER: "BOT", CHART: "GP", G: "GP", GIP: "GP", TRACKER: "SMT", SIM: "RSIM", SIMU: "RSIM", CHEAT: "ICT", SMC: "ICT", LIQMAP: "LIQM", MACRO: "USEC", SCREEN: "EQS", SCREENER: "EQS", ALERT: "ALRT", ALERTS: "ALRT", IA: "AI", BRIEF: "AI", "?": "HELP", AIDE: "HELP", WATCH: "W", MON: "W", YC: "GC", SECTORS: "SECT", INTRADAY: "DAY", INSIDERS: "INS", PEERS: "RV", COMP: "RV",
+const ALIASES: Record<string, FnCode> = { DOSSIER: "DOSS", NOTE: "DOSS", JUSTEVALEUR: "JV", FAIR: "JV", FAIRVALUE: "JV", SCENARIO: "SCEN", SCENARIOS: "SCEN", CHOC: "SCEN", STRESS: "SCEN", NIVEAUX: "NIV", LEVELS: "NIV", ZONES: "NIV", DRIVERS: "DRV", MOTEURS: "DRV", SEMAINE: "WEEK", WPLAN: "WEEK", SEANCE: "OV", POST: "OV", FICHEINSTR: "OV", DESCRIPTION: "OV", BONDS: "WB", OBLIG: "WB", OBLIGATIONS: "WB", WORLDBONDS: "WB", TAUX: "WB", RATES: "WB", ECO: "USEC", SURP: "ESI", MENUS: "MENU", SECTEURS: "MENU", CHART: "GP", G: "GP", GIP: "GP", TRACKER: "SMT", CHEAT: "ICT", SMC: "ICT", LIQMAP: "LIQM", MACRO: "USEC", SCREEN: "EQS", SCREENER: "EQS", ALERT: "ALRT", ALERTS: "ALRT", IA: "AI", BRIEF: "AI", "?": "HELP", AIDE: "HELP", WATCH: "W", MON: "W", YC: "GC", SECTORS: "SECT", INTRADAY: "DAY", INSIDERS: "INS", PEERS: "RV", COMP: "RV",
   STATUS: "STAT", SOURCES: "STAT", MORNING: "MKT", MATIN: "MKT", HEAT: "IMAP", HEATMAP: "IMAP", WORLD: "ECOW", MONDE: "ECOW", WECO: "ECOW", BC: "CB", FED: "CB",
-  CPI: "INFL", INFLATION: "INFL", JOBS: "LAB", NFP: "LAB", EMPLOI: "LAB", GDP: "GROW", PIB: "GROW", HOUSING: "HOUS", CREDIT: "CRED",
+  CPI: "INFL", INFLATION: "INFL", JOBS: "EMPL", NFP: "EMPL", EMPLOI: "EMPL", GDP: "GROW", PIB: "GROW", HOUSING: "HOUS", CREDIT: "CRED",
   LIQUIDITY: "LIQ", RECESSION: "REC", FEAR: "SENT", FG: "SENT", BREADTH: "BRDT", RISKON: "SENT", SENTIMENT: "SENT", BRDTH: "BRDT", FX: "FXF", FXFUND: "FXF", STRENGTH: "CSM",
   CMDTY: "CMDT", COMMO: "CMDT", GEOPO: "GEO", GEOPOL: "GEO", TOP: "NEWS", ELECTIONS: "ELEC", EVENTS: "EVTS", SEASON: "SEAS",
   DEVISE: "CCY", CURRENCY: "CCY", FICHE: "CCY", FEDWATCH: "WIRP", PRICING: "WIRP", ANTICIPATIONS: "WIRP", SPREAD: "SPRD", ECART: "SPRD", DIFF: "SPRD", BIAIS: "BIAS", SCORE: "BIAS", THESE: "THES", THESIS: "THES", PLAN: "THES", FICHEBIAIS: "THES", THESES: "THJ", SCANNER: "SCAN", SCREENTECH: "SCAN", HEURES: "HOUR", HOURS: "HOUR", KILLZONE: "HOUR", SESSIONS: "HOUR", SURPRISES: "ESI", ECOUS: "USEC", MACROUS: "USEC", FINUS: "USFIN", CONDITIONS: "USFIN", CESI: "ESI", LIQUIDITE: "GLIQ", GLOBALLIQ: "GLIQ", REGIME: "REGM", REGIMES: "REGM", QUADRANT: "REGM",
   DCF: "VAL", VALUATION: "VAL", PIOTROSKI: "QUAL", QUALITY: "QUAL", EARNINGS: "ERN", HOLDERS: "HDS", SHORT: "SI", DIV: "DVD", DVDS: "DVD", FUND: "FSCR",
-  QUESTIONS: "QA", QUESTION: "QA", Q: "QA", POURQUOI: "QA", OPTIONS: "OPT", OMON: "OPT", OVDV: "OPT", GAMMA: "OPT", GEX: "OPT", SKEW: "OPT", IV: "OPT", VOLS: "VOLX", VIXCURVE: "VOLX", MOVE: "VOLX", FACTEURS: "FACT", FACTORS: "FACT", CARRY: "FACT", MOMENTUM: "FACT", PAIRS: "PAIR", PAIRES: "PAIR", COINT: "PAIR", COINTEGRATION: "PAIR", MULTI: "MTF", CONFLUENCE: "MTF", UT: "MTF", RELATIVE: "RS", FORCE: "RS", RATIO: "RS", NOWCAST: "NOWC", GDPNOW: "NOWC", CFNAI: "NOWC", CONSENSUS: "EST", ESTIMATES: "EST", ANALYSTES: "EST", TARGET: "EST", OBJECTIFS: "EST", PAYS: "GEOR", COUNTRY: "GEOR", GPRC: "GEOR", DETROITS: "CHOK", CHOKEPOINTS: "CHOK", ORMUZ: "CHOK", HORMUZ: "CHOK", SUEZ: "CHOK", SHIPPING: "CHOK" }
+  QUESTIONS: "QA", QUESTION: "QA", Q: "QA", POURQUOI: "QA", OPTIONS: "OPT", OMON: "OPT", OVDV: "OPT", GAMMA: "OPT", GEX: "OPT", SKEW: "OPT", IV: "OPT", VOLS: "VOLX", VIXCURVE: "VOLX", MOVE: "VOLX", MULTI: "MTF", CONFLUENCE: "MTF", UT: "MTF", RELATIVE: "RS", FORCE: "RS", RATIO: "RS", NOWCAST: "NOWC", GDPNOW: "NOWC", CFNAI: "NOWC", CONSENSUS: "EST", ESTIMATES: "EST", ANALYSTES: "EST", TARGET: "EST", OBJECTIFS: "EST", PAYS: "GEOR", COUNTRY: "GEOR", GPRC: "GEOR", DETROITS: "CHOK", CHOKEPOINTS: "CHOK", ORMUZ: "CHOK", HORMUZ: "CHOK", SUEZ: "CHOK", SHIPPING: "CHOK" }
 const TFS = new Set(["5M", "15M", "1H", "4H", "1D", "1W", "1WK"])
 
 export type Command = { fn?: FnCode; symbol?: string; tf?: string }

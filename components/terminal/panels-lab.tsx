@@ -27,8 +27,11 @@ const R = (v: number | null | undefined, d = 3) => (v == null ? "—" : `${fmtSi
 const uniLabel = (id: string) => UNIVERSES.find((u) => u.id === id)?.label ?? id
 const STATUS: Record<Job["status"], [string, "up" | "down" | "amber" | undefined]> = { queued: ["en attente", "amber"], running: ["en cours", "amber"], done: ["terminé", "up"], error: ["erreur", "down"] }
 
-export function LabPanel() {
-  const [tab, setTab] = useState<"hist" | "new" | "runs">("hist")
+/** Réglages envoyés par l'atelier pour ouvrir « Nouveau test » déjà rempli. */
+export type LabPrefill = { sid: string; markets: string[]; choices: Record<string, (number | string | boolean)[]> }
+
+export function LabPanel({ prefill }: { prefill?: LabPrefill | null }) {
+  const [tab, setTab] = useState<"hist" | "new" | "runs">(prefill ? "new" : "hist")
   const [open, setOpen] = useState<string | null>(null)
   const st = useApi<LabState>(API, 15_000)
   const busy = st.data?.jobs.some((j) => j.status === "queued" || j.status === "running")
@@ -45,7 +48,7 @@ export function LabPanel() {
       )}
       <div style={{ marginTop: 8 }}>
         {tab === "hist" && <HistoryTab />}
-        {tab === "new" && <NewTestTab state={st.data} onLaunched={(id) => { setOpen(id); setTab("runs"); st.reload() }} />}
+        {tab === "new" && <NewTestTab prefill={prefill} state={st.data} onLaunched={(id) => { setOpen(id); setTab("runs"); st.reload() }} />}
         {tab === "runs" && <RunsTab state={st.data} error={st.error} open={open} setOpen={setOpen} reload={st.reload} />}
       </div>
     </div>
@@ -126,13 +129,13 @@ function valuesFor(d: ParamDef, raw: string): (number | string | boolean)[] {
   return [...new Set(raw.split(/[\s;]+/).map((x) => Number(x.replace(",", "."))).filter((x) => Number.isFinite(x)))]
 }
 
-function NewTestTab({ state, onLaunched }: { state: LabState | null; onLaunched: (id: string) => void }) {
-  const [sid, setSid] = useState("rsi2")
+function NewTestTab({ state, onLaunched, prefill }: { prefill?: LabPrefill | null; state: LabState | null; onLaunched: (id: string) => void }) {
+  const [sid, setSid] = useState(prefill && strategyOf(prefill.sid) ? prefill.sid : "rsi2")
   const [universe, setUniverse] = useState("robot")
-  const [markets, setMarkets] = useState<string[]>([])
+  const [markets, setMarkets] = useState<string[]>(prefill?.markets ?? [])
   const s = strategyOf(sid)!
   const init = (st = s) => Object.fromEntries(st.params.map((d) => [d.key, d.type === "int" || d.type === "float" ? d.defaults.join(" ") : JSON.stringify(d.defaults)]))
-  const [raw, setRaw] = useState<Record<string, string>>(init())
+  const [raw, setRaw] = useState<Record<string, string>>(() => ({ ...init(), ...Object.fromEntries(Object.entries(prefill?.choices ?? {}).filter(([k]) => s.params.some((d) => d.key === k)).map(([k, v]) => [k, typeof v[0] === "number" ? v.join(" ") : JSON.stringify(v)])) }))
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const choices: Record<string, (number | string | boolean)[]> = Object.fromEntries(s.params.map((d) => [d.key, d.type === "int" || d.type === "float" ? valuesFor(d, raw[d.key] ?? "") : (JSON.parse(raw[d.key] || "[]") as (string | boolean)[])]))
@@ -210,10 +213,10 @@ function NewTestTab({ state, onLaunched }: { state: LabState | null; onLaunched:
 function RunsTab({ state, error, open, setOpen, reload }: { state: LabState | null; error: string | null; open: string | null; setOpen: (id: string | null) => void; reload: () => void }) {
   if (error) return <ErrorBox error={error} />
   if (!state) return <Loading />
-  const remove = async (pid: string) => { if (confirm("Ne plus suivre cette règle dans BOT ?")) { await postJson(API, { action: "unpromote", id: pid }).catch(() => null); reload() } }
+  const remove = async (pid: string) => { if (confirm("Ne plus suivre cette règle ?")) { await postJson(API, { action: "unpromote", id: pid }).catch(() => null); reload() } }
   const followed = state.promoted.length > 0 && (
     <>
-      <div className="t-h">Règles suivies dans BOT (test sans argent)</div>
+      <div className="t-h">Règles suivies par le robot (test sans argent)</div>
       <table className="t-table" style={{ marginBottom: 10 }}>
         <tbody>
           {state.promoted.map((p) => (
@@ -273,7 +276,7 @@ function JobDetail({ id, promoted, reload }: { id: string; promoted: Promoted[];
     try { await postJson(API, { action: "run", strategy: result.strategy, universe: result.universe, markets: job.markets, grid: [r.params], mode: "oos" }); setMsg("Ouverture de 2018-2026 lancée : voir la liste des tests."); reload() } catch (e) { setMsg((e as Error).message) }
   }
   const promote = async () => {
-    try { await postJson(API, { action: "promote", jobId: id, strategy: result.strategy, params: r.params, market }); setMsg(`Règle suivie dans BOT (test sans argent) sur ${market}.`); reload() } catch (e) { setMsg((e as Error).message) }
+    try { await postJson(API, { action: "promote", jobId: id, strategy: result.strategy, params: r.params, market }); setMsg(`Règle suivie par le robot (test sans argent) sur ${market}.`); reload() } catch (e) { setMsg((e as Error).message) }
   }
   return (
     <div style={{ marginTop: 10 }}>
@@ -331,12 +334,12 @@ function JobDetail({ id, promoted, reload }: { id: string; promoted: Promoted[];
             <select className="t-btn" value={market} onChange={(e) => setMarket(e.target.value)}>
               <option value="">Marché à suivre…</option>{r.per_market.map((m) => <option key={m.market} value={m.market}>{m.market}</option>)}
             </select>
-            <button className="t-btn" disabled={!market} onClick={promote}>Suivre dans BOT (test sans argent)</button>
+            <button className="t-btn" disabled={!market} onClick={promote}>Suivre en test sans argent</button>
           </>
         )}
         {msg && <span className="t-amber">{msg}</span>}
       </div>
-      {canPromote && <p className="t-dim">Une règle suivie n&apos;est jamais exécutée : elle apparaît à part dans BOT avec son rejeu et ses résultats depuis la promotion. {promoted.length ? `${promoted.length} règle(s) déjà suivie(s).` : ""}</p>}
+      {canPromote && <p className="t-dim">Une règle suivie n&apos;est jamais exécutée : elle apparaît à part dans Robot, onglet Règles, avec son rejeu et ses résultats depuis la promotion. {promoted.length ? `${promoted.length} règle(s) déjà suivie(s).` : ""}</p>}
     </div>
   )
 }

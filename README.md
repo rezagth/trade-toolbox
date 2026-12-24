@@ -6,29 +6,42 @@ Ouvrir `/terminal` une fois connecté.
 
 ## Le terminal
 
-Ligne de commande en haut (raccourci `/` ou `Ctrl+K`), comme sur Bloomberg : un symbole seul (`NAS100`) ouvre sa **fiche instrument** et le menu de ses fonctions ; un symbole suivi d'une fonction l'ouvre directement (`EURUSD GP 15M`, `XAUUSD QNT`, `AAPL FA`) ; une fonction seule ouvre un écran global (`WB`, `WIRP`, `BOT`). Sous le bandeau, les **touches de secteur** ouvrent le menu d'une classe d'actifs. Jusqu'à 4 panneaux, liés par couleur. `Alt+1…4` choisit le panneau, `Alt+M` l'agrandit, `Alt+←` / `Alt+→` (ou ◀ ▶ dans l'en-tête) reviennent à l'écran précédent ou suivant du panneau. Le code orange de l'en-tête ouvre un sélecteur de fonction avec recherche ; le champ symbole propose les symboles connus. Les séparateurs entre panneaux se glissent à la souris (double-clic : moitié-moitié). Un écran déjà vu s'affiche tout de suite depuis le cache du navigateur puis se met à jour ; les écrans lents sont préchargés pendant les temps morts. Chaque panneau est isolé : une erreur n'affecte pas les autres. La pastille de la barre d'état résume l'état des sources (clic : `STAT`). Espaces de travail prêts : Matin, Macro, Analyse, Quant, Revue.
+Ligne de commande en haut (raccourci `/` ou `Ctrl+K`), comme sur Bloomberg : un symbole seul (`NAS100`) ouvre sa **fiche instrument** et le menu de ses fonctions ; un symbole suivi d'une fonction l'ouvre directement (`EURUSD GP 15M`, `XAUUSD DOSS`, `AAPL FA`) ; une fonction seule ouvre un écran global (`WB`, `WIRP`, `SCEN`). Sous le bandeau, les **touches de secteur** ouvrent le menu d'une classe d'actifs. Jusqu'à 4 panneaux, liés par couleur. `Alt+1…4` choisit le panneau, `Alt+M` l'agrandit, `Alt+←` / `Alt+→` (ou ◀ ▶ dans l'en-tête) reviennent à l'écran précédent ou suivant du panneau. Le code orange de l'en-tête ouvre un sélecteur de fonction avec recherche ; le champ symbole propose les symboles connus. Les séparateurs entre panneaux se glissent à la souris (double-clic : moitié-moitié). Un écran déjà vu s'affiche tout de suite depuis le cache du navigateur puis se met à jour ; les écrans lents sont préchargés pendant les temps morts. Chaque panneau est isolé : une erreur n'affecte pas les autres. La pastille de la barre d'état résume l'état des sources (clic : `STAT`). Espaces de travail prêts : Matin, Macro, Analyse, Quant, Revue.
 
-**Principe** : le terminal mesure et décrit (données, niveaux, statistiques, biais directionnel) ; il ne donne ni entrée, ni stop, ni objectif. Le poste de signaux (POST), la checklist « Préparer » et les alertes de setup ont été retirés : le backtest 2019-2026 du setup CRT/SMC ne montre pas d'avantage (voir `BTST`).
+**Principe** : le terminal mesure et décrit (données, niveaux, statistiques, biais directionnel) ; il ne donne ni entrée, ni stop, ni objectif. Le poste de signaux (POST), la checklist « Préparer » et les alertes de setup ont été retirés : le backtest 2019-2026 du setup CRT/SMC ne montre pas d'avantage (voir l'app Quant, Statistiques › Backtests).
 
 | Touche | Classe d'actifs | Fonctions |
 | --- | --- | --- |
 | `GO` | Vue d'ensemble | `OV` fiche instrument (cours, performances 1 semaine à 1 an, range 52 semaines, volatilité et son rang, ATR, moyennes 50 et 200 jours, biais, annonces fortes à 72 h, actualités, menu des fonctions) · `MKT` tableau du matin · `IMAP` carte des performances · `WEI` marchés mondiaux · `W` listes de suivi |
+| `FOND` | Fondamental | `DOSS` dossier d'analyse d'un actif (piliers confrontés, scénarios haussier et baissier, ce qui ferait changer d'avis) · `JV` juste valeur par les moteurs, avec test de ce qui a suivi les grands écarts · `SCEN` chocs sur les taux, le dollar, le VIX, le pétrole, les actions et le crédit, et vraies semaines semblables · `DRV` moteurs des marchés · `EVTS` étude d'événements |
 | `FX` | Forex | `FXF` fondamentaux d'une paire · `CCY` fiche devise · `CSM` force des devises · `SPRD` écart de taux à 2 ans et prix |
 | `IDX` | Indices | `SECT` rotation sectorielle · `SENT` risk-on/risk-off, peur et avidité, volatilité, largeur du marché · indices US, européens, asiatiques (US500, NAS100, US30, RUT, GER40, FRA40, UK100, STOXX50, CH20, JP225, HK50, AUS200, VIX) |
 | `EQ` | Actions US | `DES` `FA` `RV` `VAL` `QUAL` `ERN` `DVD` `INS` `HDS` `SI` `CN` (SEC, FINRA) · `FSCR` screener fondamental · `EQS` screener technique |
 | `CMD` | Matières premières | `CMDT` or contre taux réels, pétrole, gaz, cuivre/or, or/argent, stocks EIA · or, argent, platine, palladium, WTI, Brent, gaz, cuivre, blé, maïs, soja, café, sucre, cacao |
 | `GOVT` | Taux et obligations | `WB` obligations souveraines (2 et 10 ans de 13 pays, quotidiens pour US, zone euro, Royaume-Uni, Japon, Canada ; pente 2-10 ans ; écarts face aux US et au Bund ; variations 1 semaine, 1 mois, 1 an) · `GC` courbe US · `WIRP` anticipations de taux des 8 banques centrales · `CRED` crédit · contrats US2Y, ZT, ZF, ZN, ZB |
-| `ECO` | Macro | `ECOW` 9 grandes économies · `CB` banques centrales · `USEC` économie US (onglets `INFL`, `LAB`, `GROW`, `HOUS`) · `USFIN` conditions financières (`LIQ`, `GLIQ`, `REC`) · `REGM` régimes · `ESI` surprises · `CAL` calendrier |
+| `ECO` | Macro | `ECOW` 9 grandes économies · `CB` banques centrales · `USEC` économie US (onglets `INFL`, `EMPL`, `GROW`, `HOUS`) · `USFIN` conditions financières (`LIQ`, `GLIQ`, `REC`) · `REGM` régimes · `ESI` surprises · `CAL` calendrier |
 | `N` | Actualités | `NEWS` · `GEO` géopolitique · `GPR` indice de risque géopolitique · `ELEC` agenda politique |
-| `TECH` | Analyse technique | `GP` graphique (ICT, FVG, structure, sessions, profil de volume, tracés) · `TA` niveaux techniques (sans note ni signal) · `DAY` intraday · `SCAN` scanner · `HOUR` statistiques horaires · `SEAS` saisonnalité |
+| `TECH` | Analyse technique | `GP` graphique (ICT, FVG, structure, sessions, profil de volume, tracés) · `NIV` carte des niveaux (zones de repères superposés, chances d'être touchées, test de leur tenue) · `TA` niveaux techniques (sans note ni signal) · `DAY` intraday · `SCAN` scanner · `HOUR` statistiques horaires · `SEAS` saisonnalité |
 | `BIAS` | Biais et positionnement | `BIAS` biais directionnel de tous les actifs · `THES` fiche de biais et thèse datée · `THJ` journal des thèses · `WEEK` plan top-down de la semaine · `COT` positions CFTC |
-| `QNT` | Quant et algo | `QNT` statistiques quant d'un actif sur 10 ans (distribution, asymétrie, queues, VaR et CVaR, volatilité réalisée et son rang, pertes maximales, autocorrélation, ratios de variance, exposant de Hurst, demi-vie de retour à la moyenne, z-scores, effets jour de semaine, sessions Asie/Londres/New York) · `HRA` régression sur un facteur (bêta, t, R², alpha, corrélation et bêta glissants, résidu cumulé) · `CORR` · `DRV` moteurs des marchés · `EVTS` étude d'événements · `BTST` backtests (35 règles du robot : backtest contre rejeu ; setup CRT/SMC par marché et par période) · `BOT` robot algorithmique et exécution démo Capital.com · `RSIM` Monte-Carlo |
 | `PORT` | Journal et compte | `JRNL` journal · `PROP` prop firm · `PSY` psychologie · `REV` revue · `SIZE` taille de position · `ALRT` alertes de prix · `ICT` antisèche |
 | | Outils | `AI` copilote · `STAT` état des sources · `HELP` aide |
 
 L'adresse `/` ouvre directement le terminal : les anciennes pages (tableau de bord, rapports, war room, playbooks, risk manager…) ont été remplacées par ses fonctions.
 
 **Reprendre ses données** : `JRNL` › Importer › Depuis Atlas (bouton « Envoyer au terminal » d'Atlas Journal, à refaire quand on veut, sans doublon) ; `SETP` › « Reprendre mes anciens playbooks et notes » pour les playbooks et le journal quotidien de l'ancienne version.
+
+## Quant (`/quant`)
+
+Robot, labo et statistiques, sortis du terminal. Les anciennes commandes (`BOT`, `LABO`, `QNT`, `HRA`, `PAIR`…) tapées au terminal ouvrent directement le bon écran ici (`/quant?go=QNT&s=XAUUSD`).
+
+- **Poste** : le test du robot face à ce qui était prévu, les contrôles, les signaux du soir, le climat des 14 marchés.
+- **Robot** : pilotage du compte démo, signaux, règles, actions US, suivi, fiche investisseur, et **Santé** (test séquentiel, détecteur de rupture, nombre de trades encore nécessaires).
+- **Atelier** : backtest instantané dans le navigateur, avec le code du robot (`lib/terminal/bot-calc.ts`) sur dix ans de prix journaliers. Sept épreuves (Sharpe dégonflé, surapprentissage, marche avant, frais doublés…) et une réserve de 35 % à n'ouvrir qu'une fois. Il sert à explorer ; le labo sert à décider.
+- **Labo** : moteur Python sur GitHub Actions (voir `lab/README.md`), inchangé.
+- **Portefeuille** : répartition du risque entre marchés (cinq méthodes jouées sans connaître la suite), et robot marché par marché.
+- **Risque** : simulateur de compte prop firm à partir du robot, du journal, d'un backtest importé ou de ses propres chiffres ; plan de risque robot et actions.
+- **Statistiques** : profil d'un marché, régimes et volatilité (GARCH, deux régimes cachés), régression, corrélations, facteurs, paires, backtests.
+- **Code** : calculs purs dans `lib/quant` (tests `quant-calc` et `quant-atelier`), écrans dans `components/quant`, historique par `/api/quant` (lecture seule). Les routes `/api/terminal/exec`, `/api/terminal/lab` et les tâches planifiées n'ont pas bougé.
 
 ## Order Flow (`/orderflow`)
 

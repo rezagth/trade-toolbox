@@ -489,7 +489,7 @@ const QUESTIONS: { domain: string; items: Q[] }[] = [
   ] },
   { domain: "Forex", items: [
     { q: "Pourquoi le dollar (ou une paire) monte-t-il ?", cmds: [{ cmd: "EURUSD FXF", why: "écart de taux, PPA, COT" }, { cmd: "EURUSD SPRD", why: "écart de taux et prix" }, { cmd: "DRV", why: "moteurs" }] },
-    { q: "Quelle devise est forte ou faible ?", cmds: [{ cmd: "CSM", why: "force des devises" }, { cmd: "FACT", why: "portage, momentum, valeur" }] },
+    { q: "Quelle devise est forte ou faible ?", cmds: [{ cmd: "CSM", why: "force des devises" }, { cmd: "EURUSD JV", why: "juste valeur" }] },
   ] },
   { domain: "Géopolitique", items: [
     { q: "Où sont les tensions dans le monde ?", cmds: [{ cmd: "GEOR", why: "risque par pays" }, { cmd: "GEO", why: "thèmes de presse" }, { cmd: "GPR", why: "indice mondial" }] },
@@ -501,15 +501,19 @@ const QUESTIONS: { domain: string; items: Q[] }[] = [
     { q: "Quel mouvement le marché attend-il ? Où sont les murs d'options ?", cmds: [{ cmd: "SPX OPT", why: "options du S&P 500" }, { cmd: "NAS100 OPT", why: "options du Nasdaq" }] },
   ] },
   { domain: "Technique", items: [
-    { q: "Les unités de temps sont-elles alignées ?", cmds: [{ cmd: "US500 MTF", why: "confluence 15 min → mensuel" }, { cmd: "US500 TA", why: "niveaux" }] },
+    { q: "Les unités de temps sont-elles alignées ?", cmds: [{ cmd: "US500 MTF", why: "confluence 15 min → mensuel" }, { cmd: "US500 NIV", why: "carte des niveaux" }] },
     { q: "Cet actif fait-il mieux que le marché ?", cmds: [{ cmd: "NVDA RS", why: "force relative" }, { cmd: "SECT", why: "rotation sectorielle" }] },
     { q: "Quels marchés cassent ou se compressent ?", cmds: [{ cmd: "SCAN", why: "scanner toutes classes" }, { cmd: "EQS", why: "actions US" }] },
   ] },
-  { domain: "Quant", items: [
-    { q: "Quelles primes de risque paient en ce moment ?", cmds: [{ cmd: "FACT", why: "facteurs cross-asset" }] },
-    { q: "Deux actifs s'écartent-ils anormalement ?", cmds: [{ cmd: "PAIR", why: "cointégration" }, { cmd: "CORR", why: "corrélations" }] },
-    { q: "Comment se comporte statistiquement cet actif ?", cmds: [{ cmd: "XAUUSD QNT", why: "distribution, Hurst, demi-vie" }, { cmd: "XAUUSD SEAS", why: "saisonnalité" }, { cmd: "XAUUSD EVTS", why: "réaction aux annonces" }] },
-    { q: "Où en est le robot ?", cmds: [{ cmd: "BOT", why: "positions, risque, fiche investisseur" }, { cmd: "LAB", why: "recherche" }] },
+  { domain: "Valeur et scénarios", items: [
+    { q: "Que faut-il savoir sur l'or avant de trader ?", cmds: [{ cmd: "XAUUSD DOSS", why: "dossier complet" }, { cmd: "XAUUSD NIV", why: "zones clés" }] },
+    { q: "Ce marché est-il cher ou bon marché face à ses moteurs ?", cmds: [{ cmd: "XAUUSD JV", why: "juste valeur" }, { cmd: "DRV", why: "moteurs" }] },
+    { q: "Que se passe-t-il si les taux ou le pétrole montent d'un coup ?", cmds: [{ cmd: "SCEN", why: "chocs et vraies semaines semblables" }] },
+    { q: "Comment cet actif réagit-il aux annonces et aux saisons ?", cmds: [{ cmd: "XAUUSD EVTS", why: "réaction aux annonces" }, { cmd: "XAUUSD SEAS", why: "saisonnalité" }] },
+  ] },
+  { domain: "Quant (application à part)", items: [
+    { q: "Où en est le robot ? Une idée de règle à tester ?", cmds: [{ cmd: "BOT", why: "robot" }, { cmd: "ATELIER", why: "backtest instantané" }, { cmd: "LABO", why: "recherche" }] },
+    { q: "Comment se comporte statistiquement cet actif ?", cmds: [{ cmd: "XAUUSD QNT", why: "distribution, Hurst, demi-vie" }, { cmd: "PAIR", why: "cointégration" }, { cmd: "CORR", why: "corrélations" }] },
   ] },
   { domain: "Actions", items: [
     { q: "Cette action est-elle chère ? De qualité ?", cmds: [{ cmd: "AAPL VAL", why: "valorisation" }, { cmd: "AAPL QUAL", why: "qualité" }, { cmd: "AAPL RV", why: "face au secteur" }] },

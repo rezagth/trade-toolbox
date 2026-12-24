@@ -1,3 +1,4 @@
+import { getFairValue, getScenarios, getZones } from "@/lib/terminal/expert"
 import { prisma } from "@/lib/prisma"
 import { checkAlerts } from "@/lib/terminal/alerts-check"
 import { DEFAULT_KEYWORDS, watchNews, type NewsItem } from "@/lib/terminal/news-watch-calc"
@@ -58,6 +59,10 @@ const HANDLERS: Record<string, (q: URLSearchParams, userId: string) => Promise<u
   pair: async (q) => getPair(q.get("a") ?? "XAUUSD", q.get("b") ?? "XAGUSD"),
   pairscan: async () => slowView("pairscan"),
   mtf: async (q) => getMtf(sym(q)),
+  jv: async (q) => getFairValue(sym(q)),
+  jvboard: async () => slowView("jvboard"),
+  scen: async () => getScenarios(),
+  niv: async (q) => getZones(sym(q)),
   rs: async (q) => getRelStrength(sym(q), q.get("b") || undefined),
   nowcast: async () => getNowcast(),
   consensus: async (q) => getConsensus(sym(q)),

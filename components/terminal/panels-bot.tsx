@@ -9,7 +9,7 @@ import type { getMonthlyReport } from "@/lib/terminal/exec"
 import type { ShadowReport } from "@/lib/terminal/shadow"
 import { ErrorBox, fmt, fmtSigned, Kpi, Loading, tone, useApi } from "./ui"
 import { ExecSection } from "./panels-exec"
-import { RiskPlan, StocksExec } from "./panels-stocks-exec"
+import { StocksExec } from "./panels-stocks-exec"
 import { InvestorSheet } from "./panels-investor"
 
 type T = BotState["open"][number]
@@ -145,18 +145,21 @@ function ShadowBox() {
   )
 }
 
-export function BotPanel() {
+export type VueRobot = "pilotage" | "signaux" | "regles" | "actions" | "suivi" | "investisseur"
+
+/** Écrans du robot (app Quant) : un sujet par vue, sur les mêmes données. */
+export function RobotVue({ vue }: { vue: VueRobot }) {
   const { data: d, error } = useApi<BotState>("/api/terminal/data/bot", 600_000)
-  if (error) return <ErrorBox error={error} />
+  if (vue === "investisseur") return <div className="t-pad"><InvestorSheet /></div>
+  if (error) return <div className="t-pad">{vue === "pilotage" && <ExecSection />}<ErrorBox error={error} /></div>
   if (!d) return <Loading text="Calcul des 35 règles sur 14 marchés…" />
   const bt = d.backtest
   const fw = d.forward
   const rp = d.replay
   const down = d.markets.filter((m) => m.error)
-  return (
+  if (vue === "pilotage") return (
     <div className="t-pad">
       <ExecSection />
-      <InvestorSheet />
       <div className="t-box" style={{ marginBottom: 8 }}>
         <b>Test sans argent du robot de swing</b> : 35 règles de retour à la moyenne sur 14 marchés, calculées chaque soir après la clôture de 17 h (heure de New York) sur les vrais prix.
         Le code est le même que celui du backtest. Repères recalculés le 15/12/2026 avec des journées coupées à 17 h (New York) toute l&apos;année, comme ici : ≈ +0,085 R par trade et ≈ 2,75 R par mois sur 2019–2026 (les anciens repères, +0,094 R, étaient un peu flattés par une erreur d&apos;heure l&apos;été).
@@ -164,6 +167,15 @@ export function BotPanel() {
         {" "}Aucun ordre n&apos;est passé : le robot note ce qu&apos;il aurait fait.
       </div>
 
+      <p className="t-dim">
+        Règles du backtest reprises telles quelles : risque de 1 % par trade (0,5 % conseillé au début en réel), stop 2 ou 3 ATR(10) touché en journée, spread et financement de nuit comptés,
+        plus aucune nouvelle entrée dans un mois où les trades clôturés font −3 %. Ce suivi ne passe aucun ordre réel ; l&apos;exécution démo, plus haut, passe des ordres fictifs sur le compte démo. Rien ici ne constitue un conseil en investissement.
+      </p>
+    </div>
+  )
+  if (vue === "actions") return <div className="t-pad"><StocksPaper robot={d} /></div>
+  if (vue === "signaux") return (
+    <div className="t-pad">
       <div className="t-kpis">
         <Kpi label="Trades clôturés depuis le début" value={fw.trades} sub={`attendu ≈ ${fmt(bt.tradesPerMonth, 0)} par mois`} />
         <Kpi label="Gagnants" value={pct(fw.hit)} sub="backtest ≈ 70 %" />
@@ -173,8 +185,19 @@ export function BotPanel() {
         <Kpi label="Positions ouvertes" value={d.open.length} sub={d.skipped ? `${d.skipped} signal(aux) ignoré(s) par la pause` : undefined} />
       </div>
 
-      <DecisionBox trades={fw.trades} exp={fw.exp} />
+      <div className="t-h">Signaux de ce soir ({frDate(d.asOf)}) : entrée à la clôture</div>
+      {d.signals.length ? <TradeRows rows={d.signals} kind="signal" /> : <div className="t-msg">Aucun nouveau signal ce soir.</div>}
 
+      <div className="t-h">Positions virtuelles ouvertes</div>
+      {d.open.length ? <TradeRows rows={d.open} kind="open" /> : <div className="t-msg">Aucune position ouverte.</div>}
+
+      <div className="t-h">Trades clôturés depuis le début du test</div>
+      {d.closed.length ? <TradeRows rows={d.closed.slice(0, 60)} kind="closed" /> : <div className="t-msg">Aucun trade clôturé pour l&apos;instant.</div>}
+
+    </div>
+  )
+  if (vue === "regles") return (
+    <div className="t-pad">
       <div className="t-h">Forex contre indices et métaux (la question à trancher à la fin du test)</div>
       <table className="t-table">
         <thead><tr><th className="l">Groupe</th><th>Trades</th><th>Gagnants</th><th>Espérance</th><th>Total</th><th>Rejeu : espérance</th><th>Backtest 2010-18 (jamais vu)</th><th>Backtest 2019-26</th></tr></thead>
@@ -197,17 +220,6 @@ export function BotPanel() {
       </p>
 
       <LabRules rows={d.lab} />
-
-      <StocksPaper robot={d} />
-
-      <div className="t-h">Signaux de ce soir ({frDate(d.asOf)}) : entrée à la clôture</div>
-      {d.signals.length ? <TradeRows rows={d.signals} kind="signal" /> : <div className="t-msg">Aucun nouveau signal ce soir.</div>}
-
-      <div className="t-h">Positions virtuelles ouvertes</div>
-      {d.open.length ? <TradeRows rows={d.open} kind="open" /> : <div className="t-msg">Aucune position ouverte.</div>}
-
-      <div className="t-h">Trades clôturés depuis le début du test</div>
-      {d.closed.length ? <TradeRows rows={d.closed.slice(0, 60)} kind="closed" /> : <div className="t-msg">Aucun trade clôturé pour l&apos;instant.</div>}
 
       <div className="t-h">Rejeu des 35 règles sur les prix disponibles (depuis le {frDate(rp.from)})</div>
       <p className="t-dim">
@@ -238,6 +250,13 @@ export function BotPanel() {
         </tbody>
       </table>
 
+    </div>
+  )
+  return (
+    <div className="t-pad">
+      <DecisionBox trades={fw.trades} exp={fw.exp} />
+      <MonthlyReportBox />
+      <ShadowBox />
       <div className="t-h">Données et contrôle</div>
       <table className="t-table">
         <thead><tr><th className="l">Marché</th><th>Dernier jour</th><th>Clôture</th><th>Jours d&apos;historique</th><th className="l">Remarque</th></tr></thead>
@@ -258,12 +277,6 @@ export function BotPanel() {
         {d.mismatches.length ? <b className="t-down"> {d.mismatches.length} écart(s) : {d.mismatches.slice(0, 5).map((x) => `${x.market} ${x.rule} (${x.date})`).join(", ")}.</b> : " Aucun écart."}
         {down.length ? <b className="t-down"> {down.length} marché(s) indisponible(s) ce soir : leurs règles sont suspendues.</b> : null}
       </p>
-      <p className="t-dim">
-        Règles du backtest reprises telles quelles : risque de 1 % par trade (0,5 % conseillé au début en réel), stop 2 ou 3 ATR(10) touché en journée, spread et financement de nuit comptés,
-        plus aucune nouvelle entrée dans un mois où les trades clôturés font −3 %. Ce suivi ne passe aucun ordre réel ; l&apos;exécution démo, en haut, passe des ordres fictifs sur le compte démo. Rien ici ne constitue un conseil en investissement.
-      </p>
-      <MonthlyReportBox />
-      <ShadowBox />
       <CryptoPaperBox />
     </div>
   )
@@ -275,7 +288,7 @@ function LabRules({ rows }: { rows: BotState["lab"] }) {
   return (
     <>
       <div className="t-h">Règles du labo en test sans argent ({rows.length})</div>
-      <p className="t-dim">Promues depuis LAB. Elles sont suivies à part : elles ne s&apos;ajoutent ni aux signaux, ni aux positions, ni à l&apos;exécution du robot. Le rejeu porte sur l&apos;historique disponible ; le test réel commence à la date de promotion.</p>
+      <p className="t-dim">Promues depuis le labo. Elles sont suivies à part : elles ne s&apos;ajoutent ni aux signaux, ni aux positions, ni à l&apos;exécution du robot. Le rejeu porte sur l&apos;historique disponible ; le test réel commence à la date de promotion.</p>
       <table className="t-table">
         <thead><tr><th className="l">Marché</th><th className="l">Règle</th><th>Depuis</th><th>Trades</th><th>Espérance</th><th>Total</th><th>Ouvertes</th><th>Rejeu : trades</th><th>Rejeu : espérance</th></tr></thead>
         <tbody>
@@ -339,7 +352,6 @@ function StocksPaper({ robot }: { robot: BotState }) {
           <td className="t-down">{fmt(r.maxDrawdownR, 1)} R · {pc2(-r.maxDrawdownPct)}</td><td>{r.concurrency.max} / {fmt(r.concurrency.avg, 1)}</td><td className="t-down">{r2(r.worstDayR)} · {pc2(r.worstDayPct)}</td>
         </tr></tbody>
       </table>
-      <RiskPlan robotRisk={RISK_PCT} stockRisk={s.riskPct} />
       <p className="t-dim">Le rejeu porte sur des années que la recherche avait déjà vues : il vérifie le code, il ne prouve rien. La preuve, ce sont les mois de test à partir du {frDate(s.start?.date)}. À surveiller : le nombre de positions ouvertes en même temps et la pire journée.</p>
       {s.signals.length > 0 && <><div className="t-h">Signaux de ce soir ({s.signals.length})</div><table className="t-table"><thead><tr><th className="l">Action</th><th>Entrée</th><th>Prix</th><th>Stop</th><th>Latent</th><th>Durée</th></tr></thead><tbody>{s.signals.map((t) => row(t, false))}</tbody></table></>}
       <div className="t-h">Positions virtuelles ouvertes ({s.open.length})</div>

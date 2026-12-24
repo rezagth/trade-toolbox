@@ -1,0 +1,43 @@
+/* App Quant : les écrans du terminal gardent leurs classes « t- », la couleur d'accent devient lilas. Classes propres : « q- ». */
+.t-root.q-root {
+  --t-bg: #08070d; --t-panel: #0d0b14; --t-panel2: #13111c; --t-panel3: #1b1827; --t-line: #242033; --t-line2: #342e4a;
+  --t-fg: #ecebf2; --t-muted: #a5a1b8; --t-dim: #7f7a94; --t-amber: #b39dff; --t-amber-bg: #221a3f;
+  font-size: 12.5px;
+}
+.q-root .t-table th { background: #15121f; }
+.q-root .t-table td { border-bottom-color: #1c1928; }
+.q-root .t-table tbody tr:hover td { background: #1a1726; }
+.q-root .t-bar { background: #0f0d17; }
+.q-root .t-tag { background: #1f1b2e; }
+.q-root .t-card[data-tone="amber"] { border-color: rgba(179, 157, 255, .45); }
+.q-root input, .q-root select { background: #0b0912; }
+
+.q-top { display: flex; align-items: center; gap: 14px; height: 40px; flex: none; padding: 0 12px 0 0; border-bottom: 1px solid var(--t-line); background: #0d0b14; }
+.q-marque { align-self: stretch; display: flex; align-items: center; gap: 8px; width: 176px; padding: 0 14px; font-family: var(--t-sans); font-weight: 700; letter-spacing: .02em; font-size: 14px; border-right: 1px solid var(--t-line); flex: none; }
+.q-marque i { font-style: normal; color: var(--t-amber); font-size: 17px; }
+.q-etat { display: flex; gap: 16px; overflow: hidden; white-space: nowrap; font-family: var(--t-sans); font-size: 12px; color: var(--t-muted); flex: 1; min-width: 0; }
+.q-etat b { color: var(--t-fg); font-weight: 600; font-family: var(--t-mono); }
+.q-corps { flex: 1; min-height: 0; display: flex; }
+.q-rail { width: 176px; flex: none; border-right: 1px solid var(--t-line); background: #0b0911; padding: 10px 8px; display: flex; flex-direction: column; gap: 2px; overflow: auto; }
+.q-rail button { display: flex; align-items: center; gap: 10px; border: 0; background: none; color: var(--t-muted); font-family: var(--t-sans); font-size: 13px; text-align: left; padding: 8px 10px; border-radius: 6px; }
+.q-rail button:hover { color: var(--t-fg); background: #14111f; }
+.q-rail button[data-on="1"] { color: var(--t-fg); background: var(--t-amber-bg); }
+.q-rail button[data-on="1"] svg { color: var(--t-amber); }
+.q-root button:focus-visible, .q-root input:focus-visible, .q-root select:focus-visible { outline: 2px solid var(--t-amber); outline-offset: 1px; }
+.q-rail small { margin-top: auto; padding: 10px; color: var(--t-dim); font-family: var(--t-sans); font-size: 11px; line-height: 1.45; }
+.q-vue { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.q-sous { display: flex; gap: 2px; padding: 0 12px; border-bottom: 1px solid var(--t-line); overflow-x: auto; flex: none; scrollbar-width: none; background: #0d0b14; }
+.q-sous button { border: 0; background: none; color: var(--t-muted); font-family: var(--t-sans); font-size: 12.5px; padding: 9px 11px 8px; border-bottom: 2px solid transparent; white-space: nowrap; }
+.q-sous button:hover { color: var(--t-fg); }
+.q-sous button[data-on="1"] { color: var(--t-fg); border-bottom-color: var(--t-amber); }
+.q-defile { flex: 1; min-height: 0; overflow: auto; container-type: inline-size; }
+.q-champ { display: flex; flex-direction: column; gap: 4px; font-family: var(--t-sans); font-size: 12px; color: var(--t-muted); }
+.q-champ input, .q-champ select { padding: 6px 8px; border-radius: 6px; width: 100%; }
+.q-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px 12px; }
+@media (max-width: 860px) {
+  .q-corps { flex-direction: column; }
+  .q-rail { width: auto; flex-direction: row; border-right: 0; border-bottom: 1px solid var(--t-line); padding: 5px 8px; overflow-x: auto; scrollbar-width: none; }
+  .q-rail button { padding: 7px 10px; gap: 6px; white-space: nowrap; flex: none; }
+  .q-rail small { display: none; }
+  .q-marque { width: auto; }
+}

@@ -179,7 +179,7 @@ export function HelpPanel({ run }: { run: (cmd: string) => void }) {
     <div className="t-pad">
       <div className="t-box" style={{ borderColor: "var(--t-amber)", marginBottom: 8 }}>Tu ne sais pas quel écran ouvrir ? <a onClick={() => run("QA")} style={{ cursor: "pointer" }}><b className="t-amber">QA</b> : pose ta question</a> (« pourquoi le dollar monte ? », « le marché a-t-il peur ? »…). Au survol d&apos;un libellé souligné en pointillé, sa définition s&apos;affiche.</div>
       <div className="t-h">Ligne de commande</div>
-      <p>Comme sur Bloomberg : un symbole seul (<code className="t-amber">NAS100</code>) ouvre sa fiche et le menu de ses fonctions ; un symbole suivi d&apos;une fonction l&apos;ouvre directement : <code className="t-amber">EURUSD GP 15M</code>, <code className="t-amber">XAUUSD QNT</code>, <code className="t-amber">NAS100 HRA</code>, <code className="t-amber">GBPUSD FXF</code>, <code className="t-amber">AAPL FA</code>. Une fonction seule : <code className="t-amber">WB</code>, <code className="t-amber">WIRP</code>, <code className="t-amber">BOT</code>. Les touches de secteur (FX, IDX, EQ, CMD, GOVT, ECO, N, TECH, BIAS, QNT, PORT) ouvrent le menu d&apos;une classe d&apos;actifs. La commande s&apos;applique au panneau actif (bordure orange).</p>
+      <p>Comme sur Bloomberg : un symbole seul (<code className="t-amber">NAS100</code>) ouvre sa fiche et le menu de ses fonctions ; un symbole suivi d&apos;une fonction l&apos;ouvre directement : <code className="t-amber">EURUSD GP 15M</code>, <code className="t-amber">XAUUSD DOSS</code>, <code className="t-amber">NAS100 NIV</code>, <code className="t-amber">GBPUSD FXF</code>, <code className="t-amber">AAPL FA</code>. Une fonction seule : <code className="t-amber">WB</code>, <code className="t-amber">WIRP</code>, <code className="t-amber">BOT</code>. Les touches de secteur (FX, IDX, EQ, CMD, GOVT, ECO, N, TECH, BIAS, QNT, PORT) ouvrent le menu d&apos;une classe d&apos;actifs. La commande s&apos;applique au panneau actif (bordure orange).</p>
       <div className="t-h">Raccourcis</div>
       <table className="t-table"><tbody>
         <tr><td className="l">/ ou Ctrl+K</td><td className="l">Aller à la ligne de commande</td></tr>
@@ -200,7 +200,7 @@ export function HelpPanel({ run }: { run: (cmd: string) => void }) {
           <details key={g}><summary className="t-h" style={{ cursor: "pointer" }}>{g} ▸</summary>{table}</details>
         ) : <div key={g}><div className="t-h">{g}</div>{table}</div>
       })}
-      <p className="t-dim">Raccourcis vers un onglet : INFL, LAB, GROW, HOUS (USEC) ; LIQ, GLIQ, REC (USFIN) ; RISK, VOL, BRDT (SENT). Anciens codes : ECO ouvre USEC, SURP ouvre ESI, POST ouvre la fiche instrument. Le terminal mesure et décrit ; il ne donne ni entrée, ni stop, ni objectif.</p>
+      <p className="t-dim">Raccourcis vers un onglet : INFL, EMPL, GROW, HOUS (USEC) ; LIQ, GLIQ, REC (USFIN) ; RISK, VOL, BRDT (SENT). Anciens codes : ECO ouvre USEC, SURP ouvre ESI, POST ouvre la fiche instrument. Le robot, le labo et les statistiques quant sont dans l&apos;app Quant (BOT, LABO ou QNT l&apos;ouvrent). Le terminal mesure et décrit ; il ne donne ni entrée, ni stop, ni objectif.</p>
     </div>
   )
 }

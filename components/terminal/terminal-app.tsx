@@ -3,6 +3,7 @@
 import { inOs, openApp } from "@/lib/os/bridge"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { FN, FUNCTIONS, groupsInOrder, parseCommand, SECTORS, suggest, type FnCode } from "@/lib/terminal/functions"
+import { suggereQuant, versQuant } from "@/lib/quant/vues"
 import { useTerminal, type LinkColor, type Panel } from "@/lib/terminal/store"
 import { isEquity, resolveSymbol, TICKER_STRIP } from "@/lib/terminal/symbols"
 import type { Quote } from "@/lib/terminal/market"
@@ -19,17 +20,15 @@ import { CurrencyPanel, RatePricingPanel, RateSpreadPanel } from "./panels-fxfun
 import { BiasHub, ThesisJournal, ThesisPanel } from "./panels-bias"
 import { HourPanel, ScanPanel } from "./panels-tech"
 import { MarketSentimentPanel, SurprisesPanel, UsEconomyPanel, UsFinancePanel } from "./panels-us"
-import { BotPanel } from "./panels-bot"
 import { MenuPanel, OverviewPanel } from "./panels-overview"
 import { WorldBondsPanel } from "./panels-bonds"
-import { BacktestPanel, QuantStatsPanel, RegressionPanel } from "./panels-quant"
-import { LabPanel } from "./panels-lab"
+import { DossierPanel, FairValuePanel, LevelsPanel, ScenarioPanel } from "./panels-expert"
 import { WeekPanel } from "./panels-week"
 import { DriversPanel } from "./panels-drivers"
 import { GprPanel, RegimePanel } from "./panels-macroadv"
-import { CorrPanel, IntradayPanel, SizePanel, TechPanel, WatchPanel, WorldPanel } from "./panels-market"
+import { IntradayPanel, SizePanel, TechPanel, WatchPanel, WorldPanel } from "./panels-market"
 import { Flash, Pct, PanelMetaCtx, prefetchApi, useApi, type PanelMeta } from "./ui"
-import { ChokepointsPanel, ConsensusPanel, CountryRiskPanel, FactorsPanel, MtfPanel, NowcastPanel, OptionsPanel, PairPanel, QuestionsPanel, RelStrengthPanel, VolBoardPanel } from "./panels-pro"
+import { ChokepointsPanel, ConsensusPanel, CountryRiskPanel, MtfPanel, NowcastPanel, OptionsPanel, QuestionsPanel, RelStrengthPanel, VolBoardPanel } from "./panels-pro"
 import { useGlossaryHover } from "./glossary"
 import { FnPicker, gridTemplate, KNOWN_SYMBOLS, PanelBoundary, SourcesDot, Splitters, SymbolInput } from "./chrome"
 
@@ -53,7 +52,6 @@ function PanelBody({ p, i, go, run }: { p: Panel; i: number; go: (s: string, fn?
     case "SECT": return <SectorPanel go={go} />
     case "WEI": return <WorldPanel go={go} />
     case "W": return <WatchPanel go={go} current={s} />
-    case "CORR": return <CorrPanel go={go} />
     case "GC": return <CurvePanel />
     case "COT": return <CotPanel go={go} />
     case "RISK": return <MarketSentimentPanel initial="risk" />
@@ -61,10 +59,10 @@ function PanelBody({ p, i, go, run }: { p: Panel; i: number; go: (s: string, fn?
     case "OV": return <OverviewPanel symbol={s} go={go} />
     case "MENU": return <MenuPanel group={p.arg ?? "Vue d'ensemble"} run={run} go={go} />
     case "WB": return <WorldBondsPanel go={go} />
-    case "QNT": return <QuantStatsPanel symbol={s} />
-    case "HRA": return <RegressionPanel symbol={s} />
-    case "BTST": return <BacktestPanel go={go} />
-    case "LAB": return <LabPanel />
+    case "DOSS": return <DossierPanel symbol={s} go={go} />
+    case "JV": return <FairValuePanel symbol={s} go={go} />
+    case "SCEN": return <ScenarioPanel go={go} />
+    case "NIV": return <LevelsPanel symbol={s} go={go} />
     case "WEEK": return <WeekPanel />
     case "DRV": return <DriversPanel />
     case "MKT": return <MarketBriefPanel go={go} />
@@ -76,7 +74,7 @@ function PanelBody({ p, i, go, run }: { p: Panel; i: number; go: (s: string, fn?
     case "USEC": return <UsEconomyPanel />
     case "USFIN": return <UsFinancePanel />
     case "INFL": return <UsEconomyPanel initial="inflation" />
-    case "LAB": return <UsEconomyPanel initial="labor" />
+    case "EMPL": return <UsEconomyPanel initial="labor" />
     case "GROW": return <UsEconomyPanel initial="growth" />
     case "HOUS": return <UsEconomyPanel initial="housing" />
     case "CRED": return <UsFinancePanel initial="credit" />
@@ -98,7 +96,6 @@ function PanelBody({ p, i, go, run }: { p: Panel; i: number; go: (s: string, fn?
     case "GLIQ": return <UsFinancePanel initial="gliq" />
     case "REGM": return <RegimePanel go={go} />
     case "GPR": return <GprPanel go={go} />
-    case "BOT": return <BotPanel />
     case "CSM": return <StrengthPanel go={go} />
     case "CMDT": return <CommoditiesPanel />
     case "GEO": return <GeoPanel go={go} />
@@ -114,14 +111,11 @@ function PanelBody({ p, i, go, run }: { p: Panel; i: number; go: (s: string, fn?
     case "STAT": return <StatusPanel />
     case "SMT": return <ToolFrame src="/dr-smt-tracker" title="Tracker SMT" />
     case "LIQM": return <ToolFrame src="/liquidity-map" title="Carte de liquidité" />
-    case "RSIM": return <ToolFrame src="/risk-simulator" title="Simulateur de risque" />
     case "ICT": return <ToolFrame src="/cheatsheet" title="Antisèche ICT/SMC" />
     case "AI": return <AiPanel symbol={s} />
     case "ALRT": return <AlertsPanel symbol={s} />
     case "OPT": return <OptionsPanel symbol={s} />
     case "VOLX": return <VolBoardPanel go={go} />
-    case "FACT": return <FactorsPanel go={go} />
-    case "PAIR": return <PairPanel go={go} />
     case "MTF": return <MtfPanel symbol={s} go={go} />
     case "RS": return <RelStrengthPanel symbol={s} />
     case "NOWC": return <NowcastPanel />
@@ -212,6 +206,7 @@ function NavBar({ run }: { run: (cmd: string) => void }) {
           </button>
         ))}
         <a className="t-btn" href="/journal" target="_blank" rel="noopener" title="Journal de trading (application à part)" onClick={(e) => { if (inOs()) { e.preventDefault(); openApp("journal", "/journal") } }}><b>JOURNAL</b> ↗</a>
+        <a className="t-btn" href="/quant" target="_blank" rel="noopener" title="Robot, labo, atelier et statistiques (application à part)" onClick={(e) => { if (inOs()) { e.preventDefault(); openApp("quant", "/quant") } }}><b>QUANT</b> ↗</a>
         {cur && cur.fn !== "MENU" && !favorites.includes(cur.fn) && <button className="t-btn t-fav-add" title="Ajouter l'écran du panneau actif aux favoris" onClick={() => setFavorites([...favorites, cur.fn])}>＋ {cur.fn}</button>}
       </div>
     </nav>
@@ -344,7 +339,7 @@ function useSetupWatcher(push: (m: string) => void) {
  * Préchargement pendant les temps morts : les écrans lents les plus utilisés sont demandés un par un après l'ouverture,
  * pour qu'ils s'affichent sans attente (le serveur garde aussi le résultat en cache).
  */
-const PREFETCH = ["mkt", "calendar", "wb", "wirp", "cb", "csm", "bias", "fxf?s=EURUSD", "ov?s=EURUSD", "ov?s=NAS100", "ov?s=XAUUSD"]
+const PREFETCH = ["mkt", "scen", "calendar", "wb", "wirp", "cb", "csm", "bias", "fxf?s=EURUSD", "ov?s=EURUSD", "ov?s=NAS100", "ov?s=XAUUSD"]
 function usePrefetch() {
   useEffect(() => {
     let stop = false
@@ -383,6 +378,9 @@ export function TerminalApp() {
   const run = useCallback((raw: string) => {
     // Le journal de trading vit dans son application : les anciennes commandes l'ouvrent dans un nouvel onglet
     if (JOURNAL_CMDS.has(raw.trim().toUpperCase())) { openApp("journal", "/journal", true); return }
+    // Robot, labo et statistiques quant : application à part (/quant)
+    const quant = versQuant(raw)
+    if (quant) { openApp("quant", quant, true); return }
     const c = parseCommand(raw)
     if (!c) { push(`Commande non reconnue : ${raw}. Tape HELP.`); return }
     const st = useTerminal.getState()
@@ -395,9 +393,9 @@ export function TerminalApp() {
     pushHistory(raw.trim().toUpperCase())
   }, [push, update, pushHistory])
 
-  const sugg = useMemo(() => (cmd ? suggest(cmd, KNOWN) : history.slice(0, 8).map((h) => ({ label: h, value: h, hint: "récent" }))), [cmd, history])
+  const sugg = useMemo(() => (cmd ? [...suggest(cmd, KNOWN), ...suggereQuant(cmd)].slice(0, 12) : history.slice(0, 8).map((h) => ({ label: h, value: h, hint: "récent" }))), [cmd, history])
 
-  // Lien direct : /terminal?go=BOT ou ?go=XAUUSD%20OPT ouvre l'écran dans le panneau actif ; ?ws=Volatilité ouvre un espace de travail.
+  // Lien direct : /terminal?go=CAL ou ?go=XAUUSD%20OPT ouvre l'écran dans le panneau actif ; ?ws=Volatilité ouvre un espace de travail.
   useEffect(() => {
     const q = new URLSearchParams(window.location.search)
     const go = q.get("go"), ws = q.get("ws")
@@ -433,7 +431,7 @@ export function TerminalApp() {
           <input
             ref={inputRef}
             value={cmd}
-            placeholder={`Panneau ${active + 1} : un symbole (NAS100) ouvre sa fiche · NAS100 GP 15M · XAUUSD QNT · WB · BOT · HELP`}
+            placeholder={`Panneau ${active + 1} : un symbole (NAS100) ouvre sa fiche · XAUUSD DOSS · NAS100 NIV · EURUSD JV · SCEN · HELP`}
             onChange={(e) => { setCmd(e.target.value.replace(/^\/+/, "")); setSel(-1) }}
             onFocus={() => setFocus(true)}
             onBlur={() => setTimeout(() => setFocus(false), 150)}

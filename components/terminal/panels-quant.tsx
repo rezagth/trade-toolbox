@@ -203,7 +203,7 @@ export function BacktestPanel({ go }: { go: Go }) {
               })}
             </tbody>
           </table>
-          <p className="t-dim">Écart en rouge : la règle fait nettement moins bien qu&apos;au backtest sur au moins 10 trades rejoués. Le détail des positions et l&apos;exécution sont dans BOT.</p>
+          <p className="t-dim">Écart en rouge : la règle fait nettement moins bien qu&apos;au backtest sur au moins 10 trades rejoués. Le détail des positions et l&apos;exécution sont dans Robot.</p>
         </>
       )}
     </div>

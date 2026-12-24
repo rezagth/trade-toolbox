@@ -3,7 +3,7 @@
  * d'ouvrir une autre app au lieu de naviguer. Hors du bureau, on navigue normalement.
  */
 export const OS_MESSAGE = "tradeos:open"
-export const OS_APPS = ["terminal", "orderflow", "journal", "ville", "reglages"] as const
+export const OS_APPS = ["terminal", "orderflow", "quant", "journal", "ville", "reglages"] as const
 export type OsAppId = (typeof OS_APPS)[number]
 
 /** true si la page tourne dans une fenêtre du bureau (iframe de même origine). */
@@ -13,7 +13,7 @@ export function inOs() {
 }
 
 export function openApp(id: OsAppId, url: string, newTab = false) {
-  if (inOs()) { window.parent.postMessage({ type: OS_MESSAGE, app: id }, window.location.origin); return }
+  if (inOs()) { window.parent.postMessage({ type: OS_MESSAGE, app: id, qs: new URL(url, window.location.origin).search }, window.location.origin); return }
   if (newTab) window.open(url, "_blank", "noopener")
   else window.location.href = url
 }

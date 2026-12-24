@@ -1,4 +1,5 @@
 import "server-only"
+import { getFairBoard } from "./expert"
 import { getAssetBias } from "./bias"
 import { kvGet, kvPut } from "./kv"
 import { mapLimit } from "./market"
@@ -73,12 +74,13 @@ const SLOW: Record<string, (arg: string) => Promise<unknown>> = {
   factors: () => getFactors(),
   pairscan: () => getPairScan(),
   geor: () => getCountryRisk(),
+  jvboard: () => getFairBoard(),
   chok: () => getChokepoints(),
   ivdaily: () => recordDailyIv(),
 }
 export type SlowName = keyof typeof SLOW
 const SLOW_RECENT = "views:slow:recent"
-const SLOW_DEFAULT = ["wb:", "world:", "regime:", "volboard:", "factors:", "pairscan:", "geor:", "chok:", "ivdaily:", "screener:all", "fscr:all", "ccy:USD", "ccy:EUR", "fxf:EURUSD", ...Object.keys(BIAS_GROUPS).map((g) => `mbias:${g}`)]
+const SLOW_DEFAULT = ["wb:", "world:", "regime:", "volboard:", "factors:", "pairscan:", "jvboard:", "geor:", "chok:", "ivdaily:", "screener:all", "fscr:all", "ccy:USD", "ccy:EUR", "fxf:EURUSD", ...Object.keys(BIAS_GROUPS).map((g) => `mbias:${g}`)]
 const H = 3_600_000
 
 /** Écran lent servi aussitôt depuis la base (calculé il y a moins de 24 h), rafraîchi en arrière-plan après 15 min. */

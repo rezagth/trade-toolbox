@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next"
 import "./terminal.css"
+import "./kit.css"
 
 export const metadata: Metadata = {
   title: "Terminal · Trade Toolbox",
