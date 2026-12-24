@@ -66,6 +66,17 @@ Présent dans le terminal, l'order flow, le journal et le bureau (Alt+T, ou `TRA
 
 Code : `lib/decision/` (calculs, serveur), `components/decision/`, `app/api/decision/`. Stocké dans `cacheEntry`, sans migration.
 
+## Et si ? (Journal)
+
+Rejoue tes trades fermés, ou tes backtests, avec d'autres règles : stop après N pertes, maximum par jour, stop du jour en R, pause, heures, un seul trade à la fois, risque réduit, perte plafonnée, et tout ce que tu veux enlever (jour, session, marché, setup, biais, order flow…).
+
+- Une règle ne connaît que ce qui était fermé avant l'entrée, et un trade évité ne compte plus pour la suite.
+- **Part du hasard** : les résultats sont mélangés entre les trades 400 fois et la règle rejouée. Sous 5 %, et avec un gain dans les deux moitiés de l'historique, l'écart est dit « net ».
+- **Cherche pour moi** : chaque règle essayée seule, avec correction du nombre d'essais.
+- Sans stop connu, 1 R vaut la perte moyenne du compte. On ne peut pas rejouer un autre stop ou une autre cible : le journal ne contient pas le chemin du prix.
+
+Code : `lib/journal/etsi.ts` (tests `etsi`), `components/journal/view-etsi.tsx`. Rien n'est écrit en base.
+
 ## Sources de données
 
 - **Cours** : Yahoo Finance, puis Twelve Data (`TWELVEDATA_API_KEY`, 8 appels par minute en offre gratuite), puis le dernier cache en base.

@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { BarChart3, Brain, CalendarDays, FlaskConical, Layers, LayoutDashboard, List, NotebookPen, Plus, Split, Upload, Wallet } from "lucide-react"
+import { BarChart3, Brain, CalendarDays, FlaskConical, GitCompare, Layers, LayoutDashboard, List, NotebookPen, Plus, Split, Upload, Wallet } from "lucide-react"
 import { enrich, type Row } from "@/lib/journal/analytics"
 import { openApp } from "@/lib/os/bridge"
 import { JournalCtx, postJson, Seg, useJournalData, type Account, type Trade } from "./ui"
@@ -15,6 +15,7 @@ import { PsyView } from "./view-psy"
 import { ReviewsView } from "./view-reviews"
 import { BacktestsView } from "./view-backtests"
 import { DecisionsView } from "./view-decisions"
+import { EtSiView } from "./view-etsi"
 import { BoutonTrade } from "@/components/decision/trade"
 
 export type ViewProps = { rows: Row[]; trades: Trade[]; account: Account | null; scope: string }
@@ -23,6 +24,7 @@ const VIEWS = {
   dashboard: { label: "Tableau de bord", icon: LayoutDashboard },
   trades: { label: "Trades", icon: List },
   decisions: { label: "Décisions", icon: Split },
+  etsi: { label: "Et si ?", icon: GitCompare },
   periodes: { label: "Calendrier et périodes", icon: CalendarDays },
   analyse: { label: "Analyse", icon: BarChart3 },
   setups: { label: "Setups", icon: Layers },
@@ -127,6 +129,7 @@ export function JournalApp() {
           {view === "dashboard" && <DashboardView {...props} go={go} />}
           {view === "trades" && <TradesView {...props} />}
           {view === "decisions" && <DecisionsView />}
+          {view === "etsi" && <EtSiView {...props} />}
           {view === "periodes" && <PeriodsView {...props} />}
           {view === "analyse" && <AnalysisView {...props} />}
           {view === "setups" && <SetupsView {...props} />}
