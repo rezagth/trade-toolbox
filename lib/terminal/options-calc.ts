@@ -170,6 +170,8 @@ export function analyzeChain(ch: Chain, now = Date.now()) {
   const pv = sum((o) => o.type === "P", "vol"), cv = sum((o) => o.type === "C", "vol")
   const po = sum((o) => o.type === "P", "oi"), co = sum((o) => o.type === "C", "oi")
   const gex = gammaExposure(ch.options, ch.spot, now)
+  // Échéances du jour et du lendemain : le gamma qui pèse sur la séance (app Order flow).
+  const gexCourt = gammaExposure(ch.options, ch.spot, now, 2)
   // Échéance mensuelle la plus proche (3e vendredi) pour le max pain, sinon la première.
   const monthly = exps.find((e) => { const d = new Date(`${e}T12:00:00Z`); return d.getUTCDay() === 5 && d.getUTCDate() >= 15 && d.getUTCDate() <= 21 }) ?? exps[0]
   return {
@@ -179,7 +181,7 @@ export function analyzeChain(ch: Chain, now = Date.now()) {
     smile: ref?.smile ?? [],
     slope: term.length >= 2 && ref ? (nearest(term, (t) => t.days - 90)?.atmIv ?? ref.atmIv) - (term[0].atmIv) : null,
     putCallVol: cv ? pv / cv : null, putCallOi: co ? po / co : null,
-    gex, maxPain: monthly ? { exp: monthly, strike: maxPain(ch.options, monthly) } : null,
+    gex, gexCourt, maxPain: monthly ? { exp: monthly, strike: maxPain(ch.options, monthly) } : null,
     count: ch.options.length,
   }
 }

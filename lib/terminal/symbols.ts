@@ -58,6 +58,11 @@ const KNOWN: Record<string, Omit<SymbolInfo, "symbol">> = {
   COFFEE: { name: "Café arabica", cls: "matiere", yahoo: "KC=F", base: 300, decimals: 2 },
   SUGAR: { name: "Sucre n° 11", cls: "matiere", yahoo: "SB=F", base: 20, decimals: 2 },
   COCOA: { name: "Cacao", cls: "matiere", yahoo: "CC=F", base: 8000, decimals: 0 },
+  // Contrats à terme du CME, pour leur volume réel (app Order flow)
+  GC: { name: "Or à terme (CME)", cls: "matiere", yahoo: "GC=F", base: 2650, decimals: 2 },
+  "6E": { name: "Euro à terme (CME)", cls: "matiere", yahoo: "6E=F", base: 1.05, decimals: 5 },
+  "6B": { name: "Livre à terme (CME)", cls: "matiere", yahoo: "6B=F", base: 1.27, decimals: 5 },
+  "6J": { name: "Yen à terme (CME)", cls: "matiere", yahoo: "6J=F", base: 0.0065, decimals: 7 },
   BTCUSD: { name: "Bitcoin", cls: "crypto", yahoo: "BTC-USD", twelve: "BTC/USD", base: 98000, decimals: 2 },
   ETHUSD: { name: "Ether", cls: "crypto", yahoo: "ETH-USD", twelve: "ETH/USD", base: 3600, decimals: 2 },
   SOLUSD: { name: "Solana", cls: "crypto", yahoo: "SOL-USD", twelve: "SOL/USD", base: 210, decimals: 2 },

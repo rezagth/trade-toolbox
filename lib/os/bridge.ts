@@ -3,7 +3,7 @@
  * d'ouvrir une autre app au lieu de naviguer. Hors du bureau, on navigue normalement.
  */
 export const OS_MESSAGE = "tradeos:open"
-export const OS_APPS = ["terminal", "journal", "ville", "reglages"] as const
+export const OS_APPS = ["terminal", "orderflow", "journal", "ville", "reglages"] as const
 export type OsAppId = (typeof OS_APPS)[number]
 
 /** true si la page tourne dans une fenêtre du bureau (iframe de même origine). */

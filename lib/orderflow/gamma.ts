@@ -1,0 +1,35 @@
+/** Gamma des options ramené au prix du marché suivi : murs, bascule, régime. */
+export type LigneGex = { k: number; call: number; put: number; net: number }
+export type OptionsApi = {
+  spot: number; asOf: string; origin?: string; proxy?: { cboe: string; label: string; inverse?: boolean }
+  gex: { total: number; callWall: number | null; putWall: number | null; flip: number | null; strikes: LigneGex[] }
+  gexCourt?: OptionsApi["gex"]; maxPain?: { exp: string; strike: number | null } | null; iv30?: number | null
+  next?: { exp: string; days: number; movePct: number | null } | null
+}
+export type Gamma = {
+  asOf: number; ref: number; source: string; etiquette: string; total: number; court: number | null
+  murHaut: number | null; murBas: number | null; bascule: number | null; douleur: number | null
+  /** Amplitude attendue par les options jusqu'à la prochaine échéance. */
+  attendu: { bas: number; haut: number; exp: string } | null
+  lignes: { p: number; net: number; call: number; put: number }[]; lignesCourt: { p: number; net: number }[]
+}
+
+/**
+ * `ref` : prix du marché suivi à l'heure du relevé des options. Les prix d'exercice (indice ou ETF) sont mis à la même échelle.
+ * Pour un ETF de sens inverse (yen), un mur de calls du dessus devient un mur du dessous : les côtés sont échangés.
+ */
+export function gammaSurPrix(o: OptionsApi, ref: number): Gamma | null {
+  if (!(o.spot > 0) || !(ref > 0) || !o.gex) return null
+  const inv = !!o.proxy?.inverse, f = (k: number | null | undefined) => (k == null || !(k > 0) ? null : inv ? (ref * o.spot) / k : (ref * k) / o.spot)
+  const L = (g: LigneGex[]) => g.map((s) => ({ p: f(s.k)!, net: s.net, call: s.call, put: s.put })).sort((a, b) => a.p - b.p)
+  const m = o.next?.movePct
+  return {
+    asOf: Date.parse(o.asOf), ref, source: o.origin ?? "Yahoo", etiquette: o.proxy?.label ?? "options", total: o.gex.total, court: o.gexCourt?.total ?? null,
+    murHaut: f(inv ? o.gex.putWall : o.gex.callWall), murBas: f(inv ? o.gex.callWall : o.gex.putWall), bascule: f(o.gex.flip), douleur: f(o.maxPain?.strike),
+    attendu: m && o.next ? { bas: ref * (1 - m), haut: ref * (1 + m), exp: o.next.exp } : null,
+    lignes: L(o.gex.strikes), lignesCourt: L(o.gexCourt?.strikes ?? []).map(({ p, net }) => ({ p, net })),
+  }
+}
+
+/** Le signe du gamma au moment du relevé, inversé si le prix a traversé la bascule depuis. */
+export const regime = (g: Gamma, prix: number): "freine" | "accelere" => ((g.total >= 0) === (g.bascule == null || prix >= g.bascule === g.ref >= g.bascule) ? "freine" : "accelere")

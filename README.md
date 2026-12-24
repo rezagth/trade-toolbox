@@ -30,6 +30,16 @@ L'adresse `/` ouvre directement le terminal : les anciennes pages (tableau de bo
 
 **Reprendre ses données** : `JRNL` › Importer › Depuis Atlas (bouton « Envoyer au terminal » d'Atlas Journal, à refaire quand on veut, sans doublon) ; `SETP` › « Reprendre mes anciens playbooks et notes » pour les playbooks et le journal quotidien de l'ancienne version.
 
+## Order Flow (`/orderflow`)
+
+Lecture de l'order flow en direct sur les indices, l'or et le forex : footprint, carnet, heatmap de liquidité, delta et CVD, profil de volume, gamma des options, points de liquidité, absorption, icebergs, acteurs. **Aucun ordre n'est envoyé.**
+
+- **Flux en direct** : ouverts par le navigateur, gratuits et sans clé : Hyperliquid (perpétuels indices, or, devises), Binance (XAUUSDT, EURUSDT), Bybit (XAUUSDT), Kraken (devises au comptant). Le volume est réel, mais c'est celui de ces places, pas celui du CME.
+- **Volume du CME** : bougies d'une minute des contrats à terme (Yahoo, différées), route `/api/orderflow`.
+- **Gamma** : chaînes d'options du terminal (`/api/terminal/data/options`), ramenées au prix du marché suivi.
+- **Mémoire** : footprint (5 jours) et signaux (120 jours) restent dans le navigateur (IndexedDB). Le détail n'existe que pour les moments où l'app était ouverte.
+- **Code** : calculs purs et moteur dans `lib/orderflow` (testés dans `tests/orderflow.test.ts`), écran dans `components/orderflow`.
+
 ## Sources de données
 
 - **Cours** : Yahoo Finance, puis Twelve Data (`TWELVEDATA_API_KEY`, 8 appels par minute en offre gratuite), puis le dernier cache en base.
