@@ -1,0 +1,25 @@
+# Passage du soir du robot, sans Vercel. À copier dans .github/workflows/robot.yml
+# Secret à créer : TERMINAL_ENV (contenu du fichier de variables du terminal).
+# Fenêtre du robot : de 55 min à 8 h après la clôture de New York. Le second passage sert si GitHub saute le premier ;
+# un verrou en base empêche tout double passage. Les signaux du vendredi sont exécutés le dimanche soir.
+name: robot
+on:
+  schedule:
+    - cron: "17 23 * * 0-4"
+    - cron: "17 1 * * 1-5"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: { group: robot, cancel-in-progress: false }
+jobs:
+  soir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install -g pnpm@10 && pnpm install --frozen-lockfile && pnpm run build
+      - run: bash serveur/robot.sh
+        env:
+          TERMINAL_ENV: ${{ secrets.TERMINAL_ENV }}
