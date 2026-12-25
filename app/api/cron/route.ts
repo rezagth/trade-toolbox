@@ -14,6 +14,8 @@ import { runStocksExecution } from "@/lib/terminal/exec-stocks"
 import { monthlyReview, snapshotEquity } from "@/lib/terminal/investor"
 import { runWatch, weeklyReport } from "@/lib/terminal/watch"
 import { runShadow } from "@/lib/terminal/shadow"
+import { CLE_COMPLET, passageComplet } from "@/lib/terminal/cron-calc"
+import { kvGet, kvPut } from "@/lib/terminal/kv"
 
 export const dynamic = "force-dynamic"
 export const maxDuration = 300
@@ -33,9 +35,12 @@ export async function GET(req: Request) {
   const task = new URL(req.url).searchParams.get("task") ?? "alerts"
   if (task === "alerts") {
     const t0 = Date.now()
+    // Recalcul de tous les écrans : trois fois par jour au plus (voir cron-calc). Alertes et robot passent à chaque fois.
+    const complet = passageComplet((await kvGet<{ at: number }>(CLE_COMPLET))?.at, t0)
+    if (complet) await kvPut(CLE_COMPLET, { at: t0 }).catch(() => null)
     // Le tableau des biais forex est recalculé d'abord : l'archivage des biais et les fiches s'en servent.
-    const fxBias = await warmBiasRows()
-    const [fired, , snap, bot, views] = await Promise.all([checkAlerts(), archiveCalendar().catch(() => null), snapshotAllBias().catch(() => null), snapshotBot().catch(() => null), warmViews().catch(() => null)])
+    const fxBias = complet ? await warmBiasRows() : null
+    const [fired, , snap, bot, views] = await Promise.all([checkAlerts(), archiveCalendar().catch(() => null), complet ? snapshotAllBias().catch(() => null) : null, snapshotBot().catch(() => null), complet ? warmViews().catch(() => null) : null])
     // Test sans argent n° 2 (IBS sur actions US) : signaux du dernier soir figés une fois par jour
     const stocks = await snapshotStocks().catch((e: Error) => ({ error: e.message }))
     // Exécution du robot sur le compte démo (ne fait rien hors de la fenêtre du soir, ni deux fois le même soir).
@@ -51,8 +56,8 @@ export async function GET(req: Request) {
     // Contrôle de la source de prix : signaux recalculés sur les prix de Capital.com, sans ordre (après l'exécution).
     const shadow = await runShadow().catch((e: Error) => ({ error: e.message }))
     // Écrans lents (obligations, screeners, biais par groupe, fiches devise…) recalculés après la réponse.
-    after(() => warmSlowViews(Math.max(30_000, 270_000 - (Date.now() - t0))).then(() => undefined, () => undefined))
-    return NextResponse.json({ ok: true, fired: fired.length, telegram: telegramReady(), biasRecorded: snap?.recorded ?? null, bot, stocks, views: views && { ...views, fxBias }, exec, execStocks, equity, review, watch, weekly, shadow })
+    if (complet) after(() => warmSlowViews(Math.max(30_000, 270_000 - (Date.now() - t0))).then(() => undefined, () => undefined))
+    return NextResponse.json({ ok: true, complet, fired: fired.length, telegram: telegramReady(), biasRecorded: snap?.recorded ?? null, bot, stocks, views: views && { ...views, fxBias }, exec, execStocks, equity, review, watch, weekly, shadow })
   }
   // Ancienne tâche des alertes de setup (cron-job.org) : retirée avec les signaux ; répond sans erreur pour ne pas alerter le planificateur.
   if (task === "setup") return NextResponse.json({ ok: true, retired: "Les alertes de setup ont été retirées : cette tâche peut être supprimée du planificateur." })

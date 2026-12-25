@@ -13,7 +13,7 @@ export function AccueilInvest({ ouvre }: { ouvre: (id: OsAppId, suite?: string) 
   const [d, setD] = useState<Donnees | "err" | null>(null)
   useEffect(() => {
     const lit = () => fetch("/api/invest", { cache: "no-store" }).then((r) => { if (!r.ok) throw new Error(); return r.json() }).then(setD).catch(() => setD((x) => (x && x !== "err" ? x : "err")))
-    void lit(); const i = setInterval(() => { if (document.visibilityState === "visible") void lit() }, 30_000); return () => clearInterval(i)
+    void lit(); const i = setInterval(() => { if (document.visibilityState === "visible") void lit() }, 5 * 60_000); window.addEventListener("focus", lit); return () => { clearInterval(i); window.removeEventListener("focus", lit) }
   }, [])
   const ok = d && d !== "err" ? d : null, p = ok && depuisProjets(ok.bien, ok.cible), b = ok && p && bilan([...ok.actif, ...p.actifs], [...ok.dette, ...p.dettes], [...ok.flux, ...p.flux], { ...reglagesDefaut, ...ok.reglages[0] })
   const suite = ok ? [...ok.cible.filter((c) => (c.action || c.echeance) && c.etape !== "ecartee").map((c) => ({ cle: c.id, app: "rachat" as const, nom: c.nom, quoi: c.action, quand: c.echeance })), ...ok.bien.filter((x) => x.statut === "etude" || x.statut === "visite" || x.statut === "offre").map((x) => ({ cle: x.id, app: "immobilier" as const, nom: x.nom, quoi: x.statut === "offre" ? "offre en attente" : x.statut === "visite" ? "décider d'une offre" : "à visiter", quand: "" }))].sort((x, y) => (x.quand || "9").localeCompare(y.quand || "9")).slice(0, 6) : []
