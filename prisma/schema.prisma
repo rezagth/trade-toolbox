@@ -1,5 +1,7 @@
 generator client {
   provider = "prisma-client-js"
+  // Netlify construit et exécute sur deux systèmes différents : il faut les deux moteurs
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
 }
 
 datasource db {

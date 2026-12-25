@@ -1,0 +1,12 @@
+# Terminal sur Netlify. Chaque mise en ligne consomme une part du quota gratuit, partagé avec infracyb.fr :
+# un envoi sur GitHub n'est donc mis en ligne que si son message contient [en ligne].
+[build]
+  command = "pnpm run build"
+  publish = ".next"
+  ignore = "! git log -1 --pretty=%B | grep -qF '[en ligne]'"
+
+[build.environment]
+  NODE_VERSION = "22"
+  NEXT_TELEMETRY_DISABLED = "1"
+  # Réglages sans secret, dont la valeur apparaît normalement dans le code
+  SECRETS_SCAN_OMIT_KEYS = "CAPITAL_ENV,CAPITAL_GUARANTEED_STOP,LAB_GITHUB_REPO,LAB_GITHUB_REF,SEC_USER_AGENT,TWELVEDATA_PER_MIN,ALLOW_REGISTRATION,APP_URL"
