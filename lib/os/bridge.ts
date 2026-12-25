@@ -3,8 +3,11 @@
  * d'ouvrir une autre app au lieu de naviguer. Hors du bureau, on navigue normalement.
  */
 export const OS_MESSAGE = "tradeos:open"
-export const OS_APPS = ["terminal", "orderflow", "quant", "journal", "ville", "reglages"] as const
+export const OS_APPS = ["terminal", "orderflow", "quant", "journal", "rachat", "immobilier", "patrimoine", "ville", "reglages"] as const
 export type OsAppId = (typeof OS_APPS)[number]
+/** Le rail et l'accueil montrent un pôle à la fois ; les apps sans pôle sont dans les deux. */
+export const POLES = { trading: "Trading", investir: "Investir" } as const
+export type Pole = keyof typeof POLES
 
 /** true si la page tourne dans une fenêtre du bureau (iframe de même origine). */
 export function inOs() {

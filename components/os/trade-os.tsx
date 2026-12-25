@@ -1,21 +1,24 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent, type ReactNode } from "react"
-import { Building2, ChartCandlestick, House, Lock, Search, Settings, Sigma, SquareTerminal, TrendingUp } from "lucide-react"
+import { Building2, ChartCandlestick, Handshake, House, KeyRound, Landmark, Lock, Search, Settings, Sigma, SquareTerminal, TrendingUp, Wallet } from "lucide-react"
 import { Accueil } from "./accueil"
 import { VUES } from "@/lib/quant/vues"
 import { FUNCTIONS } from "@/lib/terminal/functions"
-import { fond, readOsMessage, readWall, WALL_KEY, WALLPAPERS, type OsAppId, type WallId } from "@/lib/os/bridge"
+import { fond, POLES, readOsMessage, readWall, WALL_KEY, WALLPAPERS, type OsAppId, type Pole, type WallId } from "@/lib/os/bridge"
 
 // ─── Apps ────────────────────────────────────────────────────────────────────
-type AppDef = { id: OsAppId; name: string; url: string | null; hint: string; tile: CSSProperties; fg: string; icon: (s: number) => ReactNode; geo: [number, number, number, number] }
+type AppDef = { id: OsAppId; name: string; url: string | null; hint: string; tile: CSSProperties; fg: string; icon: (s: number) => ReactNode; geo: [number, number, number, number]; pole?: Pole }
 
 /** Registre des apps du bureau : en ajouter une = une entrée ici (et son id dans lib/os/bridge.ts). */
 const APPS: AppDef[] = [
-  { id: "terminal", name: "Terminal", url: "/terminal", hint: "Analyse fondamentale et technique : dossiers, juste valeur, scénarios, niveaux", tile: { background: "#0b0b0b", border: "1px solid rgba(255,176,0,.35)" }, fg: "#ffb000", icon: (s) => <SquareTerminal size={s} strokeWidth={1.7} />, geo: [110, 52, 1180, 720] },
-  { id: "orderflow", name: "Order Flow", url: "/orderflow", hint: "Footprint, carnet, heatmap, CVD, gamma, absorption, liquidité", tile: { background: "#0b1826", border: "1px solid rgba(90,169,255,.45)" }, fg: "#5aa9ff", icon: (s) => <ChartCandlestick size={s} strokeWidth={1.7} />, geo: [60, 44, 1360, 800] },
-  { id: "quant", name: "Quant", url: "/quant", hint: "Robot, labo, atelier de backtest, portefeuille, risque, statistiques", tile: { background: "#1a1430", border: "1px solid rgba(179,157,255,.45)" }, fg: "#b39dff", icon: (s) => <Sigma size={s} strokeWidth={1.8} />, geo: [80, 48, 1280, 760] },
-  { id: "journal", name: "Journal", url: "/journal", hint: "Trades, analyses, setups, backtests", tile: { background: "#0f2a1e", border: "1px solid rgba(47,212,138,.4)" }, fg: "#2fd48a", icon: (s) => <TrendingUp size={s} strokeWidth={1.8} />, geo: [190, 72, 1220, 740] },
+  { id: "terminal", name: "Terminal", url: "/terminal", hint: "Analyse fondamentale et technique : dossiers, juste valeur, scénarios, niveaux", tile: { background: "#0b0b0b", border: "1px solid rgba(255,176,0,.35)" }, fg: "#ffb000", icon: (s) => <SquareTerminal size={s} strokeWidth={1.7} />, geo: [110, 52, 1180, 720], pole: "trading" },
+  { id: "orderflow", name: "Order Flow", url: "/orderflow", hint: "Footprint, carnet, heatmap, CVD, gamma, absorption, liquidité", tile: { background: "#0b1826", border: "1px solid rgba(90,169,255,.45)" }, fg: "#5aa9ff", icon: (s) => <ChartCandlestick size={s} strokeWidth={1.7} />, geo: [60, 44, 1360, 800], pole: "trading" },
+  { id: "quant", name: "Quant", url: "/quant", hint: "Robot, labo, atelier de backtest, portefeuille, risque, statistiques", tile: { background: "#1a1430", border: "1px solid rgba(179,157,255,.45)" }, fg: "#b39dff", icon: (s) => <Sigma size={s} strokeWidth={1.8} />, geo: [80, 48, 1280, 760], pole: "trading" },
+  { id: "journal", name: "Journal", url: "/journal", hint: "Trades, analyses, setups, backtests", tile: { background: "#0f2a1e", border: "1px solid rgba(47,212,138,.4)" }, fg: "#2fd48a", icon: (s) => <TrendingUp size={s} strokeWidth={1.8} />, geo: [190, 72, 1220, 740], pole: "trading" },
+  { id: "rachat", name: "Rachat", url: "/invest/rachat", hint: "Trouver une entreprise à reprendre, l'évaluer, monter le financement", tile: { background: "#2a1a12", border: "1px solid rgba(239,158,108,.45)" }, fg: "#ef9e6c", icon: (s) => <Handshake size={s} strokeWidth={1.7} />, geo: [120, 40, 1300, 800], pole: "investir" },
+  { id: "immobilier", name: "Immobilier", url: "/invest/immobilier", hint: "Prix du quartier, loyer, rendement et prix à proposer", tile: { background: "#2a2210", border: "1px solid rgba(240,195,108,.45)" }, fg: "#f0c36c", icon: (s) => <KeyRound size={s} strokeWidth={1.7} />, geo: [140, 48, 1300, 800], pole: "investir" },
+  { id: "patrimoine", name: "Patrimoine", url: "/invest/patrimoine", hint: "Ce que tu as, ce que tu peux investir, et où", tile: { background: "#0f2a22", border: "1px solid rgba(95,220,174,.45)" }, fg: "#5fdcae", icon: (s) => <Wallet size={s} strokeWidth={1.7} />, geo: [160, 56, 1260, 780], pole: "investir" },
   { id: "ville", name: "Ville", url: "/ville.html", hint: "Ton hedge fund en 3D : équipe, salle de marché, bâtiments", tile: { background: "#1b2438", border: "1px solid rgba(110,168,255,.45)" }, fg: "#6ea8ff", icon: (s) => <Building2 size={s} strokeWidth={1.7} />, geo: [150, 60, 1240, 740] },
   { id: "reglages", name: "Réglages", url: null, hint: "Fond d'écran, démarrage, session", tile: { background: "#2a2e36", border: "1px solid rgba(255,255,255,.18)" }, fg: "#dfe3ea", icon: (s) => <Settings size={s} strokeWidth={1.7} />, geo: [420, 130, 560, 460] },
 ]
@@ -25,7 +28,7 @@ type Win = { id: OsAppId; x: number; y: number; w: number; h: number; z: number;
 type Saved = { wins: Win[]; reopen: boolean }
 /** Garde une fenêtre dans l'écran, à droite du rail. */
 function ajuste(w: Win): Win { const W = window.innerWidth, H = window.innerHeight, l = Math.min(w.w, W - RAIL - 12), h = Math.min(w.h, H - 24); return { ...w, w: l, h, x: Math.max(RAIL, Math.min(w.x, W - l - 12)), y: Math.max(12, Math.min(w.y, H - h - 12)) } }
-const STATE_KEY = "tradeos-v1"
+const STATE_KEY = "tradeos-v1", POLE_KEY = "tradeos-pole"
 /** Largeur réservée au rail des apps, à gauche : les fenêtres ne le recouvrent jamais. */
 const RAIL = 92
 /** Marchés et écrans du journal (adresse #…) proposés par la recherche. */
@@ -47,6 +50,7 @@ export function TradeOS({ nom }: { nom: string | null }) {
   const [q, setQ] = useState("")
   const [sel, setSel] = useState(0)
   const [mobile, setMobile] = useState(false)
+  const [pole, setPole] = useState<Pole>("trading")
   const topZ = useRef(10)
   const winsRef = useRef(wins)
   winsRef.current = wins
@@ -54,7 +58,7 @@ export function TradeOS({ nom }: { nom: string | null }) {
   // Démarrage : fond d'écran, fenêtres de la dernière visite, taille de l'écran
   useEffect(() => {
     const saved = store.get<Saved>(STATE_KEY, { wins: [], reopen: true })
-    setWall(readWall()); setReopen(saved.reopen !== false)
+    setPole(store.get<Pole>(POLE_KEY, "trading") === "investir" ? "investir" : "trading"); setWall(readWall()); setReopen(saved.reopen !== false)
     const valid = (saved.wins ?? []).filter((w) => APP[w.id])
     if (saved.reopen !== false) { setWins(valid.map((w) => ajuste(w))); topZ.current = Math.max(10, ...valid.map((w) => w.z)) }
     const size = () => { setMobile(window.innerWidth < 760) }
@@ -65,13 +69,14 @@ export function TradeOS({ nom }: { nom: string | null }) {
   }, [])
   useEffect(() => { if (ready) store.set(STATE_KEY, { wins, reopen } satisfies Saved) }, [wins, reopen, ready])
   useEffect(() => { if (ready) store.set(WALL_KEY, wall) }, [wall, ready])
+  useEffect(() => { if (ready) store.set(POLE_KEY, pole) }, [pole, ready])
 
   const focus = useCallback((id: OsAppId) => {
     setWins((ws) => { const cur = ws.find((w) => w.id === id); if (!cur || (cur.z === topZ.current && !cur.min)) return ws; topZ.current += 1; return ws.map((w) => (w.id === id ? { ...w, z: topZ.current, min: false } : w)) })
   }, [])
 
   const open = useCallback((id: OsAppId, qs?: string) => {
-    setSpot(false); setQ("")
+    setSpot(false); setQ(""); if (APP[id].pole) setPole(APP[id].pole)
     if (window.innerWidth < 760) { const u = APP[id].url; if (u) window.location.href = u + (qs ?? ""); return }
     setWins((ws) => {
       topZ.current += 1
@@ -135,6 +140,7 @@ export function TradeOS({ nom }: { nom: string | null }) {
 
   const lock = async () => { await fetch("/api/auth/logout", { method: "POST" }).catch(() => null); window.location.href = "/login" }
 
+  const duPole = APPS.filter((a) => !a.pole || a.pole === pole)
   const visible = wins.filter((w) => !w.min)
   const front = visible.reduce<Win | null>((a, w) => (!a || w.z > a.z ? w : a), null)
   // Apps, puis écrans du journal, de Quant et du terminal, puis symboles
@@ -156,7 +162,7 @@ export function TradeOS({ nom }: { nom: string | null }) {
         <path d="M0 720 C200 700 300 760 480 700 S760 600 920 640 S1180 520 1320 560 S1420 500 1440 505" fill="none" stroke={wp.line} strokeOpacity=".45" strokeWidth="1.5" />
       </svg>}
 
-      <Accueil now={now} nom={nom} mobile={mobile} ouvre={va} cherche={() => { setSpot(true); setQ(""); setSel(0) }} verrouille={lock} apps={APPS.filter((a) => a.id !== "reglages" || !mobile).map((a) => ({ id: a.id, nom: a.name, icone: a.icon(27), couleur: a.fg }))} />
+      <Accueil now={now} nom={nom} mobile={mobile} ouvre={va} cherche={() => { setSpot(true); setQ(""); setSel(0) }} verrouille={lock} pole={pole} changePole={setPole} apps={duPole.filter((a) => a.id !== "reglages" || !mobile).map((a) => ({ id: a.id, nom: a.name, icone: a.icon(27), couleur: a.fg }))} />
       {!mobile && (<>
         {wins.map((w) => {
           const a = APP[w.id]
@@ -178,7 +184,9 @@ export function TradeOS({ nom }: { nom: string | null }) {
 
         <nav className="os-dock" aria-label="Apps">
           <button aria-label="Accueil" title="Accueil" data-on={front ? "0" : "1"} onClick={accueil}><House size={23} strokeWidth={1.7} /><span className="tip">Accueil</span></button>
-          {APPS.map((a) => {
+          <button aria-label={`Passer au pôle ${POLES[pole === "trading" ? "investir" : "trading"]}`} onClick={() => setPole(pole === "trading" ? "investir" : "trading")} className="pole" data-p={pole}>{pole === "trading" ? <TrendingUp size={19} strokeWidth={1.9} /> : <Landmark size={19} strokeWidth={1.9} />}<span className="tip">Pôle {POLES[pole]} : passer à {POLES[pole === "trading" ? "investir" : "trading"]}</span></button>
+          <hr />
+          {duPole.map((a) => {
             const running = wins.some((w) => w.id === a.id)
             return <button key={a.id} aria-label={`${running ? "Afficher" : "Ouvrir"} ${a.name}`} data-on={front?.id === a.id ? "1" : "0"} onClick={() => { const w = wins.find((x) => x.id === a.id); if (w && front?.id === a.id && !w.min) patch(a.id, { min: true }); else open(a.id) }} style={{ "--ico": a.fg } as CSSProperties}>{a.icon(23)}<span className="tip">{a.name}</span>{running && <i className="dot" />}</button>
           })}

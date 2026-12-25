@@ -7,7 +7,8 @@ import { BoutonTrade, useDecisions } from "@/components/decision/trade"
 import type { Frein, Reglages } from "@/lib/decision/calc"
 import { enrich, summarize, type JTrade, type Row } from "@/lib/journal/analytics"
 import { bilanParcours, type Cpt, type Parcours, type Regles, type Trd } from "@/lib/journal/parcours"
-import type { OsAppId } from "@/lib/os/bridge"
+import { POLES, type OsAppId, type Pole } from "@/lib/os/bridge"
+import { AccueilInvest } from "./accueil-invest"
 
 const lit = <T,>(k: string, d: T): T => { try { const v = localStorage.getItem(k); return v ? (JSON.parse(v) as T) : d } catch { return d } }
 const pose = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* stockage indisponible */ } }
@@ -46,8 +47,8 @@ function useDonnees() {
   return { trades, annonces, frein, route }
 }
 
-const Carte = ({ titre, droite, children, c }: { titre: ReactNode; droite?: ReactNode; children: ReactNode; c: string }) => <section className={`ac-carte ${c}`}><header><h2>{titre}</h2>{droite}</header>{children}</section>
-const Vide = ({ children }: { children: ReactNode }) => <p className="ac-vide">{children}</p>
+export const Carte = ({ titre, droite, children, c }: { titre: ReactNode; droite?: ReactNode; children: ReactNode; c: string }) => <section className={`ac-carte ${c}`}><header><h2>{titre}</h2>{droite}</header>{children}</section>
+export const Vide = ({ children }: { children: ReactNode }) => <p className="ac-vide">{children}</p>
 
 // ─── À faire : liste personnelle, décochée chaque matin ──────────────────────
 type Tache = { id: string; t: string; f: string | null }
@@ -103,12 +104,13 @@ function Concentration() {
 
 // ─── Accueil ─────────────────────────────────────────────────────────────────
 export type Acces = { id: OsAppId; nom: string; icone: ReactNode; couleur: string }
-export function Accueil({ now, nom, apps, ouvre, cherche, verrouille, mobile }: { now: number; nom: string | null; apps: Acces[]; ouvre: (id: OsAppId, suite?: string) => void; cherche: () => void; verrouille: () => void; mobile: boolean }) {
+export function Accueil({ now, nom, apps, ouvre, cherche, verrouille, mobile, pole, changePole }: { pole: Pole; changePole: (p: Pole) => void; now: number; nom: string | null; apps: Acces[]; ouvre: (id: OsAppId, suite?: string) => void; cherche: () => void; verrouille: () => void; mobile: boolean }) {
   const { trades, annonces, frein, route } = useDonnees(), P = places(now), on = P.filter((p) => p.on), proche = [...(on.length ? on : P)].sort((a, b) => a.dans - b.dans)[0], h = +heure(now).slice(0, 2)
   const F = frein && frein !== "err" ? frein : null, T = trades && trades !== "err" ? trades : null, regle = T?.regles.length ? T.regles[Math.floor(now / 864e5) % T.regles.length] : F ? `Stop après ${F.reglages.pertes} pertes d'affilée, ${F.reglages.maxJour} trades maximum par jour.` : null
   const etape = useMemo(() => { if (!route || !trades || trades === "err") return null; const b = bilanParcours(route.parcours, trades.comptes, trades.tous, route.regles, Date.now()); return { ...b.etapes[b.actuelle], rang: b.actuelle + 1, sur: b.etapes.length } }, [route, trades])
   const jauge = (n: number, max: number) => <span className="ac-jauge">{Array.from({ length: Math.min(max, 12) }, (_, i) => <i key={i} data-on={i < n ? "1" : "0"} />)}</span>
-  const tuiles: { cle: string; nom: string; icone: ReactNode; couleur: string; f: () => void }[] = [...apps.map((a) => ({ cle: a.id, nom: a.nom, icone: a.icone, couleur: a.couleur, f: () => ouvre(a.id) })), { cle: "dec", nom: "Décisions", icone: <Split size={27} strokeWidth={1.7} />, couleur: "#f29bb4", f: () => ouvre("journal", "#decisions") }, { cle: "bt", nom: "Backtests", icone: <FlaskConical size={27} strokeWidth={1.7} />, couleur: "#c7a8ff", f: () => ouvre("journal", "#backtests") }]
+  const tuiles: { cle: string; nom: string; icone: ReactNode; couleur: string; f: () => void }[] = [...apps.map((a) => ({ cle: a.id, nom: a.nom, icone: a.icone, couleur: a.couleur, f: () => ouvre(a.id) })), ...(pole === "investir" ? [] : [{ cle: "dec", nom: "Décisions", icone: <Split size={27} strokeWidth={1.7} />, couleur: "#f29bb4", f: () => ouvre("journal", "#decisions") }, { cle: "bt", nom: "Backtests", icone: <FlaskConical size={27} strokeWidth={1.7} />, couleur: "#c7a8ff", f: () => ouvre("journal", "#backtests") }])]
+  const choix = <div className="ac-pole" role="group" aria-label="Pôle">{(Object.keys(POLES) as Pole[]).map((p) => <button key={p} aria-pressed={pole === p} onClick={() => changePole(p)}>{POLES[p]}</button>)}</div>
   return (
     <div className="ac" data-mobile={mobile ? "1" : "0"}>
       <div className="ac-haut">
@@ -127,11 +129,16 @@ export function Accueil({ now, nom, apps, ouvre, cherche, verrouille, mobile }: 
         <div><b>{on.length ? on.map((p) => p.nom).join(" et ") : "Marchés fermés"}</b><span>{on.length ? `${on.length > 1 ? `${proche.nom} ferme` : "ferme"} dans ${dure(proche.dans)}` : `${proche.nom} ouvre dans ${dure(proche.dans)}`}</span><small>{P.map((p) => <em key={p.nom} data-on={p.on ? "1" : "0"}>{p.nom}</em>)}</small></div>
       </section>
 
-      <div className="ac-grille">
+      {pole === "investir" ? <div className="ac-grille ac-inv">
+        <Carte c="ac-acces" titre="Accès rapide" droite={choix}><div className="ac-tuiles">{tuiles.map((t) => <button key={t.cle} onClick={t.f}><span style={{ color: t.couleur }}>{t.icone}</span>{t.nom}</button>)}</div></Carte>
+        <AccueilInvest ouvre={ouvre} />
+        <AFaire />
+        <Notes />
+      </div> : <div className="ac-grille">
         <Carte c="ac-annonces" titre="Prochaines annonces" droite={<button className="ac-b" onClick={() => ouvre("terminal", "?go=CAL")}>Calendrier</button>}>
           <div className="ac-pile">{annonces === null ? <Vide>Chargement…</Vide> : annonces === "err" ? <Vide><CloudOff size={15} /> Calendrier indisponible pour l&apos;instant.</Vide> : !annonces.length ? <Vide>Rien d&apos;important à venir.</Vide> : annonces.map((e) => <button key={e.id} className="ac-ligne" onClick={() => ouvre("terminal", "?go=CAL")} title={`${e.event} · impact ${e.impact === "high" ? "fort" : "moyen"}`}><i className="ac-dev" data-fort={e.impact === "high" ? "1" : "0"}>{e.currency}</i><span>{e.event}</span><small>{jourP(e.at) === jourP(now) ? heure(e.at) : new Date(e.at).toLocaleString("fr-FR", { weekday: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" })}</small><ChevronRight size={15} /></button>)}</div>
         </Carte>
-        <Carte c="ac-acces" titre="Accès rapide"><div className="ac-tuiles">{tuiles.map((t) => <button key={t.cle} onClick={t.f}><span style={{ color: t.couleur }}>{t.icone}</span>{t.nom}</button>)}</div></Carte>
+        <Carte c="ac-acces" titre="Accès rapide" droite={choix}><div className="ac-tuiles">{tuiles.map((t) => <button key={t.cle} onClick={t.f}><span style={{ color: t.couleur }}>{t.icone}</span>{t.nom}</button>)}</div></Carte>
         <AFaire />
         <Concentration />
         <Notes />
@@ -143,11 +150,11 @@ export function Accueil({ now, nom, apps, ouvre, cherche, verrouille, mobile }: 
         <Carte c="ac-trades" titre="Derniers trades" droite={<button className="ac-b" onClick={() => ouvre("journal", "#trades")}>Tout voir</button>}>
           <div className="ac-pile">{trades === null ? <Vide>Chargement…</Vide> : trades === "err" ? <Vide>Journal indisponible pour l&apos;instant.</Vide> : !trades.derniers.length ? <Vide>Aucun trade dans ton journal.</Vide> : trades.derniers.map((x) => <button key={x.t.id} className="ac-ligne" onClick={() => ouvre("journal", "#trades")}><i className="ac-rond" data-s={x.net >= 0 ? "1" : "-1"} /><span>{x.t.symbol} <em>{x.t.side === "long" ? "achat" : "vente"}</em></span><small>{new Date(x.t.closeTime!).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" })}</small><b className={x.net >= 0 ? "ac-up" : "ac-dn"}>{x.r != null ? `${signe(x.r, 1)} R` : `${signe(x.net, 0)} $`}</b></button>)}</div>
         </Carte>
-      </div>
-      <div className="ac-bas">
+      </div>}
+      {pole === "trading" && <div className="ac-bas">
         {etape && <button className="ac-pil ac-route" onClick={() => ouvre("journal", "#parcours")} title="Ouvrir mon parcours"><Route size={17} /><span>Étape {etape.rang} sur {etape.sur} : <b>{etape.nom}</b></span><span className="ac-fil"><i style={{ width: `${etape.pct}%` }} /></span>{Math.round(etape.pct)} %</button>}
         {regle && <div className="ac-pil ac-regle"><Sparkles size={16} />{regle}</div>}
-      </div>
+      </div>}
     </div>
   )
 }
