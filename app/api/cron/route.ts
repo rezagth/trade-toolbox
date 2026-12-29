@@ -15,7 +15,8 @@ import { monthlyReview, snapshotEquity } from "@/lib/terminal/investor"
 import { runWatch, weeklyReport } from "@/lib/terminal/watch"
 import { runShadow } from "@/lib/terminal/shadow"
 import { CLE_COMPLET, passageComplet } from "@/lib/terminal/cron-calc"
-import { kvGet, kvPut } from "@/lib/terminal/kv"
+import { prisma } from "@/lib/prisma"
+import { kvPut } from "@/lib/terminal/kv"
 
 export const dynamic = "force-dynamic"
 export const maxDuration = 300
@@ -36,7 +37,10 @@ export async function GET(req: Request) {
   if (task === "alerts") {
     const t0 = Date.now()
     // Recalcul de tous les écrans : trois fois par jour au plus (voir cron-calc). Alertes et robot passent à chaque fois.
-    const complet = passageComplet((await kvGet<{ at: number }>(CLE_COMPLET))?.at, t0)
+    // Base en refus (quota) : sans cette sortie, la date du dernier recalcul serait illisible et tout serait recalculé à chaque passage.
+    const dernier = await prisma.cacheEntry.findUnique({ where: { key: CLE_COMPLET } }).catch(() => "panne" as const)
+    if (dernier === "panne") return NextResponse.json({ ok: false, reason: "Base de données indisponible : passage annulé" }, { status: 503 })
+    const complet = passageComplet((dernier?.data as { at?: number } | undefined)?.at, t0)
     if (complet) await kvPut(CLE_COMPLET, { at: t0 }).catch(() => null)
     // Le tableau des biais forex est recalculé d'abord : l'archivage des biais et les fiches s'en servent.
     const fxBias = complet ? await warmBiasRows() : null

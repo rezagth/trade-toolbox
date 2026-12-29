@@ -43,7 +43,7 @@ function useDonnees() {
     j<{ parcours: Parcours; regles: Regles }>("/api/parcours").then(setRoute).catch(() => setRoute(null))
     j<{ frein: Frein; reglages: Reglages }>("/api/decision?etat=1").then(setFrein).catch(() => setFrein("err"))
   }, [])
-  useEffect(() => { lire(); const i = setInterval(() => { if (document.visibilityState === "visible") lire() }, 5 * 60_000); return () => clearInterval(i) }, [lire]); useDecisions(lire)
+  useEffect(() => { lire(); const i = setInterval(() => { if (document.visibilityState === "visible") lire() }, 20 * 60_000); return () => clearInterval(i) }, [lire]); useDecisions(lire)
   return { trades, annonces, frein, route }
 }
 

@@ -14,7 +14,7 @@ const frDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("fr-F
 
 /** Exécution de la stratégie actions sur le compte démo Capital.com (avant la clôture de New York). */
 export function StocksExec() {
-  const { data: s, error, reload } = useApi<Status>("/api/terminal/exec", 120_000)
+  const { data: s, error, reload } = useApi<Status>("/api/terminal/exec", 900_000)
   const [check, setCheck] = useState<Check | null>(null)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)

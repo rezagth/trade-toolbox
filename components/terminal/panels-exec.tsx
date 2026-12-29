@@ -45,7 +45,7 @@ function Controls({ s }: { s: Status }) {
 
 /** Exécution du robot sur le compte démo Capital.com : état, arrêt d'urgence, positions, journal des ordres et écart de prix. */
 export function ExecSection() {
-  const { data: s, error, reload } = useApi<Status>("/api/terminal/exec", 120_000)
+  const { data: s, error, reload } = useApi<Status>("/api/terminal/exec", 900_000)
   const [check, setCheck] = useState<Check | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)

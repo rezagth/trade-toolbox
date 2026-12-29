@@ -401,7 +401,7 @@ export function AlertBtn({ symbol, level, price, note, label }: { symbol: string
       disabled={state === "ok"}
       onClick={async (e) => {
         e.stopPropagation()
-        try { await postJson("/api/terminal/alerts", { symbol, kind, value: +level.toPrecision(10), note }); setState("ok") } catch { setState("err") }
+        try { await postJson("/api/terminal/alerts", { symbol, kind, value: +level.toPrecision(10), note }); setState("ok"); window.dispatchEvent(new Event("ttb-alerte-creee")) } catch { setState("err") }
       }}
     >{state === "ok" ? "✓ alerte" : `🔔${label ? ` ${label}` : ""}`}</button>
   )

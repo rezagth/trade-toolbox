@@ -12,7 +12,7 @@ import { Attente, Bloc, C, Chiffre, Courbes, jourFr, pc, R, ton, useJours, Voyan
 
 export type Exec = Awaited<ReturnType<typeof getExecStatus>>
 export const useBot = () => useApi<BotState>("/api/terminal/data/bot", 600_000)
-export const useExec = () => useApi<Exec>("/api/terminal/exec", 120_000)
+export const useExec = () => useApi<Exec>("/api/terminal/exec", 900_000)
 const SYM_ROBOT = MARCHES_ATELIER.filter((m) => m.robot).map((m) => m.sym)
 
 /** Les 35 règles rejouées ici sur dix ans : sert de référence (moyenne, dispersion) et de réservoir pour les simulations. */

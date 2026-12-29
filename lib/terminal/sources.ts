@@ -1,6 +1,7 @@
 import "server-only"
 import { after } from "next/server"
 import { prisma } from "@/lib/prisma"
+import { baseEnPause, doitEcrire, oublieEcriture, signalePanne } from "@/lib/sobriete"
 
 /**
  * Accès aux sources de données externes avec cache à trois niveaux (mémoire, base, source).
@@ -50,18 +51,23 @@ const lastOk = new Map<string, number>()
 const dbKey = (source: string, key: string) => `term:src:${source}:${key}`
 
 async function dbGet<T>(k: string): Promise<Wrapped<T> | null> {
+  if (baseEnPause()) return null
   try {
     const e = await prisma.cacheEntry.findUnique({ where: { key: k } })
     const d = e?.data as Wrapped<T> | undefined
     return d && typeof d === "object" && "at" in d ? d : null
   } catch {
+    signalePanne()
     return null
   }
 }
 
 async function dbSet<T>(k: string, w: Wrapped<T>) {
+  if (baseEnPause() || !doitEcrire(k)) return
   const expiresAt = new Date(Date.now() + 60 * 86_400_000)
-  await prisma.cacheEntry.upsert({ where: { key: k }, update: { data: w as object, expiresAt }, create: { key: k, data: w as object, expiresAt } })
+  try {
+    await prisma.cacheEntry.upsert({ where: { key: k }, update: { data: w as object, expiresAt }, create: { key: k, data: w as object, expiresAt } })
+  } catch (e) { oublieEcriture(k); signalePanne(); throw e }
 }
 
 export type CachedOpts<T> = {
@@ -164,7 +170,7 @@ export async function prepared<T extends object>(key: string, freshMs: number, c
   const d = m ?? (await dbGet<T>(k))
   if (d && !m) mem.set(k, d)
   const age = d ? Date.now() - d.at : Infinity
-  if (d && age <= (opts.maxStaleMs ?? 2 * 3_600_000)) {
+  if (d && age <= (opts.maxStaleMs ?? 4 * 3_600_000)) {
     if (age > freshMs) {
       const job = () => refreshPrepared(key, compute, opts.valid).catch(() => {})
       try { after(job) } catch { void job() }

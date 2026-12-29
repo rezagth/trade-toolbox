@@ -1,6 +1,5 @@
 import { getFairValue, getScenarios, getZones } from "@/lib/terminal/expert"
 import { prisma } from "@/lib/prisma"
-import { checkAlerts } from "@/lib/terminal/alerts-check"
 import { DEFAULT_KEYWORDS, watchNews, type NewsItem } from "@/lib/terminal/news-watch-calc"
 import { NextResponse } from "next/server"
 import { getSessionUserId } from "@/lib/auth"
@@ -104,8 +103,7 @@ const HANDLERS: Record<string, (q: URLSearchParams, userId: string) => Promise<u
   drivers: async () => driversView(),
   heavyern: async () => heavyEarningsView(),
   sigalerts: async (_q, userId) => {
-    // Alertes de prix de l'utilisateur : contrôlées à chaque passage (toutes les minutes), sans Telegram (le navigateur notifie)
-    await checkAlerts(userId, { telegram: false }).catch(() => [])
+    // Alertes déjà déclenchées : l'écran appelle ceci juste après un contrôle (/api/terminal/alerts?check=1), inutile de le refaire
     const recent = await prisma.priceAlert.findMany({ where: { userId, triggeredAt: { gte: new Date(Date.now() - 30 * 60_000) } }, take: 20 })
     const price = recent.map((a) => ({ key: `price:${a.id}:${a.triggeredAt!.getTime()}`, kind: "price", at: a.triggeredAt!.getTime(), title: `🔔 ${a.symbol} : niveau ${a.value} ${a.kind === "above" ? "atteint par le haut" : a.kind === "below" ? "atteint par le bas" : "déclenché"}`, body: a.note ?? `Dernier ${a.lastValue ?? "—"}` }))
     return { now: Date.now(), alerts: price }

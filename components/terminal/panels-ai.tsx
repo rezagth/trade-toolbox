@@ -134,7 +134,7 @@ export function AlertsPanel({ symbol }: { symbol: string }) {
   if (error) return <ErrorBox error={error} />
   if (!data) return <Loading />
   const create = async () => {
-    try { await postJson("/api/terminal/alerts", { ...f, value: parseFloat(f.value.replace(",", ".")), note: f.note || null }); setF({ ...f, value: "", note: "" }); setMsg(null); reload() } catch (e) { setMsg((e as Error).message) }
+    try { await postJson("/api/terminal/alerts", { ...f, value: parseFloat(f.value.replace(",", ".")), note: f.note || null }); setF({ ...f, value: "", note: "" }); setMsg(null); reload(); window.dispatchEvent(new Event("ttb-alerte-creee")) } catch (e) { setMsg((e as Error).message) }
   }
   const del = async (id: string) => { await fetch(`/api/terminal/alerts?id=${id}`, { method: "DELETE" }); reload() }
   const rearm = async (id: string) => { await fetch(`/api/terminal/alerts?id=${id}`, { method: "PATCH" }); reload() }

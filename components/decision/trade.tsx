@@ -38,7 +38,7 @@ export function etatOf(l: LectureOf | null, sym: string, sens: Sens, now: number
 export function BoutonTrade({ className, sym, children, raccourci = true }: { className?: string; sym?: string; children?: ReactNode; raccourci?: boolean }) {
   const [ouvert, setOuvert] = useState(false), [etat, setEtat] = useState<Etat | null>(null), [panne, setPanne] = useState(false), ferme = useCallback(() => setOuvert(false), [])
   const maj = useCallback(() => { if (document.visibilityState === "visible") api<Etat>("/api/decision?etat=1").then((e) => { setEtat(e); setPanne(false) }).catch(() => setPanne(true)) }, [])
-  useEffect(() => { maj(); const i = setInterval(maj, 150_000); return () => clearInterval(i) }, [maj]); useDecisions(maj)
+  useEffect(() => { maj(); const i = setInterval(maj, 20 * 60_000); return () => clearInterval(i) }, [maj]); useDecisions(maj)
   useEffect(() => { if (ouvert) maj() }, [ouvert, maj]) // le frein affiché est celui de maintenant
   useEffect(() => { const h = (e: KeyboardEvent) => { if (raccourci && e.altKey && e.code === "KeyT" && !e.metaKey && !e.ctrlKey) { e.preventDefault(); setOuvert(true) } }, o = () => setOuvert(true); window.addEventListener("keydown", h); window.addEventListener("ttb-trade", o); return () => { window.removeEventListener("keydown", h); window.removeEventListener("ttb-trade", o) } }, [raccourci])
   return <>

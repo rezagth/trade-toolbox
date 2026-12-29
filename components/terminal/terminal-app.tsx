@@ -269,15 +269,22 @@ function StatusBar({ run }: { run: (cmd: string) => void }) {
   )
 }
 
+type AlerteVue = { id: string; symbol: string; kind: string; value: number; lastValue: number | null; note: string | null; active?: boolean; triggeredAt?: string | null; createdAt?: string }
+/**
+ * Alertes de cours. La base gratuite ne s'endort que si on la laisse tranquille : elle n'est relue que toutes les 10 minutes
+ * (30 sans alerte, jamais si l'onglet est caché et sans alerte). Entre deux, les niveaux sont comparés ici, chaque minute,
+ * aux bougies de cinq minutes, qui ne passent pas par la base ; un niveau touché déclenche aussitôt le vrai contrôle.
+ */
 function useAlertWatcher(push: (m: string) => void) {
   useEffect(() => {
-    let stop = false
-    let n = 0
+    let stop = false, dernier = 0, actives: AlerteVue[] = []
     const tick = async () => {
+      dernier = Date.now()
       try {
         const r = await fetch("/api/terminal/alerts?check=1", { cache: "no-store" })
         if (!r.ok) return
-        const j = (await r.json()) as { fired: string[]; alerts: { id: string; symbol: string; kind: string; value: number; lastValue: number | null; note: string | null }[]; kinds: Record<string, string> }
+        const j = (await r.json()) as { fired: string[]; alerts: AlerteVue[]; kinds: Record<string, string> }
+        actives = j.alerts.filter((x) => x.active !== false && !x.triggeredAt)
         for (const id of j.fired) {
           const a = j.alerts.find((x) => x.id === id)
           if (!a || stop) continue
@@ -285,11 +292,28 @@ function useAlertWatcher(push: (m: string) => void) {
           push(`Alerte · ${msg}`)
           if ("Notification" in window && Notification.permission === "granted") new Notification("Alerte terminal", { body: msg })
         }
-      } catch { /* hors ligne : nouvel essai à la minute suivante */ }
+        if (!stop) window.dispatchEvent(new Event("ttb-alertes-lues"))
+      } catch { /* hors ligne : nouvel essai au prochain contrôle */ }
     }
-    tick()
-    const t = setInterval(() => document.visibilityState === "visible" && tick(), 60_000)
-    return () => { stop = true; clearInterval(t) }
+    const touche = async () => {
+      const P = actives.filter((a) => a.kind === "above" || a.kind === "below")
+      for (const s of [...new Set(P.map((a) => a.symbol))].slice(0, 8)) {
+        const b = await fetch(`/api/terminal/data/bars?s=${encodeURIComponent(s)}&tf=5m`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null) as { source?: string; bars?: { t: number; h: number; l: number }[] } | null
+        if (!b?.bars?.length || b.source === "demo") continue
+        const depuis = Date.now() / 1000 - 900, l = b.bars.filter((x) => x.t > depuis)
+        if (P.some((a) => a.symbol === s && l.some((x) => x.t * 1000 >= Date.parse(a.createdAt ?? "") - 300_000 && (a.kind === "above" ? x.h >= a.value : x.l <= a.value)))) return true
+      }
+      return false
+    }
+    const passe = async () => {
+      const age = Date.now() - dernier
+      if (!actives.length && document.visibilityState !== "visible") return
+      if (age >= (actives.length ? 10 : 30) * 60_000 - 5000 || (age >= 110_000 && (await touche()))) await tick()
+    }
+    const neuve = () => void tick()
+    void tick(); window.addEventListener("ttb-alerte-creee", neuve)
+    const t = setInterval(() => void passe(), 60_000)
+    return () => { stop = true; clearInterval(t); window.removeEventListener("ttb-alerte-creee", neuve) }
   }, [push])
 }
 
@@ -321,7 +345,7 @@ function beep(kind: string) {
 }
 
 /**
- * Alertes du setup (CRT dans un FVG, CISD clôturé, annonce forte) : vérifiées chaque minute tant que le terminal est ouvert,
+ * Alertes du setup (CRT dans un FVG, CISD clôturé, annonce forte) : vérifiées tant que le terminal est ouvert,
  * notification du navigateur et son. Une alerte n'est montrée qu'une fois ; celles de plus de 30 minutes sont ignorées.
  */
 const SEEN_KEY = "ttb-setup-alerts-seen"
@@ -330,12 +354,13 @@ function useSetupWatcher(push: (m: string) => void) {
     const unlock = () => { try { audio ??= new AudioContext(); void audio.resume() } catch { /* rien */ } }
     window.addEventListener("pointerdown", unlock, { once: true })
     let stop = false
-    let n = 0
-    const tick = async () => {
+    let file = Promise.resolve()
+    const passe = async (alertes: boolean) => {
       try {
-        const r = await fetch("/api/terminal/data/sigalerts", { cache: "no-store" })
-        if (!r.ok) return
-        const j = (await r.json()) as { now: number; alerts: { key: string; kind: string; title: string; body: string; at: number }[] }
+        // Les alertes déclenchées viennent de la base : lues seulement juste après un contrôle (useAlertWatcher), quand elle est déjà réveillée
+        const r = alertes ? await fetch("/api/terminal/data/sigalerts", { cache: "no-store" }) : null
+        if (r && !r.ok) return
+        const j = (r ? await r.json() : { now: Date.now(), alerts: [] }) as { now: number; alerts: { key: string; kind: string; title: string; body: string; at: number }[] }
         let seen: Record<string, number> = {}
         try { seen = JSON.parse(localStorage.getItem(SEEN_KEY) ?? "{}") } catch { seen = {} }
         for (const a of j.alerts) {
@@ -347,7 +372,7 @@ function useSetupWatcher(push: (m: string) => void) {
           if ("Notification" in window && Notification.permission === "granted") new Notification(a.title, { body: a.body, tag: a.key })
         }
         // Actualités : toutes les 5 minutes, alerte sur un mot-clé ou une nouvelle à fort impact de moins de 30 min
-        if (++n % 5 === 1) {
+        if (!alertes) {
           const st = useTerminal.getState()
           const nr = await fetch(`/api/terminal/data/newswatch?m=${encodeURIComponent(st.myMarkets.join(","))}&k=${encodeURIComponent(st.newsKeywords.join(","))}`, { cache: "no-store" }).catch(() => null)
           const nj = nr?.ok ? ((await nr.json()) as { now: number; items: { title: string; url: string; impact: string; keywords: string[]; markets: string[]; at: number | null }[] }) : null
@@ -365,9 +390,10 @@ function useSetupWatcher(push: (m: string) => void) {
         localStorage.setItem(SEEN_KEY, JSON.stringify(seen))
       } catch { /* hors ligne : nouvel essai à la minute suivante */ }
     }
-    tick()
-    const t = setInterval(tick, 60_000)
-    return () => { stop = true; clearInterval(t); window.removeEventListener("pointerdown", unlock) }
+    const enfile = (a: boolean) => { file = file.then(() => passe(a)) }, lues = () => enfile(true)
+    enfile(false); window.addEventListener("ttb-alertes-lues", lues)
+    const t = setInterval(() => enfile(false), 5 * 60_000)
+    return () => { stop = true; clearInterval(t); window.removeEventListener("ttb-alertes-lues", lues); window.removeEventListener("pointerdown", unlock) }
   }, [push])
 }
 

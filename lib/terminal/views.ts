@@ -3,6 +3,7 @@ import { getFairBoard } from "./expert"
 import { getAssetBias } from "./bias"
 import { kvGet, kvPut } from "./kv"
 import { mapLimit } from "./market"
+import { doitEcrire } from "@/lib/sobriete"
 import { prepared, refreshPrepared } from "./sources"
 import { getMarketBrief } from "./synth"
 
@@ -30,6 +31,7 @@ export async function assetBiasView(sym: string, deep: boolean) {
 }
 
 async function remember(entry: string) {
+  if (!doitEcrire(`vue:${entry}`, Date.now(), 12 * 3_600_000)) return
   const list = (await kvGet<string[]>(RECENT_KEY).catch(() => null)) ?? []
   if (list[0] === entry) return
   await kvPut(RECENT_KEY, [entry, ...list.filter((x) => x !== entry)].slice(0, 12)).catch(() => {})
@@ -101,7 +103,7 @@ export async function slowView<T>(name: string, arg = ""): Promise<T> {
 }
 
 async function rememberSlow(entry: string) {
-  if (SLOW_DEFAULT.includes(entry)) return
+  if (SLOW_DEFAULT.includes(entry) || !doitEcrire(`lent:${entry}`, Date.now(), 12 * 3_600_000)) return
   const list = (await kvGet<string[]>(SLOW_RECENT).catch(() => null)) ?? []
   if (list[0] === entry) return
   await kvPut(SLOW_RECENT, [entry, ...list.filter((x) => x !== entry)].slice(0, 16)).catch(() => {})
