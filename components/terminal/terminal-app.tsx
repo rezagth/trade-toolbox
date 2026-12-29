@@ -1,5 +1,6 @@
 "use client"
 
+import { FusionPanel } from "./panels-fusion"
 import { EconometricsPanel, FactorsPanel, ModelPanel, StressPanel } from "./panels-modele"
 import { BondPanel, CryptoPanel, CurrencyValuePanel, CyclePanel, FuturesPanel, ReferencePanel, SearchPanel, VintagePanel } from "./panels-moteur"
 import { inOs, openApp } from "@/lib/os/bridge"
@@ -136,6 +137,7 @@ function PanelBody({ p, i, go, run }: { p: Panel; i: number; go: (s: string, fn?
     case "PRED": return <PredictionsPanel />
     case "RSCH": return <ResearchPanel />
     case "DATA": return <DataPanel />
+    case "VUE": return <FusionPanel symbol={s} go={go} />
     case "OBLI": return <BondPanel />
     case "REER": return <CurrencyValuePanel go={go} />
     case "FUT": return <FuturesPanel go={go} />

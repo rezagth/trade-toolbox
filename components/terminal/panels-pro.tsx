@@ -481,6 +481,7 @@ const QUESTIONS: { domain: string; items: Q[] }[] = [
   { domain: "Pour commencer la journée", items: [
     { q: "Que s'est-il passé et que faut-il surveiller aujourd'hui ?", cmds: [{ cmd: "MKT", why: "tableau du matin" }, { cmd: "CAL", why: "annonces du jour" }, { cmd: "NEWS", why: "actualités" }] },
     { q: "Où en sont tous les marchés ?", cmds: [{ cmd: "IMAP", why: "carte des performances" }, { cmd: "WEI", why: "marchés mondiaux" }] },
+    { q: "Pourquoi ce marché ne fait-il pas ce que j'attends ?", cmds: [{ cmd: "NAS100 VUE", why: "contexte, marchés liés, options, niveaux et flux réunis" }] },
     { q: "Quel est le plan de la semaine ?", cmds: [{ cmd: "WEEK", why: "top-down de tes marchés" }, { cmd: "BIAS", why: "biais de tous les actifs" }] },
   ] },
   { domain: "Macro", items: [

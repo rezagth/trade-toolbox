@@ -14,11 +14,13 @@ import { STYLES, type Style } from "@/lib/orderflow/barres"
 import { Rejeu } from "@/lib/orderflow/rejeu"
 import { etudie, HORIZON, issue, SETUPS, type Essai, type Etude } from "@/lib/orderflow/strategie"
 import { FP, Graphe, RENDU, type Dessin, type Fp, type Menu, type Mode, type Options, type Outil, type PlanG, type Rendu } from "./graphe"
+import { VueComplete } from "@/components/fusion/vue"
+import { CANAL_MARCHE, CLE_FLUX, type FluxPublie } from "@/lib/fusion/calc"
 import { AlertesPanneau, Assistant, BarreRejeu, PlanPanneau, SetupsPanneau, type Alerte } from "./strategie"
 import { garde, heure, useTic } from "./outils"
 import { CarnetOrdres, Guide, LecturePanneau, PanneauGamma, RayonXPanneau, Ruban, SignauxPanneau, SourcesPanneau } from "./panneaux"
 
-const PANNEAUX = { graphe: "Graphique", htf: "Contexte H4", assistant: "Assistant", setups: "Setups", plan: "Plan de trade", flux: "Heatmap et CVD", domtape: "Carnet et transactions", carnet: "Carnet d'ordres", ruban: "Transactions", gamma: "Gamma (GEX)", lie: "Marché lié", rayonx: "Rayon X", signaux: "Signaux", lecture: "Lecture", alertes: "Alertes", sources: "Sources", guide: "Guide" } as const
+const PANNEAUX = { graphe: "Graphique", htf: "Contexte H4", assistant: "Assistant", contexte: "Vue complète", setups: "Setups", plan: "Plan de trade", flux: "Heatmap et CVD", domtape: "Carnet et transactions", carnet: "Carnet d'ordres", ruban: "Transactions", gamma: "Gamma (GEX)", lie: "Marché lié", rayonx: "Rayon X", signaux: "Signaux", lecture: "Lecture", alertes: "Alertes", sources: "Sources", guide: "Guide" } as const
 type Pid = keyof typeof PANNEAUX
 type Disposition = { w: number; p: { id: Pid; h: number }[] }[]
 type Espace = { nom: string; d: Disposition; mode?: Mode; T?: Temps; o?: Partial<Options> }
@@ -27,6 +29,7 @@ const DISPOS: Record<string, Espace> = {
   trading: { nom: "Trading", mode: "footprint", T: 300, o: { ...SANS, profil: false }, d: [{ w: 30, p: [{ id: "htf", h: 48 }, { id: "flux", h: 52 }] }, { w: 44, p: [{ id: "graphe", h: 58 }, { id: "domtape", h: 42 }] }, { w: 26, p: [{ id: "assistant", h: 62 }, { id: "plan", h: 38 }] }] },
   crt: { nom: "CRT", mode: "bougies", T: 300, o: { ...SANS, structure: true, sessions: true, profil: false }, d: [{ w: 34, p: [{ id: "htf", h: 100 }] }, { w: 42, p: [{ id: "graphe", h: 100 }] }, { w: 24, p: [{ id: "assistant", h: 55 }, { id: "setups", h: 45 }] }] },
   smt: { nom: "SMT", mode: "bougies", T: 300, o: { ...SANS, structure: true, sessions: true, profil: false }, d: [{ w: 74, p: [{ id: "graphe", h: 50 }, { id: "lie", h: 50 }] }, { w: 26, p: [{ id: "assistant", h: 60 }, { id: "setups", h: 40 }] }] },
+  complet: { nom: "Vue complète", mode: "footprint", T: 300, o: { ...SANS, profil: false }, d: [{ w: 40, p: [{ id: "contexte", h: 100 }] }, { w: 36, p: [{ id: "graphe", h: 100 }] }, { w: 24, p: [{ id: "assistant", h: 60 }, { id: "plan", h: 40 }] }] },
   scalping: { nom: "Scalping", mode: "footprint", T: 60, o: { ...SANS, table: true }, d: [{ w: 24, p: [{ id: "carnet", h: 100 }] }, { w: 52, p: [{ id: "graphe", h: 62 }, { id: "flux", h: 38 }] }, { w: 24, p: [{ id: "ruban", h: 50 }, { id: "plan", h: 50 }] }] },
   salle: { nom: "Order flow", mode: "footprint", T: 60, o: { ...SANS }, d: [{ w: 21, p: [{ id: "lecture", h: 62 }, { id: "signaux", h: 38 }] }, { w: 47, p: [{ id: "graphe", h: 100 }] }, { w: 32, p: [{ id: "carnet", h: 60 }, { id: "rayonx", h: 40 }] }] },
   liquidite: { nom: "Liquidité", mode: "points", T: 60, o: { ...SANS, heat: true, colonnes: true, profil: false }, d: [{ w: 74, p: [{ id: "graphe", h: 100 }] }, { w: 26, p: [{ id: "carnet", h: 68 }, { id: "ruban", h: 32 }] }] },
@@ -52,7 +55,7 @@ export function OrderFlow() {
   const change = useCallback((p: Partial<Reglages>) => setR((x) => { const y = { ...x, ...p }; garde.met(CLE, y); return y }), [])
 
   useEffect(() => {
-    const g = garde.lit(CLE, DEFAUT); if (!(g.m in MARCHE)) g.m = "NAS100"; g.o = { ...DEFAUT.o, ...g.o }; g.rendu = { ...RENDU, ...g.rendu }; if (!TEMPS.some(([t]) => t === g.T)) g.T = 300; if (g.v !== 2) Object.assign(g, { v: 2, dispo: "trading", d: DISPOS.trading.d, T: 300, mode: "footprint", o: { ...g.o, ...DISPOS.trading.o } }); setPlans(garde.lit("orderflow-plans", {})); setDessins(garde.lit("orderflow-dessins", {})); al.current = liste<Alerte>("orderflow-alertes"); setAlertes(al.current); essais.current = liste<Essai>("orderflow-essais"); if (!Array.isArray(g.d) || !g.d.length || g.d.some((c) => !c.p?.length || c.p.some((p) => !(p.id in PANNEAUX)))) g.d = DISPOS.trading.d
+    const g = garde.lit(CLE, DEFAUT); const lien = new URLSearchParams(window.location.search).get("m"); if (lien && lien in MARCHE) { g.m = lien as MarcheId; window.history.replaceState(null, "", window.location.pathname) } if (!(g.m in MARCHE)) g.m = "NAS100"; g.o = { ...DEFAUT.o, ...g.o }; g.rendu = { ...RENDU, ...g.rendu }; if (!TEMPS.some(([t]) => t === g.T)) g.T = 300; if (g.v !== 2) Object.assign(g, { v: 2, dispo: "trading", d: DISPOS.trading.d, T: 300, mode: "footprint", o: { ...g.o, ...DISPOS.trading.o } }); setPlans(garde.lit("orderflow-plans", {})); setDessins(garde.lit("orderflow-dessins", {})); al.current = liste<Alerte>("orderflow-alertes"); setAlertes(al.current); essais.current = liste<Essai>("orderflow-essais"); if (!Array.isArray(g.d) || !g.d.length || g.d.some((c) => !c.p?.length || c.p.some((p) => !(p.id in PANNEAUX)))) g.d = DISPOS.trading.d
     if (window.innerWidth < 760) g.d = [{ w: 100, p: [{ id: g.d.length === 1 ? g.d[0].p[0].id : "graphe", h: 100 }] }]
     setR(g); setPret(true); let vivant = true; const aRanger = new Map<string, Parameters<typeof rangeBarres>[1]>(), sigs = new Map<string, Signal>()
     for (const x of moteurs.values()) {
@@ -130,6 +133,14 @@ export function OrderFlow() {
   const lecture = useRef<() => void>(() => {}); lecture.current = () => { const l = m.prix != null && [...m.sources.values()].some((x) => x.etat === "direct") ? lit(m, gamma, cme?.va ?? null, Date.now(), fmt) : null; if (l) garde.met(CLE_OF, { m: r.m, t: Date.now(), etat: l.etat, cote: l.cote, phrase: l.phrase } satisfies LectureOf) }
   useEffect(() => { if (!pret) return; const f = () => lecture.current(); f(); const i = setInterval(f, 10_000); return () => clearInterval(i) }, [pret, r.m])
 
+  // ─── Flux publié pour la vue complète (ici et dans le terminal) ───────────
+  const publie = useRef<() => void>(() => {}); publie.current = () => {
+    if (rejeu) return; const t = Date.now(), direct = [...vrai.sources.values()].filter((x) => x.etat === "direct" && x.actif && t - x.dernier < 60_000); if (!direct.length || vrai.prix == null) return
+    const l = lit(vrai, gamma, cme?.va ?? null, t, fmt), min = vrai.serie(60).filter((b) => b.t > t - 4 * 60_000), jour = vrai.serie(300).filter((b) => b.t >= vrai.debutJour), s = etude?.setups.find((x) => x.etat !== "rate")
+    garde.met(CLE_FLUX, { m: r.m, t, prix: vrai.prix, places: [...new Set(direct.map((x) => x.place))], etat: l?.etat ?? "attendre", cote: l?.cote ?? 0, phrase: l?.phrase ?? "Pas de lecture", delta: min.length ? min.reduce((a, b) => a + b.d, 0) : null, volume: min.length ? min.reduce((a, b) => a + b.v, 0) : null, cvd: jour.length ? jour.reduce((a, b) => a + b.d, 0) : null, pression: vrai.pression(t), reactions: vrai.signaux.filter((x) => t - x.t < 20 * 60_000 && ["absorption", "iceberg", "divergence", "piege", "epuisement", "prise"].includes(x.type)).slice(-4).reverse().map((x) => ({ nom: SIGNAUX[x.type].nom, cote: x.cote, t: x.t, mesure: !!SIGNAUX[x.type].mesure, txt: x.txt })), setup: s ? { nom: SETUPS[s.id].nom, cote: s.cote, etat: s.etat === "complet" ? "conditions réunies" : s.etat, manque: s.manque, stop: s.stop } : null, biais: etude?.biais.txt ?? null, smt: etude?.smt ? `${etude.smt.cote > 0 ? "haussière" : "baissière"} avec ${etude.smt.avec}` : null } satisfies FluxPublie)
+  }
+  useEffect(() => { if (!pret) return; try { const b = new BroadcastChannel(CANAL_MARCHE); b.postMessage(r.m); b.close() } catch { /* ancien navigateur */ } const i = setInterval(() => publie.current(), 3000); return () => clearInterval(i) }, [pret, r.m])
+
   // ─── Annonces économiques ─────────────────────────────────────────────────
   const [agenda, setAgenda] = useState<Agenda[]>([]); useEffect(() => { const f = () => fetch("/api/terminal/data/calendar").then((q) => (q.ok ? q.json() : null)).then((d) => d?.items && setAgenda((d.items as Agenda[]).filter((e) => e.impact === "high"))).catch(() => {}); void f(); const i = setInterval(f, 10 * 60_000); return () => clearInterval(i) }, [])
 
@@ -159,6 +170,7 @@ export function OrderFlow() {
       case "flux": return <div className="of-reste"><Graphe {...commun} d={{ style: "temps", T: 60, k: 1 }} mode="points" o={{ ...FLUX, heat: !rejeu }} r={r.rendu} choisi={null} choisit={() => {}} plan={plans[r.m] ?? null} menu={setClic} ips={10} /></div>
       case "lie": return lie ? <div className="of-reste"><Graphe {...commun} m={moteurs.get(lie)!} gamma={null} cme={null} cmeProfil={null} fmt={fmtDe(lie)} titre={MARCHE[lie].court} d={{ style: "temps", T: r.T, k: 1 }} mode="bougies" o={{ ...HTF, gex: false, niveaux: true, sessions: true, structure: false }} choisi={null} choisit={() => {}} ips={8} /></div> : <p className="of-vide">Pas de marché lié pour la SMT ici.</p>
       case "assistant": return <Assistant m={m} e={etude} g={G} fmt={fmt} rr={r.rr} prepare={prepare} autre={lie ? MARCHE[lie].court : null} />
+      case "contexte": return rejeu ? <p className="of-vide">Le contexte affiché serait celui d'aujourd'hui, pas celui du replay. Reviens au direct pour le voir.</p> : <VueComplete symbol={r.m} ouvrirNom="Ouvrir le terminal" ouvrir={() => openApp("terminal", `/terminal?go=${r.m}%20VUE`, true)} />
       case "setups": return <SetupsPanneau key={r.m} m={m} e={etude} fmt={fmt} rr={r.rr} metRr={(rr) => change({ rr })} essais={essais.current} prepare={prepare} />
       case "plan": return <PlanPanneau key={r.m} m={m} plan={plans[r.m] ?? null} met={metPlan} decal={dec} rr={r.rr} risque={r.risque} metRisque={(risque) => change({ risque })} agenda={agenda} alerte={(p) => { alerte(p); dit("Alerte posée") }} />
       case "alertes": return <AlertesPanneau m={m} l={alertes} met={metAlertes} fmtDe={fmtDe} ajoute={alerte} decal={dec} />

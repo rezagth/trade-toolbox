@@ -38,6 +38,7 @@ import { getWeeklyPlan } from "@/lib/terminal/weekly-plan"
 import { driversView, heavyEarningsView } from "@/lib/terminal/drivers"
 import { getCountrySheet, getPlanes, getTraffic } from "@/lib/terminal/intel"
 import { getAssetContext } from "@/lib/terminal/context"
+import { getFusion } from "@/lib/fusion/serveur"
 import { getCrises, getCrypto, getCycle, getDevises, getEpoque, getFicheDonnee, getMatieres, getModele, getObligations, getPanier, getRecherche } from "@/lib/moteur/serveur"
 import { prepared } from "@/lib/terminal/sources"
 import { getSeries } from "@/lib/terminal/explore"
@@ -79,6 +80,7 @@ const HANDLERS: Record<string, (q: URLSearchParams, userId: string) => Promise<u
   bourses: async () => slowView("bourses"),
   pred: async () => slowView("pred"),
   // Moteur fondamental : écrans lourds gardés tout prêts (3 h), le reste à la demande
+  fusion: async (q) => getFusion(sym(q)),
   obli: async () => prepared("obli", 3 * 3_600_000, getObligations, { maxStaleMs: 48 * 3_600_000 }),
   devises: async () => prepared("devises", 24 * 3_600_000, getDevises, { maxStaleMs: 7 * 86_400_000 }),
   matieres: async () => prepared("matieres", 3_600_000, getMatieres, { maxStaleMs: 24 * 3_600_000 }),
