@@ -29,6 +29,7 @@ import { GprPanel, RegimePanel } from "./panels-macroadv"
 import { IntradayPanel, SizePanel, TechPanel, WatchPanel, WorldPanel } from "./panels-market"
 import { Flash, Pct, PanelMetaCtx, prefetchApi, useApi, type PanelMeta } from "./ui"
 import { ChokepointsPanel, ConsensusPanel, CountryRiskPanel, MtfPanel, NowcastPanel, OptionsPanel, QuestionsPanel, RelStrengthPanel, VolBoardPanel } from "./panels-pro"
+import { CountryScorePanel, DataPanel, PredictionsPanel, WatchRoomPanel } from "./panels-intel"
 import { useGlossaryHover } from "./glossary"
 import { ChevronLeft, ChevronRight, Maximize2, Minimize2 } from "lucide-react"
 import { MotionConfig } from "motion/react"
@@ -128,6 +129,10 @@ function PanelBody({ p, i, go, run }: { p: Panel; i: number; go: (s: string, fn?
     case "EST": return <ConsensusPanel symbol={s} />
     case "GEOR": return <CountryRiskPanel go={go} />
     case "CHOK": return <ChokepointsPanel go={go} />
+    case "VIGI": return <WatchRoomPanel go={go} run={run} />
+    case "PAYS": return <CountryScorePanel go={go} />
+    case "PRED": return <PredictionsPanel />
+    case "DATA": return <DataPanel />
     case "QA": return <QuestionsPanel run={run} />
     default: return <HelpPanel run={run} />
   }

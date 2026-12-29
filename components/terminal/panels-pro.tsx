@@ -4,6 +4,7 @@ import { Fragment, useMemo, useState } from "react"
 import type { getOptions, getVolBoard } from "@/lib/terminal/options"
 import type { getConsensus, getFactors, getMtf, getNowcast, getPair, getPairScan, getRelStrength } from "@/lib/terminal/pro"
 import type { getChokepoints, getCountryRisk } from "@/lib/terminal/geo2"
+import type { Traffic } from "@/lib/terminal/intel-calc"
 import type { Go } from "./panels-market"
 import { CHOKE_XY, COUNTRY_PATHS, MAP_H, MAP_W } from "@/lib/terminal/world-map"
 import { Card, ErrorBox, fmt, fmtSigned, Gauge, heat, Kpi, LineChart, Loading, Spark, Tabs, tone, useApi } from "./ui"
@@ -441,23 +442,25 @@ export function CountryRiskPanel({ go }: { go: Go }) {
 // ─── CHOK : points de passage stratégiques ──────────────────────────────────
 export function ChokepointsPanel({ go }: { go: Go }) {
   const { data: d, error } = useApi<R<typeof getChokepoints>>(`${D}chok`, 900_000)
+  const { data: tr } = useApi<Record<string, Traffic>>(`${D}traffic`, 3_600_000)
   const [open, setOpen] = useState<string | null>(null)
   if (error) return <ErrorBox error={error} />
   if (!d) return <Loading text="Détroits, canaux et actualité…" />
   return (
     <div className="t-pad">
       <table className="t-table">
-        <thead><tr><th className="l">Point de passage</th><th className="l">Intensité de l&apos;actualité</th><th>Titres 24 h / 7 j</th><th className="l">Actifs exposés (variation du jour)</th></tr></thead>
+        <thead><tr><th className="l">Point de passage</th><th className="l">Intensité de l&apos;actualité</th><th>Titres 24 h / 7 j</th><th title="Moyenne des 7 derniers jours publiés, face aux 90 jours précédents (PortWatch, FMI)">Navires par jour</th><th className="l">Actifs exposés (variation du jour)</th></tr></thead>
         <tbody>{d.rows.map((c) => (
           <Fragment key={c.id}>
             <tr data-click="1" onClick={() => setOpen(open === c.id ? null : c.id)}>
               <td className="l"><b>{c.name}</b> <span className="t-dim">{c.region}</span></td>
               <td className={`l ${c.heat.level.includes("hausse") ? "t-down" : c.heat.level === "Calme" ? "t-up" : ""}`}>{c.heat.level}{c.heat.ratio != null ? ` (×${fmt(c.heat.ratio, 1)})` : ""}{c.heat.saturated && <span className="t-amber"> · couverture abondante</span>}</td>
               <td>{c.heat.n1} / {c.heat.n7}</td>
+              <td title={tr?.[c.id] ? `Dernier jour publié : ${tr[c.id].date}` : "PortWatch n'a pas encore répondu"}>{tr?.[c.id] ? <>{fmt(tr[c.id].avg7, 0)} <span className={tr[c.id].chgPct <= -15 ? "t-down" : "t-dim"}>{fmtSigned(tr[c.id].chgPct, 0)} %</span></> : "—"}</td>
               <td className="l">{c.assets.map((a) => <a key={a.symbol} className="t-tag" title={a.why} onClick={(e) => { e.stopPropagation(); go(a.symbol, "GP") }} style={{ cursor: "pointer" }}>{a.symbol} <span className={tone(a.changePct)}>{a.changePct != null ? `${fmtSigned(a.changePct, 1)} %` : ""}</span></a>)}</td>
             </tr>
             {open === c.id && (
-              <tr><td colSpan={4} className="l" style={{ whiteSpace: "normal", background: "var(--x0d0d0d,#0d0d0d)" }}>
+              <tr><td colSpan={5} className="l" style={{ whiteSpace: "normal", background: "var(--x0d0d0d,#0d0d0d)" }}>
                 <div><b>Flux :</b> {c.flows}</div>
                 <div><b>Risque :</b> {c.risk}</div>
                 <div style={{ marginTop: 4 }}>{c.headlines.length ? c.headlines.map((h) => <div key={h.url}><span className="t-dim">{(h.date ?? "").slice(0, 16).replace("T", " ")}</span> <a href={h.url} target="_blank" rel="noreferrer">{h.title}</a></div>) : <span className="t-dim">Aucun titre récent.</span>}</div>
@@ -485,6 +488,7 @@ const QUESTIONS: { domain: string; items: Q[] }[] = [
     { q: "L'économie américaine accélère-t-elle ou ralentit-elle ?", cmds: [{ cmd: "NOWC", why: "GDPNow, CFNAI" }, { cmd: "USEC", why: "inflation, emploi, croissance" }, { cmd: "ESI", why: "surprises" }] },
     { q: "Que vont faire les banques centrales ?", cmds: [{ cmd: "WIRP", why: "anticipations de taux" }, { cmd: "CB", why: "banques centrales" }] },
     { q: "Y a-t-il un risque de récession ?", cmds: [{ cmd: "REC", why: "risque de récession" }, { cmd: "NOWC", why: "CFNAI" }, { cmd: "GC", why: "courbe des taux" }] },
+    { q: "Deux séries économiques sont-elles liées ?", cmds: [{ cmd: "DATA", why: "explorateur de données" }] },
     { q: "La liquidité soutient-elle les marchés ?", cmds: [{ cmd: "GLIQ", why: "bilans des banques centrales" }, { cmd: "CRED", why: "crédit et conditions financières" }] },
   ] },
   { domain: "Forex", items: [
@@ -492,7 +496,8 @@ const QUESTIONS: { domain: string; items: Q[] }[] = [
     { q: "Quelle devise est forte ou faible ?", cmds: [{ cmd: "CSM", why: "force des devises" }, { cmd: "EURUSD JV", why: "juste valeur" }] },
   ] },
   { domain: "Géopolitique", items: [
-    { q: "Où sont les tensions dans le monde ?", cmds: [{ cmd: "GEOR", why: "risque par pays" }, { cmd: "GEO", why: "thèmes de presse" }, { cmd: "GPR", why: "indice mondial" }] },
+    { q: "Où sont les tensions dans le monde ?", cmds: [{ cmd: "VIGI", why: "carte et alertes croisées" }, { cmd: "PAYS", why: "note de risque par pays" }, { cmd: "GEO", why: "thèmes de presse" }, { cmd: "GPR", why: "indice mondial" }] },
+    { q: "Quelle probabilité le marché donne-t-il à un événement ?", cmds: [{ cmd: "PRED", why: "marchés de prédiction" }, { cmd: "WIRP", why: "taux, par les contrats à terme" }] },
     { q: "Un détroit ou un canal menace-t-il le pétrole ou le fret ?", cmds: [{ cmd: "CHOK", why: "points de passage" }, { cmd: "CMDT", why: "matières premières" }] },
     { q: "Comment l'or et le pétrole réagissent-ils aux crises ?", cmds: [{ cmd: "GPR", why: "réaction après chaque pic" }] },
   ] },

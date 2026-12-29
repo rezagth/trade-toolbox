@@ -36,6 +36,8 @@ import { researchHistory } from "@/lib/terminal/lab/jobs"
 import { getStocksPaper } from "@/lib/terminal/stocks-paper"
 import { getWeeklyPlan } from "@/lib/terminal/weekly-plan"
 import { driversView, heavyEarningsView } from "@/lib/terminal/drivers"
+import { getCountrySheet, getPlanes, getTraffic } from "@/lib/terminal/intel"
+import { getSeries } from "@/lib/terminal/explore"
 import { getOptions } from "@/lib/terminal/options"
 import { getConsensus, getMtf, getNowcast, getPair, getRelStrength } from "@/lib/terminal/pro"
 
@@ -68,6 +70,14 @@ const HANDLERS: Record<string, (q: URLSearchParams, userId: string) => Promise<u
   consensus: async (q) => getConsensus(sym(q)),
   geor: async () => slowView("geor"),
   chok: async () => slowView("chok"),
+  // Salle de veille, risque pays, trafic maritime, prédictions, explorateur
+  vigi: async () => slowView("vigi"),
+  pays: async () => slowView("pays"),
+  pred: async () => slowView("pred"),
+  planes: async () => getPlanes(),
+  traffic: async () => getTraffic(),
+  country: async (q) => getCountrySheet((q.get("c") ?? "").toUpperCase()),
+  series: async (q) => getSeries((q.get("ids") ?? "").split(","), q.get("from") ?? ""),
   research: async () => researchHistory(),
   stockspaper: async () => getStocksPaper(),
   wplan: async (q) => getWeeklyPlan(q.get("w") ?? undefined),

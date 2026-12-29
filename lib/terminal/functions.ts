@@ -17,6 +17,7 @@ export type FnCode =
   | "SIZE" | "ALRT" | "SMT" | "LIQM" | "ICT"
   | "AI" | "STAT" | "HELP"
   | "OPT" | "VOLX" | "MTF" | "RS" | "NOWC" | "EST" | "GEOR" | "CHOK" | "QA"
+  | "VIGI" | "PAYS" | "PRED" | "DATA"
 
 export type FnDef = { code: FnCode; title: string; group: string; symbol: boolean; equityOnly?: boolean; hidden?: boolean; help: string }
 
@@ -87,11 +88,14 @@ export const FUNCTIONS: FnDef[] = [
   { code: "CAL", title: "Calendrier économique", group: "Macro", symbol: false, help: "Annonces de la semaine et de la suivante, prévisions, précédent, impact" },
   { code: "NOWC", title: "Croissance en temps réel", group: "Macro", symbol: false, help: "GDPNow de la Fed d'Atlanta, indice économique hebdomadaire, activité de la Fed de Chicago (CFNAI), stress financier" },
   // ─── Actualités et géopolitique ───
+  { code: "VIGI", title: "Salle de veille mondiale", group: "Actualités et géopolitique", symbol: false, help: "Carte du monde en couches : risque des pays, détroits, séismes, catastrophes, avions militaires, actualité. Alertes croisées quand plusieurs sources bougent au même endroit" },
+  { code: "PAYS", title: "Score de risque par pays", group: "Actualités et géopolitique", symbol: false, help: "44 pays notés de 0 à 100 : géopolitique, stabilité politique, économie et marché, avec une fiche par pays" },
+  { code: "PRED", title: "Marchés de prédiction", group: "Actualités et géopolitique", symbol: false, help: "Probabilités données par ceux qui misent de l'argent : décisions de la Fed, conflits, élections, économie, et leurs plus fortes variations" },
   { code: "NEWS", title: "Actualités", group: "Actualités et géopolitique", symbol: false, help: "Banques centrales et presse financière, filtrées par actif" },
   { code: "GEO", title: "Géopolitique", group: "Actualités et géopolitique", symbol: false, help: "Thèmes suivis dans la presse mondiale (GDELT), intensité, ton, actifs exposés" },
   { code: "GPR", title: "Risque géopolitique (GPR)", group: "Actualités et géopolitique", symbol: false, help: "Indice quotidien de la Fed et réaction des actifs après chaque pic" },
   { code: "GEOR", title: "Risque géopolitique par pays", group: "Actualités et géopolitique", symbol: false, help: "44 pays : niveau, écart à la normale, variation sur 3 mois, rang historique et actifs exposés (indices de la Fed)" },
-  { code: "CHOK", title: "Points de passage stratégiques", group: "Actualités et géopolitique", symbol: false, help: "Ormuz, mer Rouge, Suez, Malacca, Taïwan, Bosphore, Panama… : flux, intensité de l'actualité, actifs exposés et leur réaction" },
+  { code: "CHOK", title: "Points de passage stratégiques", group: "Actualités et géopolitique", symbol: false, help: "Ormuz, mer Rouge, Suez, Malacca, Taïwan, Bosphore, Panama… : navires par jour, flux, intensité de l'actualité, actifs exposés et leur réaction" },
   { code: "ELEC", title: "Agenda politique", group: "Actualités et géopolitique", symbol: false, help: "Élections et décisions de banques centrales à venir" },
   // ─── Analyse technique ───
   { code: "GP", title: "Graphique", group: "Analyse technique", symbol: true, help: "Bougies multi-unités de temps, moyennes, Bollinger, VWAP, RSI, MACD, structure ICT, FVG, sessions, profil de volume, tracés" },
@@ -116,6 +120,7 @@ export const FUNCTIONS: FnDef[] = [
   { code: "LIQM", title: "Carte de liquidité", group: "Journal et compte", symbol: false, hidden: true, help: "Plus hauts et plus bas de session" },
   { code: "ICT", title: "Antisèche ICT/SMC", group: "Journal et compte", symbol: false, help: "Order blocks, FVG, structure, PD arrays, sessions, SMT, Power of 3" },
   // ─── Outils ───
+  { code: "DATA", title: "Explorateur de données", group: "Macro", symbol: false, help: "Chercher une série économique ou un cours, en superposer jusqu'à six, les transformer, mesurer leur corrélation et exporter vers Excel" },
   { code: "AI", title: "Copilote IA", group: "Outils", symbol: false, help: "Briefing, questions libres (Claude). Nécessite ANTHROPIC_API_KEY" },
   { code: "STAT", title: "État des sources", group: "Outils", symbol: false, help: "Fraîcheur et état de chaque source de données, clés manquantes" },
   { code: "HELP", title: "Aide", group: "Outils", symbol: false, help: "Liste des fonctions et raccourcis" },
@@ -167,7 +172,7 @@ const ALIASES: Record<string, FnCode> = { DOSSIER: "DOSS", NOTE: "DOSS", JUSTEVA
   CMDTY: "CMDT", COMMO: "CMDT", GEOPO: "GEO", GEOPOL: "GEO", TOP: "NEWS", ELECTIONS: "ELEC", EVENTS: "EVTS", SEASON: "SEAS",
   DEVISE: "CCY", CURRENCY: "CCY", FICHE: "CCY", FEDWATCH: "WIRP", PRICING: "WIRP", ANTICIPATIONS: "WIRP", SPREAD: "SPRD", ECART: "SPRD", DIFF: "SPRD", BIAIS: "BIAS", SCORE: "BIAS", THESE: "THES", THESIS: "THES", PLAN: "THES", FICHEBIAIS: "THES", THESES: "THJ", SCANNER: "SCAN", SCREENTECH: "SCAN", HEURES: "HOUR", HOURS: "HOUR", KILLZONE: "HOUR", SESSIONS: "HOUR", SURPRISES: "ESI", ECOUS: "USEC", MACROUS: "USEC", FINUS: "USFIN", CONDITIONS: "USFIN", CESI: "ESI", LIQUIDITE: "GLIQ", GLOBALLIQ: "GLIQ", REGIME: "REGM", REGIMES: "REGM", QUADRANT: "REGM",
   DCF: "VAL", VALUATION: "VAL", PIOTROSKI: "QUAL", QUALITY: "QUAL", EARNINGS: "ERN", HOLDERS: "HDS", SHORT: "SI", DIV: "DVD", DVDS: "DVD", FUND: "FSCR",
-  QUESTIONS: "QA", QUESTION: "QA", Q: "QA", POURQUOI: "QA", OPTIONS: "OPT", OMON: "OPT", OVDV: "OPT", GAMMA: "OPT", GEX: "OPT", SKEW: "OPT", IV: "OPT", VOLS: "VOLX", VIXCURVE: "VOLX", MOVE: "VOLX", MULTI: "MTF", CONFLUENCE: "MTF", UT: "MTF", RELATIVE: "RS", FORCE: "RS", RATIO: "RS", NOWCAST: "NOWC", GDPNOW: "NOWC", CFNAI: "NOWC", CONSENSUS: "EST", ESTIMATES: "EST", ANALYSTES: "EST", TARGET: "EST", OBJECTIFS: "EST", PAYS: "GEOR", COUNTRY: "GEOR", GPRC: "GEOR", DETROITS: "CHOK", CHOKEPOINTS: "CHOK", ORMUZ: "CHOK", HORMUZ: "CHOK", SUEZ: "CHOK", SHIPPING: "CHOK" }
+  QUESTIONS: "QA", QUESTION: "QA", Q: "QA", POURQUOI: "QA", OPTIONS: "OPT", OMON: "OPT", OVDV: "OPT", GAMMA: "OPT", GEX: "OPT", SKEW: "OPT", IV: "OPT", VOLS: "VOLX", VIXCURVE: "VOLX", MOVE: "VOLX", MULTI: "MTF", CONFLUENCE: "MTF", UT: "MTF", RELATIVE: "RS", FORCE: "RS", RATIO: "RS", NOWCAST: "NOWC", GDPNOW: "NOWC", CFNAI: "NOWC", CONSENSUS: "EST", ESTIMATES: "EST", ANALYSTES: "EST", TARGET: "EST", OBJECTIFS: "EST", VEILLE: "VIGI", INTEL: "VIGI", MONITOR: "VIGI", RADAR: "VIGI", CARTE: "VIGI", COUNTRY: "PAYS", RISQUEPAYS: "PAYS", PREDICTION: "PRED", PREDICTIONS: "PRED", POLYMARKET: "PRED", PROBAS: "PRED", EXPLORER: "DATA", EXPLORE: "DATA", SERIES: "DATA", FRED: "DATA", GPRC: "GEOR", DETROITS: "CHOK", CHOKEPOINTS: "CHOK", ORMUZ: "CHOK", HORMUZ: "CHOK", SUEZ: "CHOK", SHIPPING: "CHOK" }
 const TFS = new Set(["5M", "15M", "1H", "4H", "1D", "1W", "1WK"])
 
 export type Command = { fn?: FnCode; symbol?: string; tf?: string }

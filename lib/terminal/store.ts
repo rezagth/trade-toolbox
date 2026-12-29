@@ -65,7 +65,7 @@ const DEFAULT_PANELS: Panel[] = [
   { fn: "MKT", symbol: "", tf: "1d", link: "none" },
   { fn: "CAL", symbol: "", tf: "1d", link: "none" },
 ]
-export const DEFAULT_FAVORITES: FnCode[] = ["MKT", "CAL", "DOSS", "JV", "SCEN", "BIAS", "WIRP", "FXF", "GP", "NIV"]
+export const DEFAULT_FAVORITES: FnCode[] = ["MKT", "CAL", "DOSS", "JV", "SCEN", "BIAS", "WIRP", "FXF", "GP", "NIV", "VIGI"]
 const P = (fn: FnCode, symbol = "", tf = "1d", link: LinkColor = "none"): Panel => ({ fn, symbol, tf, link })
 export const DEFAULT_WORKSPACES: Workspace[] = [
   { name: "Matin", layout: 4, panels: [P("MKT"), P("WEEK"), P("CAL"), P("DRV")] },
@@ -74,6 +74,7 @@ export const DEFAULT_WORKSPACES: Workspace[] = [
   { name: "Dossier", layout: 4, panels: [P("DOSS", "XAUUSD", "1d", "blue"), P("GP", "XAUUSD", "4h", "blue"), P("NIV", "XAUUSD", "1d", "blue"), P("JV", "XAUUSD", "1d", "blue")] },
   { name: "Technique", layout: 4, panels: [P("GP", "NAS100", "4h", "green"), P("NIV", "NAS100", "1d", "green"), P("GP", "NAS100", "15m", "green"), P("MTF", "NAS100", "1d", "green")] },
   { name: "Géopolitique", layout: 4, panels: [P("GEOR"), P("CHOK"), P("GEO"), P("GPR")] },
+  { name: "Veille", layout: 3, panels: [P("VIGI"), P("PRED"), P("PAYS")] },
   { name: "Volatilité", layout: 4, panels: [P("VOLX"), P("OPT", "SPX", "1d", "green"), P("SENT"), P("MTF", "SPX", "1d", "green")] },
 ]
 export const DEFAULT_MARKETS = ["US500", "NAS100", "US30", "EURUSD", "GBPUSD", "XAUUSD"]
@@ -152,7 +153,7 @@ export const useTerminal = create<State>()(
     }),
     {
       name: "ttb-terminal-v1",
-      version: 8,
+      version: 9,
       // Passage à la v2 : une seule fois, la disposition de départ devient la routine ; l'historique est gardé.
       migrate: (old, v) => {
         const o = (old ?? {}) as Partial<State>
@@ -201,6 +202,11 @@ export const useTerminal = create<State>()(
           const names = new Set((o.workspaces ?? []).map((w) => w.name))
           o.workspaces = [...(o.workspaces ?? []).filter((w) => w.name !== "Quant").map((w) => ({ ...w, panels: w.panels.map(fix) })), ...DEFAULT_WORKSPACES.filter((w) => !names.has(w.name) && (w.name === "Dossier" || w.name === "Technique"))]
           if (o.workspace === "Quant") o.workspace = null
+        }
+        // v9 : salle de veille, risque pays, prédictions (sans toucher aux espaces de l'utilisateur)
+        if (v < 9) {
+          if (!(o.workspaces ?? []).some((w) => w.name === "Veille")) o.workspaces = [...(o.workspaces ?? []), ...DEFAULT_WORKSPACES.filter((w) => w.name === "Veille")]
+          if (o.favorites && !o.favorites.includes("VIGI")) o.favorites = [...o.favorites, "VIGI"]
         }
         return o as State
       },
