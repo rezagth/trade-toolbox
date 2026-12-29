@@ -326,7 +326,7 @@ export function WorldMarketsPanel({ go }: { go: Go }) {
 
 // ─── RSCH : recherche des banques centrales ─────────────────────────────────
 export function ResearchPanel() {
-  const { data: d, error } = useApi<R<typeof getResearch>>(`${D}research`, 1_800_000)
+  const { data: d, error } = useApi<R<typeof getResearch>>(`${D}etudes`, 1_800_000)
   const [ccy, setCcy] = useState("Toutes"), [theme, setTheme] = useState(""), [q, setQ] = useState(""), [all, setAll] = useState(false), [url, setUrl] = useState<string | null>(null)
   if (error) return <ErrorBox error={error} />
   if (!d) return <Loading text="Publications de la Fed, de la BCE, de la Banque d'Angleterre et de la BRI…" />

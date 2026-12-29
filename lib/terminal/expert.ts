@@ -65,12 +65,12 @@ export async function getFairBoard() {
 
 const FACTEURS: { id: string; nom: string; unite: string; diff?: boolean; ech?: number; src: () => Promise<Pt[]> }[] = [
   { id: "taux", nom: "Taux américain à 10 ans", unite: "pb", diff: true, ech: 100, src: () => fred("DGS10") }, { id: "dollar", nom: "Dollar (DXY)", unite: "%", src: () => clotures("DXY") }, { id: "vix", nom: "Peur (VIX)", unite: "pts", diff: true, src: () => clotures("VIX") },
-  { id: "petrole", nom: "Pétrole (WTI)", unite: "%", src: () => clotures("USOIL") }, { id: "actions", nom: "S&P 500", unite: "%", src: () => clotures("SPX") }, { id: "credit", nom: "Écart de crédit", unite: "pb", diff: true, ech: 100, src: () => fred("BAA10Y") },
+  { id: "petrole", nom: "Pétrole (WTI)", unite: "%", src: () => clotures("USOIL") }, { id: "actions", nom: "S&P 500", unite: "%", src: () => clotures("SPX") }, { id: "credit", nom: "Écart de crédit", unite: "pb", diff: true, ech: 100, src: () => fred("BAA10Y") }, { id: "inflation", nom: "Inflation attendue à 5 ans", unite: "pb", diff: true, ech: 100, src: () => fred("T5YIE") },
 ]
 const EXPOSES = ["US500", "NAS100", "US30", "RUT", "GER40", "UK100", "JP225", "XAUUSD", "XAGUSD", "COPPER", "USOIL", "NATGAS", "EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "USDCAD", "USDCHF", "BTCUSD", "XLK", "XLE", "XLF", "XLU"]
 /** Variations hebdomadaires de cinq ans des facteurs et des actifs ; les chocs se calculent ensuite dans le navigateur. */
 export async function getScenarios(): Promise<Semaines & { manque: string[] }> {
-  return memo("scen:v1", 6 * H, async () => {
+  return memo("scen:v2", 6 * H, async () => {
     const [f, a] = await Promise.all([mapLimit(FACTEURS, 3, async (x) => ({ x, m: semaines(await x.src().catch(() => []), x.diff) })), mapLimit(EXPOSES, 3, async (s) => ({ s, m: semaines(await clotures(s).catch(() => [])) }))])
     const F = f.filter((x) => x.m.size > 150), A = a.filter((x) => x.m.size > 150); if (F.length < 2 || !A.length) throw new Error("Historique des facteurs indisponible.")
     const auj = new Date(); auj.setUTCDate(auj.getUTCDate() - ((auj.getUTCDay() + 6) % 7)); const cette = auj.toISOString().slice(0, 10)

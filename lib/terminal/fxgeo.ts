@@ -101,7 +101,7 @@ export async function getStrength() {
 }
 
 // ─── CMDTY : matières premières ─────────────────────────────────────────────
-async function eia(series: string): Promise<Obs[]> {
+export async function eia(series: string): Promise<Obs[]> {
   // Espaces, retours à la ligne ou guillemets copiés avec la clé dans Vercel : retirés.
   const key = process.env.EIA_API_KEY?.trim().replace(/^["']|["']$/g, "")
   // Relevé du job GitHub (l'EIA bloque les serveurs Vercel) : utilisé s'il a moins de 10 jours.

@@ -76,6 +76,8 @@ export const DEFAULT_WORKSPACES: Workspace[] = [
   { name: "Géopolitique", layout: 4, panels: [P("GEOR"), P("CHOK"), P("GEO"), P("GPR")] },
   { name: "Veille", layout: 3, panels: [P("VIGI"), P("PRED"), P("PAYS")] },
   { name: "Bourses", layout: 4, panels: [P("WEI"), P("NEWS"), { ...P("VIGI"), arg: "bourses" }, P("WIRP")] },
+  { name: "Fondamental", layout: 4, panels: [P("CHER"), P("CYCL"), P("MODL", "AAPL"), P("OBLI")] },
+  { name: "Risque", layout: 3, panels: [P("STRS"), P("XACP"), P("ECNM")] },
   { name: "Volatilité", layout: 4, panels: [P("VOLX"), P("OPT", "SPX", "1d", "green"), P("SENT"), P("MTF", "SPX", "1d", "green")] },
 ]
 export const DEFAULT_MARKETS = ["US500", "NAS100", "US30", "EURUSD", "GBPUSD", "XAUUSD"]
@@ -154,7 +156,7 @@ export const useTerminal = create<State>()(
     }),
     {
       name: "ttb-terminal-v1",
-      version: 10,
+      version: 11,
       // Passage à la v2 : une seule fois, la disposition de départ devient la routine ; l'historique est gardé.
       migrate: (old, v) => {
         const o = (old ?? {}) as Partial<State>
@@ -209,6 +211,11 @@ export const useTerminal = create<State>()(
           const names = new Set((o.workspaces ?? []).map((w) => w.name))
           o.workspaces = [...(o.workspaces ?? []), ...DEFAULT_WORKSPACES.filter((w) => !names.has(w.name) && (w.name === "Veille" || w.name === "Bourses"))]
           if (o.favorites && !o.favorites.includes("VIGI")) o.favorites = [...o.favorites, "VIGI"]
+        }
+        // v11 : espaces Fondamental et Risque
+        if (v < 11) {
+          const names = new Set((o.workspaces ?? []).map((w) => w.name))
+          o.workspaces = [...(o.workspaces ?? []), ...DEFAULT_WORKSPACES.filter((w) => !names.has(w.name) && (w.name === "Fondamental" || w.name === "Risque"))]
         }
         return o as State
       },

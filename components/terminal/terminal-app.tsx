@@ -1,5 +1,7 @@
 "use client"
 
+import { EconometricsPanel, FactorsPanel, ModelPanel, StressPanel } from "./panels-modele"
+import { BondPanel, CryptoPanel, CurrencyValuePanel, CyclePanel, FuturesPanel, ReferencePanel, SearchPanel, VintagePanel } from "./panels-moteur"
 import { inOs, openApp } from "@/lib/os/bridge"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { FN, FUNCTIONS, groupsInOrder, parseCommand, SECTORS, suggest, type FnCode } from "@/lib/terminal/functions"
@@ -134,6 +136,18 @@ function PanelBody({ p, i, go, run }: { p: Panel; i: number; go: (s: string, fn?
     case "PRED": return <PredictionsPanel />
     case "RSCH": return <ResearchPanel />
     case "DATA": return <DataPanel />
+    case "OBLI": return <BondPanel />
+    case "REER": return <CurrencyValuePanel go={go} />
+    case "FUT": return <FuturesPanel go={go} />
+    case "CRYP": return <CryptoPanel />
+    case "CYCL": return <CyclePanel />
+    case "MODL": return <ModelPanel symbol={s} />
+    case "ECNM": return <EconometricsPanel />
+    case "XACP": return <FactorsPanel go={go} />
+    case "STRS": return <StressPanel />
+    case "VINT": return <VintagePanel />
+    case "REFI": return <ReferencePanel symbol={s} />
+    case "CHER": return <SearchPanel run={run} />
     case "QA": return <QuestionsPanel run={run} />
     default: return <HelpPanel run={run} />
   }

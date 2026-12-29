@@ -18,6 +18,7 @@ export type FnCode =
   | "AI" | "STAT" | "HELP"
   | "OPT" | "VOLX" | "MTF" | "RS" | "NOWC" | "EST" | "GEOR" | "CHOK" | "QA"
   | "VIGI" | "PAYS" | "PRED" | "DATA" | "RSCH"
+  | "OBLI" | "REER" | "FUT" | "CRYP" | "CYCL" | "MODL" | "ECNM" | "XACP" | "STRS" | "VINT" | "REFI" | "CHER"
 
 export type FnDef = { code: FnCode; title: string; group: string; symbol: boolean; equityOnly?: boolean; hidden?: boolean; help: string }
 
@@ -25,6 +26,7 @@ export const FUNCTIONS: FnDef[] = [
   // ─── Vue d'ensemble ───
   { code: "OV", title: "Fiche instrument", group: "Vue d'ensemble", symbol: true, help: "Tout un instrument sur un écran : cours, performances de 1 jour à 1 an, volatilité, biais, prochaines annonces, actualités et toutes les fonctions disponibles pour lui. S'ouvre quand on tape un symbole seul" },
   { code: "MKT", title: "Tableau du matin", group: "Vue d'ensemble", symbol: false, help: "Points clés du jour : sentiment, liquidité, récession, géopolitique, devises, annonces et banques centrales" },
+  { code: "CHER", title: "Recherche dans tout le terminal", group: "Vue d'ensemble", symbol: false, help: "Une question en français : écrans, études, actualités, séries, pays et prédictions, classés, avec la source et sa fiabilité" },
   { code: "QA", title: "Questions", group: "Vue d'ensemble", symbol: false, help: "Pose ta question (« pourquoi le dollar monte ? », « quel régime macro ? »…) : le terminal ouvre les bons écrans" },
   { code: "IMAP", title: "Carte des marchés", group: "Vue d'ensemble", symbol: false, help: "Performances de toutes les classes d'actifs sur 1 jour à 3 mois et depuis janvier" },
   { code: "WEI", title: "Marchés mondiaux", group: "Vue d'ensemble", symbol: false, help: "Bourses du monde par région (séance, depuis janvier en monnaie locale et en dollars), puis Indices, devises, taux, matières premières, crypto" },
@@ -35,9 +37,13 @@ export const FUNCTIONS: FnDef[] = [
   { code: "JV", title: "Juste valeur", group: "Fondamental", symbol: true, help: "Prix expliqué par ses moteurs (écart de taux, taux réels, dollar, crédit, pétrole…) : écart actuel, ce qui l'a fait bouger, et test de ce qui a suivi les grands écarts passés" },
   { code: "SCEN", title: "Scénarios", group: "Fondamental", symbol: false, help: "Que devient chaque marché si les taux, le dollar, le VIX, le pétrole, les actions ou le crédit bougent : effet attendu, fourchette, et vraies semaines qui y ressemblent" },
   { code: "DRV", title: "Moteurs des marchés", group: "Fondamental", symbol: false, help: "Corrélation de tes marchés avec leurs moteurs (écarts de taux, dollar, taux réels, VIX, géopolitique) et résultats des poids lourds" },
+  { code: "XACP", title: "Facteurs communs et contagion", group: "Fondamental", symbol: false, help: "Ce qui fait bouger tous les marchés ensemble (ACP), et qui chute avec les actions les pires jours" },
+  { code: "STRS", title: "Stress tests", group: "Fondamental", symbol: false, help: "Un portefeuille face aux crises passées, sa perte possible, et le choc le plus plausible qui le ferait perdre X %" },
+  { code: "ECNM", title: "Économétrie", group: "Fondamental", symbol: false, help: "MCO, Ridge, Lasso et VAR sur 18 marchés, causalité de Granger, réponses aux chocs, contrôle hors échantillon" },
   { code: "EVTS", title: "Étude d'événements", group: "Fondamental", symbol: true, help: "Réaction de l'actif aux décisions de la Fed et à l'emploi américain, plus grosses séances" },
   // ─── Forex ───
   { code: "FXF", title: "Fondamentaux d'une paire", group: "Forex", symbol: true, help: "Écart de taux, anticipations, taux réels, inflation, indicateur avancé, PPA, COT, saisonnalité de la paire" },
+  { code: "REER", title: "Valeur des devises", group: "Forex", symbol: false, help: "Taux de change effectif réel de 8 devises, termes de l'échange, réserves, commerce, balance courante et test du retour à la moyenne" },
   { code: "CCY", title: "Fiche devise", group: "Forex", symbol: true, help: "Taux, anticipations, inflation, emploi, croissance, balance courante, banque centrale, annonces, points clés" },
   { code: "CSM", title: "Force des devises", group: "Forex", symbol: false, help: "Classement des 8 devises majeures sur 1 jour à 3 mois" },
   { code: "SPRD", title: "Écart de taux et prix", group: "Forex", symbol: true, help: "Écart de taux à 2 ans entre les deux pays superposé au prix de la paire" },
@@ -57,6 +63,7 @@ export const FUNCTIONS: FnDef[] = [
   { code: "QUAL", title: "Qualité et santé", group: "Actions", symbol: true, equityOnly: true, help: "Piotroski, Altman, Beneish, ROIC, qualité des bénéfices, dilution" },
   { code: "ERN", title: "Résultats", group: "Actions", symbol: true, equityOnly: true, help: "Trimestres, croissance sur un an, marges, réaction du cours aux publications" },
   { code: "EST", title: "Consensus des analystes", group: "Actions", symbol: true, equityOnly: true, help: "Bénéfices attendus par trimestre et par an, révisions, surprises passées, objectifs de cours et recommandations" },
+  { code: "MODL", title: "Modèle d'entreprise", group: "Actions", symbol: true, equityOnly: true, help: "Compte de résultat, flux et bilan projetés sur 3 à 10 ans, trois scénarios, sept méthodes de valorisation, sensibilités, Monte Carlo, versions enregistrées et comparées" },
   { code: "DVD", title: "Dividendes et rachats", group: "Actions", symbol: true, equityOnly: true, help: "Rendement, croissance, années de hausse, taux de distribution, rachats d'actions" },
   { code: "INS", title: "Initiés", group: "Actions", symbol: true, equityOnly: true, help: "Achats et ventes des dirigeants (formulaires 4 de la SEC)" },
   { code: "HDS", title: "Actionnaires", group: "Actions", symbol: true, equityOnly: true, help: "Franchissements de 5 % (13D, 13G), ventes d'initiés prévues (144), émissions de titres" },
@@ -65,8 +72,11 @@ export const FUNCTIONS: FnDef[] = [
   { code: "FSCR", title: "Screener fondamental", group: "Actions", symbol: false, help: "Décote, qualité, croissance raisonnable, rendement, points d'alerte" },
   { code: "EQS", title: "Screener technique", group: "Actions", symbol: false, help: "Momentum, replis, cassures, compressions, survente sur les grandes valeurs US" },
   // ─── Matières premières ───
+  { code: "FUT", title: "Contrats à terme et bilans", group: "Matières premières", symbol: false, help: "Contango ou déport de 9 marchés, écarts calendaires, portage, marges de raffinage, bilan mondial du pétrole et stocks" },
+  { code: "CRYP", title: "Crypto : fondamentaux", group: "Matières premières", symbol: false, help: "Offre, dilution, frais et revenus des protocoles, valorisation, dépôts, stablecoins" },
   { code: "CMDT", title: "Matières premières", group: "Matières premières", symbol: false, help: "Or contre taux réels, pétrole, gaz, cuivre/or, or/argent, stocks (EIA)" },
   // ─── Taux et obligations ───
+  { code: "OBLI", title: "Calculs obligataires", group: "Taux et obligations", symbol: false, help: "Courbe zéro-coupon, taux forward, prix, rendement, duration, convexité, DV01, rappel, chocs de courbe, défaut implicite par note, points morts d'inflation" },
   { code: "WB", title: "Obligations souveraines", group: "Taux et obligations", symbol: false, help: "Taux à 2 et 10 ans de 9 pays (quotidiens pour les États-Unis, la zone euro, le Royaume-Uni, le Japon et le Canada), pente 2-10 ans, écarts face aux États-Unis et à la zone euro, variations sur 1 semaine, 1 mois et 1 an" },
   { code: "GC", title: "Courbe des taux US", group: "Taux et obligations", symbol: false, help: "Courbe US aujourd'hui, il y a un mois et un an, pentes" },
   { code: "WIRP", title: "Anticipations de taux", group: "Taux et obligations", symbol: false, help: "Ce que le marché attend des 8 banques centrales, et probabilités réunion par réunion de la Fed" },
@@ -86,6 +96,7 @@ export const FUNCTIONS: FnDef[] = [
   { code: "REGM", title: "Régimes macro", group: "Macro", symbol: false, help: "Croissance et inflation par pays : goldilocks, surchauffe, stagflation, ralentissement" },
   { code: "ESI", title: "Surprises économiques", group: "Macro", symbol: false, help: "Statistiques comparées à leur tendance, chiffre par chiffre" },
   { code: "CAL", title: "Calendrier économique", group: "Macro", symbol: false, help: "Annonces de la semaine et de la suivante, prévisions, précédent, impact" },
+  { code: "CYCL", title: "Cycle économique US", group: "Macro", symbol: false, help: "Écart de production, productivité, coût salarial, salaires réels, réserves bancaires, dettes privée et publique" },
   { code: "NOWC", title: "Croissance en temps réel", group: "Macro", symbol: false, help: "GDPNow de la Fed d'Atlanta, indice économique hebdomadaire, activité de la Fed de Chicago (CFNAI), stress financier" },
   // ─── Actualités et géopolitique ───
   { code: "VIGI", title: "Salle de veille mondiale", group: "Actualités et géopolitique", symbol: false, help: "Carte du monde en couches : risque des pays, détroits, séismes, catastrophes, avions militaires, actualité. Alertes croisées quand plusieurs sources bougent au même endroit" },
@@ -123,6 +134,8 @@ export const FUNCTIONS: FnDef[] = [
   // ─── Outils ───
   { code: "DATA", title: "Explorateur de données", group: "Macro", symbol: false, help: "Chercher une série économique ou un cours, en superposer jusqu'à six, les transformer, mesurer leur corrélation et exporter vers Excel" },
   { code: "AI", title: "Copilote IA", group: "Outils", symbol: false, help: "Briefing, questions libres (Claude). Nécessite ANTHROPIC_API_KEY" },
+  { code: "VINT", title: "Données d'époque", group: "Outils", symbol: false, help: "Une série économique telle qu'elle était connue à une date passée, et ce qui a été révisé depuis" },
+  { code: "REFI", title: "Référentiel et qualité", group: "Outils", symbol: true, help: "Identifiants d'un instrument (LEI, FIGI, CIK), contrôle des données et comparaison entre deux sources" },
   { code: "STAT", title: "État des sources", group: "Outils", symbol: false, help: "Fraîcheur et état de chaque source de données, clés manquantes" },
   { code: "HELP", title: "Aide", group: "Outils", symbol: false, help: "Liste des fonctions et raccourcis" },
 ]
@@ -167,7 +180,7 @@ export const FN: Record<FnCode, FnDef> = Object.fromEntries(FUNCTIONS.map((f) =>
 
 const NOISE = new Set(["US", "EQUITY", "CURNCY", "INDEX", "COMDTY", "GO", "<GO>"])
 const ALIASES: Record<string, FnCode> = { DOSSIER: "DOSS", NOTE: "DOSS", JUSTEVALEUR: "JV", FAIR: "JV", FAIRVALUE: "JV", SCENARIO: "SCEN", SCENARIOS: "SCEN", CHOC: "SCEN", STRESS: "SCEN", NIVEAUX: "NIV", LEVELS: "NIV", ZONES: "NIV", DRIVERS: "DRV", MOTEURS: "DRV", SEMAINE: "WEEK", WPLAN: "WEEK", SEANCE: "OV", POST: "OV", FICHEINSTR: "OV", DESCRIPTION: "OV", BONDS: "WB", OBLIG: "WB", OBLIGATIONS: "WB", WORLDBONDS: "WB", TAUX: "WB", RATES: "WB", ECO: "USEC", SURP: "ESI", MENUS: "MENU", SECTEURS: "MENU", CHART: "GP", G: "GP", GIP: "GP", TRACKER: "SMT", CHEAT: "ICT", SMC: "ICT", LIQMAP: "LIQM", MACRO: "USEC", SCREEN: "EQS", SCREENER: "EQS", ALERT: "ALRT", ALERTS: "ALRT", IA: "AI", BRIEF: "AI", "?": "HELP", AIDE: "HELP", WATCH: "W", MON: "W", YC: "GC", SECTORS: "SECT", INTRADAY: "DAY", INSIDERS: "INS", PEERS: "RV", COMP: "RV",
-  RECHERCHE: "RSCH", RESEARCH: "RSCH", ETUDES: "RSCH", RAPPORT: "DOSS", REPORT: "DOSS", MOVERS: "IMAP", MOUVEMENTS: "IMAP", BOURSES: "WEI", BOURSE: "WEI", INDICES: "WEI", MAP: "VIGI", STATUS: "STAT", SOURCES: "STAT", MORNING: "MKT", MATIN: "MKT", HEAT: "IMAP", HEATMAP: "IMAP", WORLD: "ECOW", MONDE: "ECOW", WECO: "ECOW", BC: "CB", FED: "CB",
+  RECHERCHER: "CHER", SEARCH: "CHER", CHERCHER: "CHER", ASK: "CHER", OBLIGATAIRE: "OBLI", DURATION: "OBLI", DV01: "OBLI", FORWARD: "OBLI", FUTURES: "FUT", CONTANGO: "FUT", CRACK: "FUT", CRYPTO: "CRYP", TVL: "CRYP", CYCLE: "CYCL", MODELE: "MODL", MODEL: "MODL", LBO: "MODL", WACC: "MODL", ECONOMETRIE: "ECNM", VAR: "ECNM", LASSO: "ECNM", PCA: "XACP", ACP: "XACP", CONTAGION: "XACP", STRESSTEST: "STRS", CRISES: "STRS", ALFRED: "VINT", VINTAGE: "VINT", EPOQUE: "VINT", ISIN: "REFI", LEI: "REFI", QUALITE: "REFI", RECHERCHE: "RSCH", RESEARCH: "RSCH", ETUDES: "RSCH", RAPPORT: "DOSS", REPORT: "DOSS", MOVERS: "IMAP", MOUVEMENTS: "IMAP", BOURSES: "WEI", BOURSE: "WEI", INDICES: "WEI", MAP: "VIGI", STATUS: "STAT", SOURCES: "STAT", MORNING: "MKT", MATIN: "MKT", HEAT: "IMAP", HEATMAP: "IMAP", WORLD: "ECOW", MONDE: "ECOW", WECO: "ECOW", BC: "CB", FED: "CB",
   CPI: "INFL", INFLATION: "INFL", JOBS: "EMPL", NFP: "EMPL", EMPLOI: "EMPL", GDP: "GROW", PIB: "GROW", HOUSING: "HOUS", CREDIT: "CRED",
   LIQUIDITY: "LIQ", RECESSION: "REC", FEAR: "SENT", FG: "SENT", BREADTH: "BRDT", RISKON: "SENT", SENTIMENT: "SENT", BRDTH: "BRDT", FX: "FXF", FXFUND: "FXF", STRENGTH: "CSM",
   CMDTY: "CMDT", COMMO: "CMDT", GEOPO: "GEO", GEOPOL: "GEO", TOP: "NEWS", ELECTIONS: "ELEC", EVENTS: "EVTS", SEASON: "SEAS",

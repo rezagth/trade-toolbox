@@ -64,9 +64,9 @@ export function FairValuePanel({ symbol, go }: { symbol: string; go: Go }) {
 // ─── SCEN ────────────────────────────────────────────────────────────────────
 const PRESETS: [string, string, Record<string, number>][] = [
   ["Fed plus dure", "taux et dollar montent ensemble", { taux: 25, dollar: 1.2 }], ["Peur sur les marchés", "chute des actions, VIX en hausse, crédit qui s'écarte", { actions: -5, vix: 10, credit: 15 }], ["Choc pétrolier", "le baril s'envole, le VIX suit", { petrole: 12, vix: 4 }],
-  ["Apaisement", "le VIX retombe, les actions respirent", { vix: -5, actions: 3 }], ["Pivot de la Fed", "taux et dollar baissent", { taux: -25, dollar: -1.2 }], ["Ralentissement", "taux, pétrole et actions baissent", { taux: -20, petrole: -8, actions: -3 }],
+  ["Apaisement", "le VIX retombe, les actions respirent", { vix: -5, actions: 3 }], ["Pivot de la Fed", "taux et dollar baissent", { taux: -25, dollar: -1.2 }], ["Ralentissement", "taux, pétrole et actions baissent", { taux: -20, petrole: -8, actions: -3 }], ["Choc d'inflation", "l'inflation attendue et le pétrole montent", { inflation: 20, petrole: 8 }],
 ]
-const BORNES: Record<string, [number, number, number]> = { taux: [-60, 60, 5], dollar: [-4, 4, 0.2], vix: [-15, 25, 1], petrole: [-25, 25, 1], actions: [-12, 12, 0.5], credit: [-40, 60, 5] }
+const BORNES: Record<string, [number, number, number]> = { taux: [-60, 60, 5], dollar: [-4, 4, 0.2], vix: [-15, 25, 1], petrole: [-25, 25, 1], actions: [-12, 12, 0.5], credit: [-40, 60, 5], inflation: [-40, 40, 5] }
 export function ScenarioPanel({ go }: { go: Go }) {
   const { data: S, error } = useApi<Res<typeof getScenarios>>(`${D}scen`, 6 * H), [ch, setCh] = useState<Record<string, number>>(PRESETS[0][2])
   const eff = useMemo(() => (S ? choc(S, ch) : []), [S, ch]), pre = useMemo(() => (S ? precedents(S, ch) : []), [S, ch])

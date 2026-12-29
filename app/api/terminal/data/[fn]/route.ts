@@ -38,6 +38,8 @@ import { getWeeklyPlan } from "@/lib/terminal/weekly-plan"
 import { driversView, heavyEarningsView } from "@/lib/terminal/drivers"
 import { getCountrySheet, getPlanes, getTraffic } from "@/lib/terminal/intel"
 import { getAssetContext } from "@/lib/terminal/context"
+import { getCrises, getCrypto, getCycle, getDevises, getEpoque, getFicheDonnee, getMatieres, getModele, getObligations, getPanier, getRecherche } from "@/lib/moteur/serveur"
+import { prepared } from "@/lib/terminal/sources"
 import { getSeries } from "@/lib/terminal/explore"
 import { getOptions } from "@/lib/terminal/options"
 import { getConsensus, getMtf, getNowcast, getPair, getRelStrength } from "@/lib/terminal/pro"
@@ -76,7 +78,19 @@ const HANDLERS: Record<string, (q: URLSearchParams, userId: string) => Promise<u
   pays: async () => slowView("pays"),
   bourses: async () => slowView("bourses"),
   pred: async () => slowView("pred"),
-  research: async () => slowView("research"),
+  // Moteur fondamental : écrans lourds gardés tout prêts (3 h), le reste à la demande
+  obli: async () => prepared("obli", 3 * 3_600_000, getObligations, { maxStaleMs: 48 * 3_600_000 }),
+  devises: async () => prepared("devises", 24 * 3_600_000, getDevises, { maxStaleMs: 7 * 86_400_000 }),
+  matieres: async () => prepared("matieres", 3_600_000, getMatieres, { maxStaleMs: 24 * 3_600_000 }),
+  crypto: async () => prepared("crypto", 1_800_000, getCrypto, { maxStaleMs: 24 * 3_600_000 }),
+  cycle: async () => prepared("cycle", 12 * 3_600_000, getCycle, { maxStaleMs: 7 * 86_400_000 }),
+  panier: async (q) => getPanier((q.get("s") ?? "").split(",").filter(Boolean).slice(0, 6)),
+  crises: async (q) => getCrises((q.get("s") ?? "").split(",")),
+  modele: async (q) => getModele(sym(q)),
+  epoque: async (q) => getEpoque((q.get("id") ?? "").toUpperCase(), q.get("date") ?? ""),
+  fichedonnee: async (q) => getFicheDonnee(sym(q)),
+  recherche: async (q) => getRecherche(q.get("q") ?? ""),
+  etudes: async () => slowView("research"),
   contexte: async (q) => getAssetContext(sym(q)),
   planes: async () => getPlanes(),
   traffic: async () => getTraffic(),
