@@ -87,13 +87,44 @@ export function DesPanel({ symbol, go }: { symbol: string; go: Go }) {
   )
 }
 
+type P = Fundamentals["annual"][number]
+type Serie = { nom: string; c: string; v: (p: P) => number | null }
+const ratio = (a: number | null, b: number | null) => (a != null && b ? (a / b) * 100 : null)
+const FA_CHARTS: { titre: string; f: "big" | "eps" | "pct"; s: Serie[] }[] = [
+  { titre: "Chiffre d'affaires et résultat opérationnel", f: "big", s: [{ nom: "Chiffre d'affaires", c: "#4f86f7", v: (p) => p.revenue }, { nom: "Résultat opérationnel", c: "#f0883e", v: (p) => p.operatingIncome }] },
+  { titre: "Résultat net", f: "big", s: [{ nom: "Résultat net", c: "#d6a531", v: (p) => p.netIncome }] },
+  { titre: "Trésorerie libre", f: "big", s: [{ nom: "Trésorerie libre", c: "#3fa873", v: (p) => p.fcf }] },
+  { titre: "Marges", f: "pct", s: [{ nom: "Brute", c: "#4f86f7", v: (p) => ratio(p.grossProfit, p.revenue) }, { nom: "Opérationnelle", c: "#f0883e", v: (p) => ratio(p.operatingIncome, p.revenue) }, { nom: "Nette", c: "#d6a531", v: (p) => ratio(p.netIncome, p.revenue) }] },
+  { titre: "Bénéfice par action", f: "eps", s: [{ nom: "BPA dilué", c: "#9a6cf0", v: (p) => p.eps }] },
+  { titre: "Trésorerie produite et investie", f: "big", s: [{ nom: "Flux opérationnel", c: "#3fa873", v: (p) => p.ocf }, { nom: "Investissements", c: "#e0565b", v: (p) => p.capex }] },
+]
+/** Barres groupées, zéro toujours visible ; une valeur absente laisse un vide au lieu d'un zéro trompeur. */
+function Barres({ titre, f, s, rows }: (typeof FA_CHARTS)[number] & { rows: P[] }) {
+  const W = 420, H = 190, R = 52, B = 22, T = 8, all = rows.flatMap((p) => s.map((x) => x.v(p))).filter((v): v is number => v != null)
+  const aff = (v: number) => (f === "big" ? big(v) : f === "pct" ? `${fmt(v, 0)} %` : fmt(v, 2))
+  if (all.length < 2) return <div className="t-card"><div className="t-card-h"><span>{titre}</span></div><div className="t-card-b t-dim">Non publié à ce rythme : regarde l&apos;autre vue.</div></div>
+  const hi = Math.max(0, ...all), lo = Math.min(0, ...all), y = (v: number) => T + ((hi - v) / (hi - lo || 1)) * (H - T - B), g = (W - R) / rows.length, w = (g * 0.74) / s.length
+  const lab = (p: P) => (p.label.startsWith("FY") ? p.label.slice(2) : `${p.end.slice(5, 7)}/${p.end.slice(2, 4)}`), un = Math.ceil(rows.length / 7)
+  return <div className="t-card"><div className="t-card-h"><span>{titre}</span></div><div className="t-card-b">
+    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={titre} style={{ width: "100%", display: "block" }}>
+      {[0, 1, 2, 3].map((i) => { const v = lo + ((hi - lo) * i) / 3; return <g key={i}><line x1={0} x2={W - R} y1={y(v)} y2={y(v)} stroke="#262a30" /><text x={W - R + 5} y={y(v) + 3} fontSize="10" fill="#8b929c">{aff(v)}</text></g> })}
+      <line x1={0} x2={W - R} y1={y(0)} y2={y(0)} stroke="#5a6068" />
+      {rows.map((p, i) => <g key={p.end}>{s.map((x, k) => { const v = x.v(p); return v == null ? null : <rect key={x.nom} x={i * g + g * 0.13 + k * w} width={Math.max(1, w - 1.5)} y={Math.min(y(0), y(v))} height={Math.max(1, Math.abs(y(v) - y(0)))} fill={x.c} rx={1.5}><title>{`${x.nom}, ${lab(p)} : ${aff(v)}`}</title></rect> })}{(rows.length - 1 - i) % un === 0 && <text x={i * g + g / 2} y={H - 7} fontSize="10" fill="#8b929c" textAnchor="middle">{lab(p)}</text>}</g>)}
+    </svg>
+    {s.length > 1 && <div className="t-row t-dim">{s.map((x) => <span key={x.nom}><i style={{ display: "inline-block", width: 9, height: 9, borderRadius: 2, background: x.c, marginRight: 5 }} />{x.nom}</span>)}</div>}
+  </div></div>
+}
+function FaCharts({ rows, annual }: { rows: P[]; annual: boolean }) {
+  return <div className="t-pad"><div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 300px), 1fr))", gap: 10 }}>{FA_CHARTS.map((c) => <Barres key={c.titre} {...c} rows={rows} />)}</div><p className="t-dim">Comptes déposés à la SEC, {annual ? "par exercice" : "par trimestre"}. Survole une barre pour sa valeur.</p></div>
+}
+
 export function FaPanel({ symbol }: { symbol: string }) {
   const { data, error } = useCompany(symbol)
-  const [view, setView] = useState<"annual" | "quarterly">("annual")
+  const [view, setView] = useState<"annual" | "quarterly">("annual"), [mode, setMode] = useState<"graph" | "table">("graph")
   if (!isEquity(resolveSymbol(symbol))) return <NeedEquity symbol={symbol} />
   if (error) return <ErrorBox error={error} />
   if (!data) return <Loading text="Lecture des comptes à la SEC…" />
-  const rows = (view === "annual" ? data.facts.annual : data.facts.quarterly) as Fundamentals["annual"]
+  const full = (view === "annual" ? data.facts.annual : data.facts.quarterly) as Fundamentals["annual"], rows = full.slice(-8)
   const lines: [string, (p: Fundamentals["annual"][number]) => number | null, "big" | "eps" | "pct"][] = [
     ["Chiffre d'affaires", (p) => p.revenue, "big"],
     ["Marge brute", (p) => p.grossProfit, "big"],
@@ -113,8 +144,8 @@ export function FaPanel({ symbol }: { symbol: string }) {
   }
   return (
     <div>
-      <div className="t-bar"><Tabs value={view} options={[["annual", "Annuel"], ["quarterly", "Trimestriel"]]} onChange={setView} /><span className="t-muted">{data.company.name} · en dollars</span></div>
-      <table className="t-table">
+      <div className="t-bar"><Tabs value={view} options={[["annual", "Annuel"], ["quarterly", "Trimestriel"]]} onChange={setView} /><Tabs value={mode} options={[["graph", "Graphiques"], ["table", "Tableau"]]} onChange={setMode} /><span className="t-muted">{data.company.name} · en dollars</span></div>
+      {mode === "graph" ? <FaCharts rows={full} annual={view === "annual"} /> : <><table className="t-table">
         <thead><tr><th className="l">Poste</th>{rows.map((p) => <th key={p.end}>{view === "annual" ? p.label : p.end.slice(0, 7)}</th>)}</tr></thead>
         <tbody>
           {lines.map(([label, get, kind]) => (
@@ -129,7 +160,7 @@ export function FaPanel({ symbol }: { symbol: string }) {
           ))}
         </tbody>
       </table>
-      <p className="t-dim t-pad">Croissance sous le chiffre d&apos;affaires et le résultat net : sur un an (même trimestre de l&apos;année précédente en vue trimestrielle).</p>
+      <p className="t-dim t-pad">Croissance sous le chiffre d&apos;affaires et le résultat net : sur un an (même trimestre de l&apos;année précédente en vue trimestrielle).</p></>}
     </div>
   )
 }

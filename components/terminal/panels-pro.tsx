@@ -497,6 +497,7 @@ const QUESTIONS: { domain: string; items: Q[] }[] = [
   ] },
   { domain: "Géopolitique", items: [
     { q: "Où sont les tensions dans le monde ?", cmds: [{ cmd: "VIGI", why: "carte et alertes croisées" }, { cmd: "PAYS", why: "note de risque par pays" }, { cmd: "GEO", why: "thèmes de presse" }, { cmd: "GPR", why: "indice mondial" }] },
+    { q: "Que disent les études des banques centrales ?", cmds: [{ cmd: "RSCH", why: "Fed, BCE, Banque d'Angleterre, BRI" }] },
     { q: "Quelle probabilité le marché donne-t-il à un événement ?", cmds: [{ cmd: "PRED", why: "marchés de prédiction" }, { cmd: "WIRP", why: "taux, par les contrats à terme" }] },
     { q: "Un détroit ou un canal menace-t-il le pétrole ou le fret ?", cmds: [{ cmd: "CHOK", why: "points de passage" }, { cmd: "CMDT", why: "matières premières" }] },
     { q: "Comment l'or et le pétrole réagissent-ils aux crises ?", cmds: [{ cmd: "GPR", why: "réaction après chaque pic" }] },

@@ -17,7 +17,7 @@ export type FnCode =
   | "SIZE" | "ALRT" | "SMT" | "LIQM" | "ICT"
   | "AI" | "STAT" | "HELP"
   | "OPT" | "VOLX" | "MTF" | "RS" | "NOWC" | "EST" | "GEOR" | "CHOK" | "QA"
-  | "VIGI" | "PAYS" | "PRED" | "DATA"
+  | "VIGI" | "PAYS" | "PRED" | "DATA" | "RSCH"
 
 export type FnDef = { code: FnCode; title: string; group: string; symbol: boolean; equityOnly?: boolean; hidden?: boolean; help: string }
 
@@ -31,7 +31,7 @@ export const FUNCTIONS: FnDef[] = [
   { code: "W", title: "Listes de suivi", group: "Vue d'ensemble", symbol: false, help: "Tes listes avec cours et variation" },
   { code: "MENU", title: "Menu d'une classe d'actifs", group: "Vue d'ensemble", symbol: false, hidden: true, help: "Toutes les fonctions d'une classe d'actifs (touches de la barre de secteurs)" },
   // ─── Fondamental (écrans experts) ───
-  { code: "DOSS", title: "Dossier d'analyse", group: "Fondamental", symbol: true, help: "Tout ce qu'il faut savoir sur un actif, réuni et confronté : fondamental, juste valeur, tendance, unités de temps, positions, saison, scénarios haussier et baissier, ce qui ferait changer d'avis" },
+  { code: "DOSS", title: "Dossier d'analyse", group: "Fondamental", symbol: true, help: "Tout ce qu'il faut savoir sur un actif, réuni et confronté : fondamental, macro, géopolitique, juste valeur, tendance, unités de temps, positions, saison, scénarios haussier et baissier, ce qui ferait changer d'avis. S'enregistre en PDF" },
   { code: "JV", title: "Juste valeur", group: "Fondamental", symbol: true, help: "Prix expliqué par ses moteurs (écart de taux, taux réels, dollar, crédit, pétrole…) : écart actuel, ce qui l'a fait bouger, et test de ce qui a suivi les grands écarts passés" },
   { code: "SCEN", title: "Scénarios", group: "Fondamental", symbol: false, help: "Que devient chaque marché si les taux, le dollar, le VIX, le pétrole, les actions ou le crédit bougent : effet attendu, fourchette, et vraies semaines qui y ressemblent" },
   { code: "DRV", title: "Moteurs des marchés", group: "Fondamental", symbol: false, help: "Corrélation de tes marchés avec leurs moteurs (écarts de taux, dollar, taux réels, VIX, géopolitique) et résultats des poids lourds" },
@@ -91,6 +91,7 @@ export const FUNCTIONS: FnDef[] = [
   { code: "VIGI", title: "Salle de veille mondiale", group: "Actualités et géopolitique", symbol: false, help: "Carte du monde en couches : risque des pays, détroits, séismes, catastrophes, avions militaires, actualité. Alertes croisées quand plusieurs sources bougent au même endroit" },
   { code: "PAYS", title: "Score de risque par pays", group: "Actualités et géopolitique", symbol: false, help: "44 pays notés de 0 à 100 : géopolitique, stabilité politique, économie et marché, avec une fiche par pays" },
   { code: "PRED", title: "Marchés de prédiction", group: "Actualités et géopolitique", symbol: false, help: "Probabilités données par ceux qui misent de l'argent : décisions de la Fed, conflits, élections, économie, et leurs plus fortes variations" },
+  { code: "RSCH", title: "Recherche", group: "Actualités et géopolitique", symbol: false, help: "Études, billets et discours de la Fed, de la BCE, de la Banque d'Angleterre et de la BRI, à filtrer par devise, thème ou mot" },
   { code: "NEWS", title: "Actualités", group: "Actualités et géopolitique", symbol: false, help: "Banques centrales et presse financière, filtrées par actif" },
   { code: "GEO", title: "Géopolitique", group: "Actualités et géopolitique", symbol: false, help: "Thèmes suivis dans la presse mondiale (GDELT), intensité, ton, actifs exposés" },
   { code: "GPR", title: "Risque géopolitique (GPR)", group: "Actualités et géopolitique", symbol: false, help: "Indice quotidien de la Fed et réaction des actifs après chaque pic" },
@@ -166,7 +167,7 @@ export const FN: Record<FnCode, FnDef> = Object.fromEntries(FUNCTIONS.map((f) =>
 
 const NOISE = new Set(["US", "EQUITY", "CURNCY", "INDEX", "COMDTY", "GO", "<GO>"])
 const ALIASES: Record<string, FnCode> = { DOSSIER: "DOSS", NOTE: "DOSS", JUSTEVALEUR: "JV", FAIR: "JV", FAIRVALUE: "JV", SCENARIO: "SCEN", SCENARIOS: "SCEN", CHOC: "SCEN", STRESS: "SCEN", NIVEAUX: "NIV", LEVELS: "NIV", ZONES: "NIV", DRIVERS: "DRV", MOTEURS: "DRV", SEMAINE: "WEEK", WPLAN: "WEEK", SEANCE: "OV", POST: "OV", FICHEINSTR: "OV", DESCRIPTION: "OV", BONDS: "WB", OBLIG: "WB", OBLIGATIONS: "WB", WORLDBONDS: "WB", TAUX: "WB", RATES: "WB", ECO: "USEC", SURP: "ESI", MENUS: "MENU", SECTEURS: "MENU", CHART: "GP", G: "GP", GIP: "GP", TRACKER: "SMT", CHEAT: "ICT", SMC: "ICT", LIQMAP: "LIQM", MACRO: "USEC", SCREEN: "EQS", SCREENER: "EQS", ALERT: "ALRT", ALERTS: "ALRT", IA: "AI", BRIEF: "AI", "?": "HELP", AIDE: "HELP", WATCH: "W", MON: "W", YC: "GC", SECTORS: "SECT", INTRADAY: "DAY", INSIDERS: "INS", PEERS: "RV", COMP: "RV",
-  BOURSES: "WEI", BOURSE: "WEI", INDICES: "WEI", MAP: "VIGI", STATUS: "STAT", SOURCES: "STAT", MORNING: "MKT", MATIN: "MKT", HEAT: "IMAP", HEATMAP: "IMAP", WORLD: "ECOW", MONDE: "ECOW", WECO: "ECOW", BC: "CB", FED: "CB",
+  RECHERCHE: "RSCH", RESEARCH: "RSCH", ETUDES: "RSCH", RAPPORT: "DOSS", REPORT: "DOSS", MOVERS: "IMAP", MOUVEMENTS: "IMAP", BOURSES: "WEI", BOURSE: "WEI", INDICES: "WEI", MAP: "VIGI", STATUS: "STAT", SOURCES: "STAT", MORNING: "MKT", MATIN: "MKT", HEAT: "IMAP", HEATMAP: "IMAP", WORLD: "ECOW", MONDE: "ECOW", WECO: "ECOW", BC: "CB", FED: "CB",
   CPI: "INFL", INFLATION: "INFL", JOBS: "EMPL", NFP: "EMPL", EMPLOI: "EMPL", GDP: "GROW", PIB: "GROW", HOUSING: "HOUS", CREDIT: "CRED",
   LIQUIDITY: "LIQ", RECESSION: "REC", FEAR: "SENT", FG: "SENT", BREADTH: "BRDT", RISKON: "SENT", SENTIMENT: "SENT", BRDTH: "BRDT", FX: "FXF", FXFUND: "FXF", STRENGTH: "CSM",
   CMDTY: "CMDT", COMMO: "CMDT", GEOPO: "GEO", GEOPOL: "GEO", TOP: "NEWS", ELECTIONS: "ELEC", EVENTS: "EVTS", SEASON: "SEAS",

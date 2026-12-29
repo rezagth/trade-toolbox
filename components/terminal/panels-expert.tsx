@@ -1,16 +1,18 @@
 "use client"
 
 /** Écrans experts du terminal : dossier d'analyse (DOSS), juste valeur (JV), scénarios (SCEN), carte des niveaux (NIV). */
-import { useMemo, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import { Attente, Bloc, C, Carte, Chiffre, Courbes, jourFr, pc, ROUGE, VERT } from "@/components/quant/kit"
 import type { getAssetBias } from "@/lib/terminal/bias"
 import type { getFairBoard, getFairValue, getScenarios, getZones } from "@/lib/terminal/expert"
 import { choc, precedents, synthese } from "@/lib/terminal/expert-calc"
+import type { getAssetContext } from "@/lib/terminal/context"
+import { KIND_COLOR } from "@/lib/terminal/context-calc"
 import type { getOverview } from "@/lib/terminal/overview"
 import type { getMtf } from "@/lib/terminal/pro"
 import type { getSeasonality } from "@/lib/terminal/synth"
 import type { Go } from "./panels-market"
-import { ErrorBox, fmt, fmtSigned, Tabs, tone, useApi } from "./ui"
+import { ago, ErrorBox, fmt, fmtSigned, Tabs, tone, useApi } from "./ui"
 
 type Res<F extends (...a: never[]) => unknown> = Awaited<ReturnType<F>>
 const D = "/api/terminal/data/", H = 3_600_000
@@ -117,16 +119,54 @@ export function LevelsPanel({ symbol, go }: { symbol: string; go: Go }) {
   </div></div>
 }
 
+/** Enregistre le dossier en PDF : la fiche est recopiée seule dans un cadre invisible, puis envoyée à l'impression du navigateur. */
+function imprimer(el: HTMLElement | null, titre: string) {
+  if (!el) return
+  const f = document.createElement("iframe"); f.style.cssText = "position:fixed;right:0;bottom:0;width:1000px;height:10px;border:0;opacity:0;pointer-events:none"; document.body.appendChild(f)
+  const d = f.contentDocument!, racine = el.closest(".t-root"), hote = document.createElement("div")
+  d.title = titre
+  for (const s of document.querySelectorAll('link[rel="stylesheet"], style')) d.head.appendChild(d.importNode(s, true))
+  const st = d.createElement("style"); st.textContent = "@page{size:A4;margin:9mm}html,body{margin:0;height:auto!important;overflow:visible!important;background:#0a0a0a!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}.t-root{position:static!important;display:block!important;height:auto!important;overflow:visible!important;padding:10px;background:#0a0a0a!important}.q-bloc{break-inside:avoid}button.t-btn{display:none!important}"; d.head.appendChild(st)
+  d.documentElement.className = document.documentElement.className; d.body.className = document.body.className
+  hote.className = racine?.className ?? "t-root"; const th = racine?.getAttribute("data-theme"); if (th) hote.setAttribute("data-theme", th)
+  hote.appendChild(el.cloneNode(true)); d.body.appendChild(d.importNode(hote, true))
+  // Le temps que les feuilles de style du cadre soient appliquées
+  setTimeout(() => { f.contentWindow?.focus(); f.contentWindow?.print(); setTimeout(() => f.remove(), 60_000) }, 700)
+}
+const SENS = { up: ["▲ hausse", "t-up"], down: ["▼ baisse", "t-down"], mixed: ["◆ variable", "t-muted"] } as const
+type Ctx = Res<typeof getAssetContext>
+function MacroGeo({ symbol, go }: { symbol: string; go: Go }) {
+  const { data: c, error } = useApi<Ctx>(u("contexte", symbol), 1_800_000)
+  if (error) return <Bloc titre="Macro et géopolitique"><ErrorBox error={error} /></Bloc>
+  if (!c) return <Bloc titre="Macro et géopolitique"><Attente t="Économies, pays exposés et thèmes de presse…" /></Bloc>
+  const val = (v: number | null, l: Ctx["lines"][number]) => (v == null ? "–" : `${l.unit === "pt" ? fmtSigned(v, l.dec) : fmt(v, l.dec)} ${l.unit}`)
+  return <>
+    <Bloc c="c6" titre="Macro" aide={c.reading ?? "La zone économique dont dépend l'actif."} droite={<button className="t-btn" onClick={() => go(symbol, "ECOW")}>Toutes les économies</button>}>
+      {!c.lines.length ? <p className="q-txt">Données indisponibles pour cette zone.</p> : <div className="q-tab"><table className="t-table"><thead><tr><th className="l">Mesure</th>{c.a && <th>{c.a.flag} {c.a.ccy}</th>}{c.b && <th>{c.b.flag} {c.b.ccy}</th>}</tr></thead><tbody>{c.lines.map((l) => <tr key={l.label}><td className="l">{l.label}</td>{c.a && <td className={l.adv === c.a.ccy ? "t-up" : ""}>{val(l.a, l)}</td>}{c.b && <td className={l.adv === c.b.ccy ? "t-up" : ""}>{val(l.b, l)}</td>}</tr>)}</tbody></table></div>}
+      {c.a && c.b && <p className="q-txt">En vert : ce qui soutient plutôt la devise. L&apos;inflation, le chômage et la dette jouent dans les deux sens selon le moment, donc ils ne comptent pas.</p>}
+    </Bloc>
+    <Bloc c="c6" titre="Géopolitique" aide="Pays, thèmes de presse et détroits liés à cet actif." droite={<button className="t-btn" onClick={() => go(symbol, "VIGI")}>Salle de veille</button>}>
+      {c.countries.length > 0 && <div className="q-tab"><table className="t-table"><thead><tr><th className="l">Pays exposé</th><th>Risque</th><th>Sur 1 mois</th><th>Balance courante</th></tr></thead><tbody>{c.countries.map((p) => <tr key={p.iso}><td className="l">{p.flag} {p.name}</td><td className={p.score != null && p.score >= 55 ? "t-down" : ""}>{p.score == null ? "–" : `${fmt(p.score, 0)}/100, ${p.level}`}</td><td className={tone(p.chg != null ? -Math.round(p.chg) : null)}>{p.chg == null ? "–" : fmtSigned(Math.round(p.chg), 0)}</td><td>{p.current == null ? "–" : `${fmtSigned(p.current, 1)} % du PIB`}</td></tr>)}</tbody></table></div>}
+      {c.themes.length > 0 && <div className="q-tab" style={{ marginTop: 8 }}><table className="t-table"><thead><tr><th className="l">Thème</th><th className="l">Presse</th><th className="l">Effet habituel sur {symbol}</th></tr></thead><tbody>{c.themes.slice(0, 6).map((t) => <tr key={t.id}><td className="l">{t.label}</td><td className={`l ${/hausse/i.test(t.level ?? "") ? "t-down" : ""}`}>{t.level ?? "–"}</td><td className="l" style={{ whiteSpace: "normal" }}><span className={SENS[t.dir][1]}>{SENS[t.dir][0]}</span> <span className="t-dim">{t.why}</span></td></tr>)}</tbody></table></div>}
+      {c.chokes.length > 0 && <p className="q-txt">Détroits à surveiller : {c.chokes.map((x) => `${x.name}${x.level && /hausse/i.test(x.level) ? ` (actualité ${x.level.toLowerCase()})` : ""}`).join(", ")}.</p>}
+      {!c.countries.length && !c.themes.length && !c.chokes.length && <p className="q-txt">Aucune exposition particulière connue du terminal.</p>}
+    </Bloc>
+    {c.headlines.length > 0 && <Bloc titre="Actualité de l'actif" droite={<button className="t-btn" onClick={() => go(symbol, "NEWS")}>Tout le fil</button>}>{c.headlines.map((h) => <div key={h.url} style={{ marginBottom: 3 }}><i title={h.kind} style={{ display: "inline-block", width: 8, height: 8, borderRadius: "50%", background: KIND_COLOR[h.kind], marginRight: 6 }} /><span className="t-dim">{ago(h.date)}</span> <a href={h.url} target="_blank" rel="noreferrer">{h.title}</a> <span className="t-dim">{h.source}</span></div>)}</Bloc>}
+    {c.missing.length > 0 && <p className="q-txt">Sans réponse pour l&apos;instant : {c.missing.join(", ")}.</p>}
+  </>
+}
+
 // ─── DOSS ────────────────────────────────────────────────────────────────────
 export function DossierPanel({ symbol, go }: { symbol: string; go: Go }) {
+  const fiche = useRef<HTMLDivElement>(null)
   const b = useApi<Res<typeof getAssetBias>>(u("abias", symbol, "&deep=1"), 900_000), j = useApi<JV>(u("jv", symbol), 3 * H), n = useApi<NIV>(u("niv", symbol), 600_000), m = useApi<Res<typeof getMtf>>(u("mtf", symbol), 300_000), s = useApi<Res<typeof getSeasonality>>(u("seas", symbol), 6 * H), o = useApi<Res<typeof getOverview>>(u("ov", symbol), 300_000)
   if (b.error && n.error && o.error) return <ErrorBox error={b.error} />
   if (!b.data && !o.data && !n.data) return <Attente t="Fondamental, valeur, technique, positions, saison…" />
   const B = b.data, J = j.data, N = n.data, S = s.data, Y = synthese({ biais: B, jv: J, mtf: m.data, saison: S?.current }), d = o.data?.decimals ?? N?.decimals ?? 2, prix = N?.prix ?? B?.price ?? null
   const haut = N?.zones.filter((z) => z.cote > 0 && z.force >= 2).reverse() ?? [], bas = N?.zones.filter((z) => z.cote < 0 && z.force >= 2) ?? [], zn = (z: (typeof haut)[number]) => `${fmt(z.centre, d)} (${z.reperes[0].nom.toLowerCase()}${z.familles > 1 ? `, ${z.familles} familles` : ""})`
   const attente = [b, j, n, m, s].filter((x) => !x.data && !x.error).length, F = B ? [...B.factors].sort((x, y) => Math.abs(y.vote) - Math.abs(x.vote)) : []
-  return <div className="q-page">
-    <Bloc titre={<span className="q-verdict">{symbol} : {Y.titre.toLowerCase()}</span>} droite={<><span className="t-muted">{jourFr(new Date().toISOString())}</span>{prix != null && <b>{fmt(prix, d)}</b>}</>} aide={attente ? `Encore ${attente} mesure(s) en cours de calcul.` : `${Y.accord.pour} pilier(s) favorable(s), ${Y.accord.contre} défavorable(s), ${Y.accord.neutres} neutre(s). C'est une lecture du contexte : l'entrée reste ta décision.`}>
+  return <div className="q-page" ref={fiche}>
+    <Bloc titre={<span className="q-verdict">{symbol} : {Y.titre.toLowerCase()}</span>} droite={<><span className="t-muted">{jourFr(new Date().toISOString())}</span>{prix != null && <b>{fmt(prix, d)}</b>}<button className="t-btn" disabled={attente > 0} title={attente ? "Attends la fin des calculs" : "Dans la fenêtre d'impression, choisis « Enregistrer au format PDF »"} onClick={() => imprimer(fiche.current, `Dossier ${symbol} ${new Date().toISOString().slice(0, 10)}`)}>PDF</button></>} aide={attente ? `Encore ${attente} mesure(s) en cours de calcul.` : `${Y.accord.pour} pilier(s) favorable(s), ${Y.accord.contre} défavorable(s), ${Y.accord.neutres} neutre(s). C'est une lecture du contexte : l'entrée reste ta décision.`}>
       <div className="q-pils">{Y.piliers.map((p) => <button key={p.id} className="q-pil" onClick={() => go(symbol, p.ecran)} title={`Ouvrir ${p.ecran}`}><b>{p.nom}</b><span>{p.note == null ? <span className="t-dim">–</span> : <Echelle coul v={p.note} t={fmtSigned(p.note, 1)} />}</span><i>{p.lecture}</i><em>{p.ecran}</em></button>)}</div>
       {Y.tensions.map((t) => <p key={t} className="q-txt"><b className="t-amber">À noter.</b> {t}</p>)}
     </Bloc>
@@ -141,6 +181,7 @@ export function DossierPanel({ symbol, go }: { symbol: string; go: Go }) {
         <Bloc titre="Juste valeur" droite={<button className="t-btn" onClick={() => go(symbol, "JV")}>Détail</button>}>{j.error ? <p className="q-txt">{j.error}</p> : !J ? <Attente /> : <><div className="q-chif"><Chiffre nom="Selon ses moteurs" v={fmt(J.maintenant.juste, d)} sous={`${fmt(J.maintenant.bas, d)} à ${fmt(J.maintenant.haut, d)}`} /><Chiffre nom="Écart" v={`${fmtSigned(J.maintenant.ecartPct, 1)} %`} sous={`fiabilité ${J.fiabilite}`} /></div><p className="q-txt">Sur trois mois, ce qui a le plus compté : {J.moteurs[0].nom.toLowerCase()} ({fmtSigned(J.moteurs[0].effetPct, 1)} %).</p></>}</Bloc>
         <Bloc titre="Rendez-vous des trois prochains jours">{!B ? <Attente /> : B.events.length ? B.events.map((e) => <div key={`${e.at}${e.event}`} className="q-epr" style={{ gridTemplateColumns: "minmax(0,1fr) auto" }}><b>{e.currency} {e.event}</b><span className="t-muted">{new Date(e.at).toLocaleString("fr-FR", { weekday: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" })}</span></div>) : <p className="q-txt">Aucune annonce majeure.</p>}{B?.warnings.filter((w) => !B.events.some((e) => w.includes(e.event))).slice(0, 4).map((w) => <p key={w} className="q-txt">{w}</p>)}</Bloc>
       </div>
+      <MacroGeo symbol={symbol} go={go} />
       {N && <Bloc c="c7" titre="Niveaux" droite={<button className="t-btn" onClick={() => go(symbol, "NIV")}>Toutes les zones</button>}><Plan n={N} h={320} /></Bloc>}
       <Bloc c="c5" titre="Performances et volatilité">{!o.data ? <Attente /> : <><div className="q-chif">{o.data.perf.map((p) => <Chiffre key={p.label} nom={p.label} v={p.v == null ? "–" : `${fmtSigned(p.v, 1)} %`} cls={tone(p.v)} />)}</div><p className="q-txt">Volatilité plus forte que {fmt(o.data.vol.rank, 0)} % du temps. Un jour ordinaire : ± {fmt(o.data.vol.atrPct, 2)} %. Prix à {fmt(o.data.range52.pos, 0)} % de sa plage d&apos;un an.</p></>}{S?.current?.avg != null && <p className="q-txt">En {S.current.label.toLowerCase()} : {fmtSigned(S.current.avg, 1)} % en moyenne sur {S.years} ans, en hausse {fmt(S.current.up, 0)} % du temps.</p>}</Bloc>
     </div>

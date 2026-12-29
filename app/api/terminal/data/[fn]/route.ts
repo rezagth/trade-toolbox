@@ -37,6 +37,7 @@ import { getStocksPaper } from "@/lib/terminal/stocks-paper"
 import { getWeeklyPlan } from "@/lib/terminal/weekly-plan"
 import { driversView, heavyEarningsView } from "@/lib/terminal/drivers"
 import { getCountrySheet, getPlanes, getTraffic } from "@/lib/terminal/intel"
+import { getAssetContext } from "@/lib/terminal/context"
 import { getSeries } from "@/lib/terminal/explore"
 import { getOptions } from "@/lib/terminal/options"
 import { getConsensus, getMtf, getNowcast, getPair, getRelStrength } from "@/lib/terminal/pro"
@@ -75,6 +76,8 @@ const HANDLERS: Record<string, (q: URLSearchParams, userId: string) => Promise<u
   pays: async () => slowView("pays"),
   bourses: async () => slowView("bourses"),
   pred: async () => slowView("pred"),
+  research: async () => slowView("research"),
+  contexte: async (q) => getAssetContext(sym(q)),
   planes: async () => getPlanes(),
   traffic: async () => getTraffic(),
   country: async (q) => getCountrySheet((q.get("c") ?? "").toUpperCase()),

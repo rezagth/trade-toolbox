@@ -150,7 +150,7 @@ export function parseCompanyFacts(json: FactsJson): Fundamentals {
     cik: json.cik ?? 0,
     name: json.entityName ?? "",
     annual,
-    quarterly: quarterly.slice(-8),
+    quarterly,
     ttm,
     ttmPrev,
     balance: { end: balEnd, cash: at(maps.cash), assets: at(maps.assets), liabilities: at(maps.liabilities), equity: at(maps.equity), longDebt: at(maps.longDebt) },

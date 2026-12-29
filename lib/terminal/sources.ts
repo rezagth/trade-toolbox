@@ -24,6 +24,7 @@ export const SOURCES: Record<string, { label: string; site: string; what: string
   gpr: { label: "Indice de risque géopolitique", site: "matteoiacoviello.com", what: "Indice GPR quotidien et indices mensuels par pays (Caldara et Iacoviello, Fed)" },
   govyields: { label: "Taux souverains à 2 ans", site: "BCE, Banque d'Angleterre, Trésor japonais, Banque du Canada", what: "Taux à 2 ans quotidiens hors États-Unis" },
   gdelt: { label: "GDELT", site: "api.gdeltproject.org", what: "Volume et ton de la presse mondiale, titres" },
+  research: { label: "Recherche des banques centrales", site: "Fed, BCE, Banque d'Angleterre, BRI", what: "Études, billets et discours" },
   usgs: { label: "USGS", site: "earthquake.usgs.gov", what: "Séismes de magnitude 4,5 et plus" },
   gdacs: { label: "GDACS (ONU et Commission européenne)", site: "gdacs.org", what: "Catastrophes naturelles en cours" },
   adsb: { label: "adsb.lol", site: "api.adsb.lol", what: "Avions militaires en vol" },

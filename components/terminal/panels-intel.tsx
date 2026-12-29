@@ -7,6 +7,8 @@ import type { getSeries } from "@/lib/terminal/explore"
 import { countryName, project, type PredTheme } from "@/lib/terminal/intel-calc"
 import { applyTransform, CATALOG, isRate, monthlyCorrelation, searchCatalog, toCsv, TRANSFORMS, validId, type Transform } from "@/lib/terminal/explore-calc"
 import { COUNTRY_PATHS, MAP_W } from "@/lib/terminal/world-map"
+import type { getResearch } from "@/lib/terminal/research"
+import { KIND_COLOR, type NewsKind } from "@/lib/terminal/context-calc"
 import type { getBourses } from "@/lib/terminal/bourses"
 import { moveColor } from "@/lib/terminal/bourses-calc"
 import { WorldPanel, type Go } from "./panels-market"
@@ -66,7 +68,7 @@ function WatchMap({ room, planes, bourses, layers, sel, onSel }: { room: Room; p
               onClick={() => { if (!drag.current?.moved && c) onSel(sel === iso ? null : iso) }} {...hover(label(iso))} />
           ) })}
           {mk && Object.entries(mk).map(([iso, m]) => { const c = ANCHOR[iso]; if (!c || Math.abs(m.pct) < 0.05) return null; const [x, y] = project(...c); return <path key={iso} transform={`translate(${x} ${y}) scale(${k * 1.1}) rotate(${m.pct > 0 ? 0 : 180})`} d="M0,-6L5,0H2V6H-2V0H-5Z" fill="#fff" stroke="#0a0f14" strokeWidth={0.8} pointerEvents="none" /> })}
-          {layers.has("presse") && COUNTRY_PATHS.map(([iso, d]) => { const n = room.news[iso]; if (!n) return null; const m = d.match(/[\d.]+,[\d.]+/g)!.map((p) => p.split(",").map(Number)), xs = m.map((p) => p[0]), ys = m.map((p) => p[1]); const c = ANCHOR[iso] ? project(...ANCHOR[iso]) : [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]; return <circle key={iso} cx={c[0]} cy={c[1]} r={(4 + 13 * Math.sqrt(n / maxNews)) * Math.sqrt(k)} fill="rgba(120,190,255,.22)" stroke="rgba(150,205,255,.75)" strokeWidth={k} pointerEvents="none" /> })}
+          {layers.has("presse") && COUNTRY_PATHS.map(([iso, d]) => { const n = room.news[iso]; if (!n) return null; const m = d.match(/[\d.]+,[\d.]+/g)!.map((p) => p.split(",").map(Number)), xs = m.map((p) => p[0]), ys = m.map((p) => p[1]); const c = ANCHOR[iso] ? project(...ANCHOR[iso]) : [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]; return <circle key={iso} cx={c[0]} cy={c[1]} r={(4 + 13 * Math.sqrt(n / maxNews)) * Math.sqrt(k)} fill={KIND_COLOR[room.newsKind?.[iso] ?? "autre"]} fillOpacity={0.24} stroke={KIND_COLOR[room.newsKind?.[iso] ?? "autre"]} strokeWidth={k} pointerEvents="none" /> })}
           {layers.has("avions") && planes?.planes.map((p) => { const [x, y] = project(p.lon, p.lat); return <g key={p.id} transform={`translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${p.track ?? 0}) scale(${(k * 1.15).toFixed(3)})`} {...hover(`${p.call || "Sans indicatif"} · ${p.type || "type inconnu"} · ${p.role}${p.alt != null ? ` · ${fmt(p.alt * 0.3048, 0)} m` : ""}`)}><path d="M0,-4.5L3,3.5L0,1.8L-3,3.5Z" fill={ROLE_C[p.role]} /></g> })}
           {layers.has("catastrophes") && [...room.quakes.filter((q) => q.level !== "vert" || (q.mag ?? 0) >= 6), ...room.disasters].map((q) => { const [x, y] = project(q.lon, q.lat), s = 5 * k; return <rect key={q.id} x={x - s} y={y - s} width={s * 2} height={s * 2} transform={`rotate(45 ${x} ${y})`} fill={q.level === "rouge" ? "#ff4d4d" : q.level === "orange" ? "#ff9e1b" : "#c9b458"} stroke="#0a0f14" strokeWidth={k} {...hover(`${q.title}${q.at ? ` · ${ago(q.at)}` : ""}`)} /> })}
           {layers.has("detroits") && room.points.map((p) => { const [x, y] = project(p.at[0], p.at[1]), c = LEVEL[p.level].c; return (
@@ -86,18 +88,21 @@ const jour = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`
 
 const Dot = ({ c, r }: { c: string; r?: boolean }) => <i style={{ display: "inline-block", width: 9, height: 9, background: c, marginRight: 5, borderRadius: r ? "50%" : 2 }} />
 
+const KINDS: NewsKind[] = ["militaire", "politique", "économie", "commerce", "énergie", "cyber", "autre"]
+
 // ─── VIGI : salle de veille ─────────────────────────────────────────────────
 export function WatchRoomPanel({ go, run, mode }: { go: Go; run: (cmd: string) => void; mode?: string }) {
   const { data: d, error } = useApi<Room>(`${D}vigi`, 300_000)
   const [layers, setLayers] = useState<Set<Layer>>(new Set(mode === "bourses" ? ["bourses"] : ["risque", "detroits", "catastrophes", "avions"]))
   const air = layers.has("avions")
   const { data: pl, error: plErr } = useApi<Planes>(air ? `${D}planes` : null, 240_000)
+  const [kind, setKind] = useState<NewsKind | null>(null)
   const { data: bs, error: bsErr } = useApi<Bourses>(layers.has("bourses") ? `${D}bourses` : null, 300_000)
   const [sel, setSel] = useState<string | null>(null)
   if (error) return <ErrorBox error={error} />
   if (!d) return <Loading text="Détroits, pays, catastrophes, actualité et marchés…" />
   const hot = d.points.filter((p) => p.level !== "calme"), top = d.countries.filter((c) => c.score != null).slice(0, 5)
-  const feed = sel ? d.feed.filter((f) => f.countries.includes(sel)) : d.feed
+  const kinds = KINDS.filter((k) => d.feed.some((f) => f.kind === k)), feed = d.feed.filter((f) => (!sel || f.countries.includes(sel)) && (!kind || f.kind === kind))
   return (
     <div className="t-pad">
       <div className="t-row" style={{ gap: 4, marginBottom: 6 }}>
@@ -109,6 +114,7 @@ export function WatchRoomPanel({ go, run, mode }: { go: Go; run: (cmd: string) =
         {layers.has("risque") && <span><Dot c={riskColor(10)} />faible <Dot c={riskColor(30)} />modéré <Dot c={riskColor(45)} />élevé <Dot c={riskColor(70)} />très élevé</span>}
         {layers.has("bourses") && (bs ? <span><Dot c={moveColor(-2)} />-2 % et moins <Dot c={moveColor(-0.7)} />baisse <Dot c={moveColor(0)} />stable <Dot c={moveColor(0.7)} />hausse <Dot c={moveColor(2)} />+2 % et plus · {bs.up} places sur {bs.of} en hausse</span> : <span>{bsErr ?? "Bourses : chargement…"}</span>)}
         {layers.has("detroits") && <span><Dot r c={LEVEL.calme.c} />calme <Dot r c={LEVEL.surveiller.c} />à surveiller <Dot r c={LEVEL.alerte.c} />alerte</span>}
+        {layers.has("presse") && <span>{KINDS.slice(0, -1).map((k) => <span key={k} style={{ marginRight: 6 }}><Dot r c={KIND_COLOR[k]} />{k}</span>)}</span>}
         {air && <span><Dot c={ROLE_C.ravitailleur} />ravitailleurs <Dot c={ROLE_C.surveillance} />surveillance <Dot c={ROLE_C.transport} />transport</span>}
       </div>
       {d.missing.length > 0 && <p className="t-amber">Sans réponse pour l&apos;instant : {d.missing.join(", ")}. Le reste de l&apos;écran est à jour.</p>}
@@ -138,7 +144,8 @@ export function WatchRoomPanel({ go, run, mode }: { go: Go; run: (cmd: string) =
         </Card>}
       </div>
       <Card title={sel ? `Fil : ${countryName(sel)}` : "Fil du monde"} sub="titres qui citent un pays ou à fort impact" right={sel ? <button className="t-btn" onClick={() => setSel(null)}>Tout le fil</button> : null}>
-        {feed.length ? feed.slice(0, 25).map((f) => <div key={f.url} style={{ marginBottom: 3 }}><span className="t-dim">{ago(f.date)}</span> <a href={f.url} target="_blank" rel="noreferrer">{f.title}</a> <span className="t-dim">{f.source}</span> {f.impact === "high" && <Pill tone="amber">fort impact</Pill>} {f.countries.slice(0, 3).map((c) => <span key={c} className="t-tag" style={{ cursor: "pointer" }} onClick={() => setSel(c)}>{countryName(c)}</span>)}</div>) : <span className="t-dim">Aucun titre récent.</span>}
+        {kinds.length > 1 && <div className="t-row" style={{ gap: 4, marginBottom: 6 }}>{kinds.map((k) => <button key={k} className="t-btn" aria-pressed={kind === k} data-on={kind === k ? "1" : "0"} onClick={() => setKind(kind === k ? null : k)}><Dot r c={KIND_COLOR[k]} />{k}</button>)}</div>}
+        {feed.length ? feed.slice(0, 25).map((f) => <div key={f.url} style={{ marginBottom: 3 }}><Dot r c={KIND_COLOR[f.kind ?? "autre"]} /><span className="t-dim">{ago(f.date)}</span> <a href={f.url} target="_blank" rel="noreferrer">{f.title}</a> <span className="t-dim">{f.source}</span> {f.impact === "high" && <Pill tone="amber">fort impact</Pill>} {f.countries.slice(0, 3).map((c) => <span key={c} className="t-tag" style={{ cursor: "pointer" }} onClick={() => setSel(c)}>{countryName(c)}</span>)}</div>) : <span className="t-dim">Aucun titre récent.</span>}
       </Card>
     </div>
   )
@@ -313,6 +320,41 @@ export function WorldMarketsPanel({ go }: { go: Go }) {
         </table>
         <p className="t-dim t-pad">{d.note}</p>
       </>}
+    </div>
+  )
+}
+
+// ─── RSCH : recherche des banques centrales ─────────────────────────────────
+export function ResearchPanel() {
+  const { data: d, error } = useApi<R<typeof getResearch>>(`${D}research`, 1_800_000)
+  const [ccy, setCcy] = useState("Toutes"), [theme, setTheme] = useState(""), [q, setQ] = useState(""), [all, setAll] = useState(false), [url, setUrl] = useState<string | null>(null)
+  if (error) return <ErrorBox error={error} />
+  if (!d) return <Loading text="Publications de la Fed, de la BCE, de la Banque d'Angleterre et de la BRI…" />
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean), pool = d.items.filter((i) => all || i.market)
+  const list = pool.filter((i) => (ccy === "Toutes" || i.currencies.includes(ccy)) && (!theme || i.themes.includes(theme)) && words.every((w) => `${i.title} ${i.summary} ${i.source}`.toLowerCase().includes(w)))
+  const cur = list.find((i) => i.url === url) ?? list[0], ccys = ["Toutes", ...["USD", "EUR", "GBP", "JPY", "CHF", "CAD", "AUD", "NZD", "CNY"].filter((c) => pool.some((i) => i.currencies.includes(c)))], themes = [...new Set(pool.flatMap((i) => i.themes))].sort()
+  const date = (s: string | null) => (s ? new Date(s).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric", timeZone: "Europe/Paris" }) : "sans date")
+  return (
+    <div className="t-pad">
+      <div className="t-row"><Tabs value={ccy} onChange={setCcy} options={ccys.map((c) => [c, c] as [string, string])} />
+        <select value={theme} onChange={(e) => setTheme(e.target.value)} aria-label="Thème"><option value="">Tous les thèmes</option>{themes.map((t) => <option key={t}>{t}</option>)}</select>
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Chercher un mot (en anglais)" aria-label="Chercher un mot" style={{ flex: 1, minWidth: 160 }} />
+        <label className="t-muted"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} style={{ width: "auto" }} /> hors marchés aussi</label><span className="t-dim">{list.length} publication{list.length > 1 ? "s" : ""}</span></div>
+      {!cur ? <p className="t-dim">Rien pour ces filtres.</p> : <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 330px), 1fr))", gap: 12, marginTop: 8, alignItems: "start" }}>
+        <div style={{ maxHeight: 620, overflow: "auto", borderRight: "1px solid var(--t-line)" }}>{list.slice(0, 80).map((i) => (
+          <button key={i.url} aria-current={i === cur} onClick={() => setUrl(i.url)} style={{ display: "block", width: "100%", textAlign: "left", background: i === cur ? "var(--t-panel3)" : "none", border: 0, borderLeft: `3px solid ${i === cur ? "var(--t-amber)" : "transparent"}`, borderBottom: "1px solid var(--t-line)", padding: "7px 10px" }}>
+            <span className="t-dim">{date(i.date)} · {i.source}</span> {i.currencies.slice(0, 3).map((c) => <span key={c} className="t-tag">{c}</span>)}<br /><b>{i.title}</b>
+          </button>
+        ))}</div>
+        <article style={{ position: "sticky", top: 0 }}>
+          <h3 style={{ fontSize: 16, margin: "2px 0 6px", fontFamily: "var(--t-sans)", lineHeight: 1.3 }}>{cur.title}</h3>
+          <div className="t-row"><span className="t-dim">{date(cur.date)} · {cur.source} · {cur.kind.toLowerCase()}</span>{cur.themes.map((t) => <span key={t} className="t-tag">{t}</span>)}{cur.tone && <Pill tone="amber">ton : {cur.tone.label.toLowerCase()}</Pill>}</div>
+          <p style={{ fontFamily: "var(--t-sans)", fontSize: 13.5, lineHeight: 1.6, maxWidth: "68ch" }}>{cur.summary || "Pas de résumé dans le flux : ouvre la publication pour la lire."}</p>
+          <a className="t-btn" href={cur.url} target="_blank" rel="noreferrer">Lire le texte complet</a>
+        </article>
+      </div>}
+      {d.missing.length > 0 && <p className="t-amber">Sans réponse pour l&apos;instant : {d.missing.join(", ")}.</p>}
+      <p className="t-dim">{d.note}</p>
     </div>
   )
 }

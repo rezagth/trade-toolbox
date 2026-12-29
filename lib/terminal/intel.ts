@@ -6,6 +6,7 @@ import {
   CHOKE_GEO, countriesIn, countryScore, crossAlert, dailySigma, distanceKm, EN_NAME, marketStress, newsByCountry, parseGdacs, parseImf, parsePlanes, parsePredictions,
   parseQuakes, parseTraffic, parseWbLatest, planesByZone, predMovers, RISK_WEIGHTS, type GeoEvent, type PredEvent, type PredTheme, type Traffic,
 } from "./intel-calc"
+import { kindByCountry, newsKind } from "./context-calc"
 import { kvGet, kvPut } from "./kv"
 import { closesOf, getBars, mapLimit } from "./market"
 import { cached, fetchJson } from "./sources"
@@ -133,11 +134,11 @@ export async function getWatchRoom() {
     const g = CHOKE_GEO[c.id], assets = c.assets.map((a) => ({ symbol: a.symbol, why: a.why, changePct: a.changePct, sigmaPct: sig.get(a.symbol) ?? null }))
     return { ...crossAlert({ id: c.id, name: c.name, news: c.heat, traffic: traffic[c.id] ?? null, assets, hot: g.iso.flatMap((i) => (hot.has(i) ? [hot.get(i)!] : [])), disasters: dis.filter((d) => distanceKm([d.lon, d.lat], g.at) < 500) }), at: g.at, news: c.heat, traffic: traffic[c.id] ?? null, assets, headlines: c.headlines.slice(0, 2) }
   }).sort((a, b) => b.signals.length - a.signals.length)
-  const items = (news?.items ?? []).map((i) => ({ title: i.title, url: i.url, date: i.date, source: i.source, impact: i.impact, symbols: i.symbols, countries: countriesIn(i.title) }))
+  const items = (news?.items ?? []).map((i) => ({ title: i.title, url: i.url, date: i.date, source: i.source, impact: i.impact, symbols: i.symbols, countries: countriesIn(i.title), kind: newsKind(i.title) }))
   return {
     at: Date.now(), missing, points,
     countries: (risk?.rows ?? []).map((r) => ({ iso: r.iso, name: r.name, flag: r.flag, score: r.score, level: r.level, z: r.gpr?.z ?? null, chg: r.chg })),
-    news: newsByCountry(items), feed: items.filter((i) => i.countries.length || i.impact === "high").slice(0, 40),
+    news: newsByCountry(items), newsKind: kindByCountry(items), feed: items.filter((i) => i.countries.length || i.impact === "high").slice(0, 40),
     quakes: q.slice(0, 40), disasters: dis.slice(0, 40), movers: pred?.movers ?? [],
   }
 }
