@@ -2,22 +2,27 @@
  * Moteur d'un marché : reçoit les transactions et les carnets de toutes les places, les aligne sur la place de
  * référence, et en tire barres, delta, heatmap, signaux et acteurs. Aucune dépendance au navigateur : testable tel quel.
  */
-import { ajoute, atr, Carnet, debutSeance, desequilibres, empiles, fusionne, idx, nouvelleBarre, quantile, regroupe, regroupeBougies, type Barre, type Bougie, type Cellule, type Niveaux, type Trade } from "./calculs"
+import { ajoute, atr, Carnet, desequilibres, empiles, fusionne, idx, nouvelleBarre, quantile, regroupe, regroupeBougies, type Barre, type Bougie, type Cellule, type Niveaux, type Trade } from "./calculs"
 import type { Marche } from "./marches"
+import { caseDe, Decoupe, heikin, regroupeSeance, seance, tailleAuto, type Style } from "./barres"
 import { pointsDeLiquidite, suit, type Point } from "./niveaux"
 
 export const BASE = 15
-export type TypeSignal = "absorption" | "iceberg" | "balayage" | "gros" | "prise" | "divergence" | "empile" | "epuisement" | "mur"
-export const SIGNAUX: Record<TypeSignal, { nom: string; quoi: string }> = {
+export type TypeSignal = "absorption" | "iceberg" | "balayage" | "gros" | "prise" | "divergence" | "empile" | "epuisement" | "mur" | "piege" | "inacheve" | "carnet"
+/** `mesure` : lu tel quel dans les données. Sinon c'est une déduction, qui peut être fausse. */
+export const SIGNAUX: Record<TypeSignal, { nom: string; quoi: string; mesure?: boolean }> = {
   prise: { nom: "Prise de liquidité", quoi: "Le prix dépasse un niveau évident, prend les stops, puis revient de l'autre côté." },
   absorption: { nom: "Absorption", quoi: "Beaucoup d'ordres agressifs d'un côté, et pourtant le prix ne bouge plus : quelqu'un encaisse tout." },
   iceberg: { nom: "Iceberg", quoi: "Bien plus de volume traité à un prix que ce que le carnet montrait : un gros ordre se recharge en cachette." },
-  divergence: { nom: "Divergence CVD", quoi: "Le prix fait un nouvel extrême, mais les ordres agressifs ne suivent plus." },
-  empile: { nom: "Déséquilibres empilés", quoi: "Un côté domine l'autre d'au moins 3 contre 1 sur trois prix d'affilée." },
+  divergence: { nom: "Divergence CVD", quoi: "Le prix fait un nouvel extrême, mais les ordres agressifs ne suivent plus.", mesure: true },
+  empile: { nom: "Déséquilibres empilés", quoi: "Un côté domine l'autre d'au moins 3 contre 1 sur trois prix d'affilée.", mesure: true },
   epuisement: { nom: "Épuisement", quoi: "Nouvel extrême avec presque plus personne pour le pousser." },
-  balayage: { nom: "Balayage", quoi: "Un seul ordre traverse plusieurs prix d'un coup." },
-  gros: { nom: "Gros ordre", quoi: "Une transaction parmi les 0,2 % les plus grosses du moment." },
+  balayage: { nom: "Balayage", quoi: "Un seul ordre traverse plusieurs prix d'un coup.", mesure: true },
+  gros: { nom: "Gros ordre", quoi: "Une transaction parmi les 0,2 % les plus grosses du moment.", mesure: true },
   mur: { nom: "Mur retiré", quoi: "Un gros ordre visible disparaît sans avoir été traité : il ne voulait pas être exécuté." },
+  piege: { nom: "Traders piégés", quoi: "Gros volume agressif à un bout de la bougie, qui clôture à l'opposé : ces positions sont en perte et leurs stops sont proches." },
+  inacheve: { nom: "Enchère inachevée", quoi: "Acheteurs et vendeurs se battaient encore à l'extrême de la bougie. Le prix revient souvent finir le travail à cet endroit.", mesure: true },
+  carnet: { nom: "Carnet qui se vide", quoi: "Un côté du carnet proche perd d'un coup plus de la moitié de ses ordres sans qu'ils soient traités.", mesure: true },
 }
 export type Signal = {
   id: string; m: string; t: number; type: TypeSignal; cote: 1 | -1; p: number; force: number; txt: string
@@ -36,9 +41,13 @@ export type Source = {
   echelle?: boolean
   /** Cotée en USDT, qui s'écarte un peu du dollar : référence seulement si aucune autre place ne répond. */
   secours?: boolean
-  k: number | null; msg?: string; carnet: Carnet; large?: { c: Carnet; pas: number }; prix: number | null; tPrix: number; actif: boolean
+  k: number | null; msg?: string; carnet: Carnet; large?: { c: Carnet; pas: number }; /** Carnet proche à la seconde précédente, et ce qui a été traité depuis. */ avant?: { q: Map<number, number>; lo: number; hi: number; c: number; w: number }; ex?: Map<number, number>; prix: number | null; tPrix: number; actif: boolean
 }
 export const NH = 220
+/** Façon de découper le graphique : durée, ou taille de barre avec un multiplicateur. */
+export type Decoupage = { style: Style; T: number; k: number }
+/** Ordres ajoutés, retirés sans être traités, et traités, à un prix, sur la dizaine de secondes passée. */
+export type Mouvement = { aj: number; ret: number; ex: number }
 
 export class Moteur {
   barres: Barre[] = []
@@ -56,6 +65,14 @@ export class Moteur {
   funding: number | null = null
   version = 0
   premier = 0
+  /** Bougies longues du CME ramenées au prix d'ici : contexte des setups. */
+  long: { m5: Bougie[]; h1: Bougie[] } = { m5: [], h1: [] }
+  /** Heure du replay ; vide en direct. */
+  horloge: number | null = null
+  mouvements = new Map<number, Mouvement>()
+  liquidite: { t: number; aj: number; ret: number; ex: number; b: number; a: number; n: number }[] = []
+  private decoupes = new Map<string, Decoupe>()
+  private tailles2 = new Map<string, number>()
   onSignal: ((s: Signal) => void) | null = null
   onBarre: ((b: Barre) => void) | null = null
   private series = new Map<number, Barre[]>()
@@ -89,7 +106,7 @@ export class Moteur {
     if (s.prix == null || r.prix == null || t - r.tPrix > 20_000) return
     const k = r.prix / s.prix; s.k = s.k == null ? k : s.k + (k - s.k) * 0.03
   }
-  get prix(): number | null { return this.ref?.prix ?? (this.barres.length ? this.barres[this.barres.length - 1].c : this.hist.length ? this.hist[this.hist.length - 1].c : null) }
+  get prix(): number | null { const b = this.barres[this.barres.length - 1], h = this.hist[this.hist.length - 1]; return this.ref?.prix ?? (b && (!h || b.t >= h.t) ? b.c : h ? h.c : null) }
 
   onCarnet(s: Source, t: number) {
     const m = s.carnet.meilleur(); s.etat = "direct"; s.dernier = t
@@ -106,6 +123,7 @@ export class Moteur {
     this.aligne(s, brut.t)
     if (s.k == null || !(brut.q > 0)) return
     const tr: Trade = { ...brut, p: brut.p * s.k, v: s.place }
+    ;(s.ex ??= new Map()).set(brut.p, (s.ex.get(brut.p) ?? 0) + brut.q)
     this.enBarre(tr); this.premier ||= tr.t
     this.tous.push(tr); if (this.tous.length > 60_000) this.tous.splice(0, 12_000)
     this.ruban.unshift(tr); if (this.ruban.length > 700) this.ruban.length = 600
@@ -120,14 +138,37 @@ export class Moteur {
     else if (t < b.t) { const x = this.barres.findLast((y) => y.t <= t); if (!x || x.t !== t) return; b = x }
     ajoute(b, tr, this.m.pas)
     for (const [T, s] of this.series) { const tt = Math.floor(tr.t / (T * 1000)) * T * 1000; let k = s[s.length - 1]; if (!k || tt > k.t) { k = nouvelleBarre(tt, tr.p); s.push(k) } else if (tt < k.t) { const x = s.findLast((y) => y.t === tt); if (!x) continue; k = x } ajoute(k, tr, this.m.pas) }
+    for (const q of this.decoupes.values()) q.trade(tr)
   }
+  maintenant() { return this.horloge ?? Date.now() }
+  /** Barres selon le découpage choisi ; hors durée fixe, elles sont construites transaction par transaction. */
+  vue(d: Decoupage): (Bougie & { f?: Barre })[] {
+    if (d.style === "temps") return this.bougies(d.T); if (d.style === "heikin") return heikin(this.bougies(d.T))
+    const q = this.decoupe(d); return q ? q.l.filter((b) => b.v > 0).map((b) => ({ t: b.t, o: b.o, h: b.h, l: b.l, c: b.c, v: b.v, d: b.d, f: b })) : []
+  }
+  taille(d: Decoupage): number { const c = d.style; let t = this.tailles2.get(c); if (t == null) { const r = this.serie(60).slice(-120); if (r.length < 2) return 0; t = tailleAuto(c, this.unite(), this.m.pas, r); this.tailles2.set(c, t) } return t * d.k }
+  private decoupe(d: Decoupage): Decoupe | null {
+    const taille = this.taille(d); if (!taille) return null; const cle = `${d.style}${taille}`; let q = this.decoupes.get(cle)
+    if (!q) { q = new Decoupe(d.style as "range", taille, this.m.pas); const t0 = this.tous.length ? Math.ceil(this.tous[0].t / (BASE * 1000)) * BASE * 1000 : Infinity; for (const b of this.barres.slice(-5000)) if (b.t < t0) q.barre(b); for (const x of this.tous) if (x.t >= t0) q.trade(x); if (this.decoupes.size > 3) this.decoupes.delete(this.decoupes.keys().next().value!); this.decoupes.set(cle, q) }
+    return q
+  }
+  /** Bougies de 5 minutes les plus complètes : historique d'ici, prolongé par le CME. */
+  m5(): Bougie[] { const l = regroupeBougies(this.bougies(60), 300), t0 = l.length ? l[0].t + 300_000 : Infinity; return [...this.long.m5.filter((b) => b.t < t0), ...l.filter((b) => b.t >= t0 || !this.long.m5.length)] }
+  /** Bougies longues terminées à l'instant t (H1, H4, journée). */
+  finies(secondes: number, t: number): Bougie[] { return this.bougies(secondes).filter((b) => caseDe(b.t, secondes * 1000) + secondes * 1000 <= t) }
+
   /** Barres avec footprint, dans l'unité de temps voulue (gardées à jour à chaque transaction). */
   serie(T: number): Barre[] { let s = this.series.get(T); if (!s) { s = regroupe(this.barres, T); this.series.set(T, s) } return s }
   /** Barres relues de la mémoire locale, ou transactions passées récupérées à la connexion. */
   ajouteBarres(bs: Barre[]) {
     if (!bs.length) return
     const m = new Map(this.barres.map((b) => [b.t, b])); for (const b of bs) { const x = m.get(b.t); if (!x || x.v < b.v) m.set(b.t, b) }
-    this.barres = [...m.values()].sort((a, b) => a.t - b.t); this.series.clear(); this.version++
+    this.barres = [...m.values()].sort((a, b) => a.t - b.t); this.series.clear(); this.decoupes.clear(); this.version++
+  }
+  /** Ajoute une petite barre plus récente que toutes les autres, sans rien recalculer (replay). */
+  pousseBarre(b: Barre) {
+    this.barres.push(b); for (const [T, s] of this.series) { const t = Math.floor(b.t / (T * 1000)) * T * 1000; let k = s[s.length - 1]; if (!k || k.t !== t) { k = nouvelleBarre(t, b.o); k.h = b.h; k.l = b.l; s.push(k) } fusionne(k, b) }
+    for (const q of this.decoupes.values()) q.barre(b)
   }
   injecte(trades: Omit<Trade, "v">[]) {
     const m = new Map<number, Barre>()
@@ -137,8 +178,11 @@ export class Moteur {
 
   /** Bougies complètes : historique de la place de référence, puis le direct. */
   bougies(T: number): (Bougie & { f?: Barre })[] {
+    // H4 et journée : calées sur la séance, l'historique horaire du CME complète le direct
+    if (T > 3600) { const q = this.bougies(900), r = regroupeSeance(q, T), base = regroupeSeance(this.long.h1, T), t1 = r.length > 1 ? r[1].t : r[0]?.t ?? Infinity; return base.length ? [...base.filter((b) => b.t < t1), ...r.filter((b) => b.t >= t1)] : r }
     const f = this.serie(T), out = new Map<number, Bougie & { f?: Barre }>()
-    if (T >= 60) for (const b of regroupeBougies(this.hist, T)) out.set(b.t, b)
+    if (T === 3600 && this.long.h1.length) { const t0 = this.hist.length ? Math.floor(this.hist[0].t / 3_600_000) * 3_600_000 + 3_600_000 : f[0]?.t ?? Infinity; for (const b of this.long.h1) { const t = Math.floor(b.t / 3_600_000) * 3_600_000; if (t < t0) out.set(t, { ...b, t }) } }
+    if (T >= 60) for (const b of regroupeBougies(this.hist, T)) if (!out.has(b.t)) out.set(b.t, b)
     for (const b of f) {
       const x = out.get(b.t)
       if (!x) out.set(b.t, { t: b.t, o: b.o, h: b.h, l: b.l, c: b.c, v: b.v, d: b.d, f: b })
@@ -176,7 +220,7 @@ export class Moteur {
     for (const s of this.sources.values()) if (s.etat === "direct" && t - s.dernier > 60_000) s.etat = "muet"
     this.choisitRef(t)
     const P = this.prix; if (P == null || !this.ref) return
-    this.colonne(t, P)
+    this.colonne(t, P); this.suitCarnet(t, P)
     if (t - this.tSeuils > 10_000) this.recalcule(t)
     this.absorption(t, P); this.icebergs(t, P); this.suitMurs(t, P); this.finBalai(t)
     const min = Math.floor(t / 60_000) * 60_000
@@ -256,6 +300,31 @@ export class Moteur {
       if (ex < x.q * 0.2) this.signale({ t, type: "mur", cote: s === 0 ? -1 : 1, p: i * pas, force: x.q / gros, txt: `${fmtQ(x.q)} ${s === 0 ? "à l'achat" : "à la vente"} retirés sans être traités` }, 4 * 60_000, 8)
     }
   }
+  /**
+   * Ce qui bouge dans le carnet proche : ajouts, retraits, exécutions. Comparé place par place et dans ses propres prix, seulement là où
+   * elle montrait déjà son carnet : un prix qui sort de la profondeur publiée n'est pas un ordre retiré.
+   */
+  private suitCarnet(t: number, P: number) {
+    const pas = this.m.pas, i0 = idx(P, pas), R = 50; let aj = 0, ret = 0, tr = 0, b = 0, a = 0, n = 0
+    for (const [i, m] of this.mouvements) { m.aj *= 0.9; m.ret *= 0.9; m.ex *= 0.9; if (Math.abs(i - i0) > R * 2 || m.aj + m.ret + m.ex < 1) this.mouvements.delete(i) }
+    for (const s of this.sources.values()) {
+      const ex = s.ex; s.ex = new Map(); if (!s.actif || s.k == null || t - s.dernier > 5000 || !s.carnet.achats.size || !s.carnet.ventes.size) { s.avant = undefined; continue }
+      n++; const k = s.k, w = (R * pas) / k, c = P / k, q = new Map<number, number>(); let lo = Infinity, hi = -Infinity
+      for (const [p, v] of s.carnet.achats) { if (p < lo) lo = p; if (Math.abs(p - c) <= w) { q.set(p, v); b += v } } for (const [p, v] of s.carnet.ventes) { if (p > hi) hi = p; if (Math.abs(p - c) <= w) { q.set(p, v); a += v } }
+      const av = s.avant; s.avant = { q, lo, hi, c, w }; if (!av) continue
+      const bas = Math.max(lo, av.lo, c - w, av.c - av.w), haut = Math.min(hi, av.hi, c + w, av.c + av.w)
+      for (const p of new Set([...q.keys(), ...av.q.keys(), ...(ex?.keys() ?? [])])) {
+        const e = ex?.get(p) ?? 0; tr += e; if (p < bas || p > haut) continue
+        const o = av.q.get(p) ?? 0, d = (q.get(p) ?? 0) - o + Math.min(e, o); if (Math.abs(d) < 1 && !e) continue
+        const i = idx(p * k, pas), m = this.mouvements.get(i) ?? { aj: 0, ret: 0, ex: 0 }; if (d > 0) { m.aj += d; aj += d } else { m.ret -= d; ret -= d } m.ex += e; this.mouvements.set(i, m)
+      }
+    }
+    const l = this.liquidite; l.push({ t, aj, ret, ex: tr, b, a, n }); if (l.length > 1800) l.splice(0, 300); const y = l[l.length - 6]
+    // Un côté qui fond de plus de moitié en cinq secondes, alors qu'il était bien rempli et presque rien n'a été traité
+    if (l.length < 90 || !y || t - y.t > 9000 || l.slice(-90).some((x) => x.n !== n)) return
+    const w = l.slice(-90, -6), ref = (k: "a" | "b") => quantile(w.map((x) => x[k]), 0.5), fait = l.slice(-6).reduce((s, x) => s + x.ex, 0)
+    for (const [k, cote] of [["b", -1], ["a", 1]] as const) { const v = k === "b" ? b : a, m = ref(k); if (m > 0 && y[k] > m * 0.75 && v < m * 0.4 && fait < (y[k] - v) * 0.4) this.signale({ t, type: "carnet", cote, p: P, force: m / Math.max(v, m * 0.05), txt: `${fmtQ(y[k] - v)} retirés ${k === "b" ? "à l'achat" : "à la vente"} en cinq secondes` }, 3 * 60_000, 6) }
+  }
   private suitBalai(tr: Trade) {
     const b = this.balai, i = idx(tr.p, this.m.pas)
     if (b && b.v === tr.v && b.s === tr.s && tr.t - b.t <= 60) { b.q += tr.q; b.z = i; b.t = tr.t; return }
@@ -280,6 +349,9 @@ export class Moteur {
     for (const e of empiles(desequilibres(b.cel, 3, mini))) { this.zones.push({ t, bas: e.bas * pas, haut: e.haut * pas, s: e.s }); this.signale({ t: fin, type: "empile", cote: e.s, p: (e.s > 0 ? e.bas : e.haut) * pas, ext: (e.s > 0 ? e.bas : e.haut) * pas, force: e.haut - e.bas + 1, txt: `${e.haut - e.bas + 1} prix d'affilée dominés par les ${e.s > 0 ? "acheteurs" : "vendeurs"}` }, 60_000, 1) }
     for (const z of this.zones) if (!z.morte && t > z.t && (z.s > 0 ? b.c < z.bas : b.c > z.haut)) z.morte = fin
     if (this.zones.length > 120) this.zones.splice(0, 40)
+    // Traders piégés et enchères inachevées
+    const R = b.h - b.l, pg = pieges(b, pas); if (R > this.unite() * 0.8 && b.v > quantile(s.slice(-60).map((x) => x.v), 0.6)) for (const [q, cote] of [[pg.a, -1], [pg.v, 1]] as const) if (q > b.v * 0.25) this.signale({ t: fin, type: "piege", cote, p: cote > 0 ? b.l : b.h, ext: cote > 0 ? b.l : b.h, force: q / b.v * 4, txt: `${fmtQ(q)} ${cote > 0 ? "vendus en bas" : "achetés en haut"} d'une bougie qui clôture à l'opposé` }, 3 * 60_000)
+    const ina = inacheve(b, pas); for (const [oui, cote] of [[ina.haut, 1], [ina.bas, -1]] as const) if (oui && b.cel.size >= 6 && (cote > 0 ? b.h >= Math.max(...s.slice(-11, -1).map((x) => x.h)) : b.l <= Math.min(...s.slice(-11, -1).map((x) => x.l)))) this.signale({ t: fin, type: "inacheve", cote, p: cote > 0 ? b.h : b.l, force: 1, txt: `Les deux côtés traitaient encore au ${cote > 0 ? "plus haut" : "plus bas"}` }, 10 * 60_000)
     const u = this.unite(), w = s.filter((x) => x.t > t - 20 * 60_000 && x.t <= t); if (w.length < 12) return
     let cvd = 0; const c = w.map((x) => ({ x, avant: cvd, d: (cvd += x.d) }))
     const fait = c.slice(0, -4), neuf = c.slice(-3)
@@ -323,8 +395,15 @@ export class Moteur {
     }
     if (this.acteurs.size > 4000) { const l = [...this.acteurs.values()].sort((x, y) => total(y) - total(x)).slice(0, 1500); this.acteurs = new Map(l.map((a) => [a.id, a])) }
   }
-  get debutJour() { return debutSeance(Date.now()) }
+  get debutJour() { return seance(this.maintenant()) }
 }
+
+/** Volume agressif du tiers haut (acheteurs) et du tiers bas (vendeurs) quand la bougie clôture à l'opposé. */
+export function pieges(b: Pick<Barre, "h" | "l" | "c" | "cel">, pas: number) { const R = b.h - b.l, h = b.h - R / 3, l = b.l + R / 3; let a = 0, v = 0; if (R > 0) for (const [i, c] of b.cel) { const p = i * pas; if (p >= h && b.c < b.l + R / 2) a += c[1]; if (p <= l && b.c > b.h - R / 2) v += c[0] } return { a, v } }
+/** Enchère inachevée : au dernier prix de la bougie, acheteurs et vendeurs agressifs étaient encore tous les deux là. */
+export function inacheve(b: Pick<Barre, "h" | "l" | "cel">, pas: number) { const f = (p: number) => { const c = b.cel.get(idx(p, pas)); return !!c && Math.min(c[0], c[1]) > Math.max(c[0], c[1]) * 0.1 }; return { haut: f(b.h), bas: f(b.l) } }
+/** Vitesse des transactions : dernières secondes face à la minute passée. */
+export function vitesse(m: Moteur, t: number) { const a = m.fenetre(t, 5000), z = m.fenetre(t, 60_000), v = a.trades.length / 5, n = z.trades.length / 60; return { parSeconde: v, normale: n, rapport: n > 0 ? v / n : null, volume: z.a + z.v } }
 
 export const total = (a: Acteur) => a.achA + a.venA + a.achP + a.venP
 export const fmtQ = (v: number) => (v >= 1e6 ? `${(v / 1e6).toFixed(1).replace(".", ",")} M$` : v >= 1000 ? `${Math.round(v / 1000)} k$` : `${Math.round(v)} $`)

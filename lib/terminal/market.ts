@@ -442,6 +442,21 @@ export async function yahooHourlyRaw(ticker: string): Promise<Bar[]> {
   return [...m.values()].sort((a, z) => a.t - z.t)
 }
 
+/** Bougies de 5 minutes sur 60 jours, le maximum gratuit : sert à rejouer les setups de l'app Order Flow. */
+export async function yahooM5Long(input: string): Promise<Bar[]> {
+  const info = resolveSymbol(input); if (!info) throw new Error("Symbole invalide")
+  return memo(`y5m60:${info.yahoo}`, (v: Bar[]) => (v.length > 500 ? 3_600_000 : 60_000), async () => {
+    if (Date.now() < yahooCooldownUntil) throw new Error("Yahoo : limite de requêtes, nouvel essai dans une minute")
+    const res = await yahooSlot(() => fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(info.yahoo)}?interval=5m&range=60d&includePrePost=false`, { headers: { "User-Agent": UA, Accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(25000) }))
+    if (res.status === 429) { yahooCooldownUntil = Date.now() + 30_000; throw new Error("Yahoo : limite de requêtes (429)") }
+    if (!res.ok) throw new Error(`Yahoo : HTTP ${res.status}`)
+    const r = ((await res.json()) as YahooChart).chart?.result?.[0], q = r?.indicators?.quote?.[0] ?? {}, bars: Bar[] = []
+    r?.timestamp?.forEach((t, i) => { const o = q.open?.[i], h = q.high?.[i], l = q.low?.[i], c = q.close?.[i]; if (o != null && h != null && l != null && c != null) bars.push({ t, o, h, l, c, v: q.volume?.[i] ?? 0 }) })
+    if (!bars.length) throw new Error("Yahoo : aucune donnée")
+    return bars
+  })
+}
+
 /**
  * Historique journalier long (10 ans) pour les statistiques quant : Yahoo (gardé 6 h en mémoire et en base),
  * sinon les 2 ans du graphique. Le dernier jour est remplacé par le dernier cours connu.

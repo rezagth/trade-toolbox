@@ -1,9 +1,9 @@
 "use client"
 import { useRef, useState } from "react"
 import { court, grossit, idx, zoneDeValeur, volumes, type Cellule } from "@/lib/orderflow/calculs"
-import { regime, type Gamma } from "@/lib/orderflow/gamma"
+import { regime, type Gamma, type LigneP } from "@/lib/orderflow/gamma"
 import { lit, preuves, rayonX, type VolumeCme } from "@/lib/orderflow/lecture"
-import { fmtQ, SIGNAUX, total, type Moteur, type Signal } from "@/lib/orderflow/moteur"
+import { fmtQ, SIGNAUX, total, vitesse, type Decoupage, type Moteur, type Signal } from "@/lib/orderflow/moteur"
 import { C, heure, mono, Toile, useTic } from "./outils"
 
 export type Fmt = (p: number) => string
@@ -14,7 +14,7 @@ const cl = (c: number) => (c > 0 ? "of-a" : c < 0 ? "of-v" : "")
 
 // ─── Carnet d'ordres ─────────────────────────────────────────────────────────
 export function CarnetOrdres({ m, fmt, gamma, cme }: { m: Moteur; fmt: Fmt; gamma: Gamma | null; cme: VolumeCme | null }) {
-  const [gr, setGr] = useState(1), centre = useRef<number | null>(null), libre = useRef(0), prof = useRef<{ t: number; c: Map<number, Cellule>; m: Moteur | null }>({ t: 0, c: new Map(), m: null })
+  const [gr, setGr] = useState(1), [cu, setCu] = useState(false), centre = useRef<number | null>(null), libre = useRef(0), prof = useRef<{ t: number; c: Map<number, Cellule>; m: Moteur | null }>({ t: 0, c: new Map(), m: null })
   const pas = m.m.pas * gr, R = 18
   const dessine = (g: CanvasRenderingContext2D, W: number, H: number) => {
     const now = Date.now(), P = m.prix; g.fillStyle = C.fond; g.fillRect(0, 0, W, H); if (P == null) return
@@ -28,11 +28,16 @@ export function CarnetOrdres({ m, fmt, gamma, cme }: { m: Moteur; fmt: Fmt; gamm
     const mq2 = [...f].filter(([i]) => Math.abs(i - centre.current!) < n).flatMap(([, c]) => c).filter((x) => x > 0).sort((a, b) => b - a), mur = Math.max((mq2[Math.floor(mq2.length * 0.5)] ?? 0) * 5, mq2[Math.floor(mq2.length * 0.06)] ?? 0)
     const rep = new Map<number, [string, string]>(), pose = (p: number | null | undefined, t: string, c: string) => { if (p != null) rep.set(idx(p, pas), [t, c]) }
     for (const q of m.points) if (q.etat === "intact") pose(q.p, q.nom, C.blanc); if (cme) { pose(cme.poc, "POC CME", C.ambre); pose(cme.haut, "Haut valeur", C.ambre); pose(cme.bas, "Bas valeur", C.ambre) } if (gamma) { pose(gamma.murHaut, "Mur calls", C.gamma); pose(gamma.murBas, "Mur puts", C.gammaNeg); pose(gamma.bascule, "Bascule", C.blanc) }
+    // Ordres ajoutés ou retirés à chaque prix depuis une dizaine de secondes, et profondeur cumulée
+    const mv = new Map<number, number>(); let mm = 1; for (const [i, x] of m.mouvements) { const j = idx(i * m.m.pas, pas), v = (mv.get(j) ?? 0) + x.aj - x.ret; mv.set(j, v) } for (let k = 0; k < n; k++) mm = Math.max(mm, Math.abs(mv.get(haut - k) ?? 0))
+    const cum = new Map<number, number>(); if (cu) { let q = 0; for (let i = i0; i > haut - n; i--) { q += f.get(i)?.[0] ?? 0; cum.set(i, q) } q = 0; for (let i = i0 + 1; i <= haut; i++) { q += f.get(i)?.[1] ?? 0; cum.set(i, q) } } const mcu = Math.max(1, ...cum.values())
     g.textBaseline = "middle"; g.fillStyle = C.doux; g.font = mono(9.5); g.textAlign = "center"; g.fillText("Achat en attente", xa + wq / 2, R / 2); g.fillText("Prix", xp + wp / 2, R / 2); g.fillText("Vente en attente", xv + wq / 2, R / 2); if (large) { g.fillStyle = C.vente; g.fillText("Vendu", we / 2, R / 2); g.fillStyle = C.achat; g.fillText("Acheté", xe + we / 2, R / 2); g.fillStyle = C.doux; g.fillText("Séance", xj + wv / 2, R / 2) }
     for (let k = 0; k < n; k++) {
       const i = haut - k, y = (k + 1) * R, c = f.get(i), r = rec.get(i), j = jour.get(i), ici = i === i0; if (k % 2) { g.fillStyle = "rgba(255,255,255,.014)"; g.fillRect(0, y, W, R) }
       if (c?.[0]) { const w = (c[0] / mq) * (wq - 2); g.fillStyle = c[0] >= mur ? "rgba(47,212,138,.55)" : "rgba(47,212,138,.20)"; g.fillRect(xp - w, y + 1, w, R - 2); g.fillStyle = C.texte; g.font = mono(11, c[0] >= mur ? 700 : 500); g.textAlign = "right"; g.fillText(court(c[0]), xp - 6, y + R / 2 + 0.5) }
       if (c?.[1]) { const w = (c[1] / mq) * (wq - 2); g.fillStyle = c[1] >= mur ? "rgba(255,95,107,.55)" : "rgba(255,95,107,.20)"; g.fillRect(xv, y + 1, w, R - 2); g.fillStyle = C.texte; g.font = mono(11, c[1] >= mur ? 700 : 500); g.textAlign = "left"; g.fillText(court(c[1]), xv + 6, y + R / 2 + 0.5) }
+      if (cu && cum.has(i)) { const w = (cum.get(i)! / mcu) * (wq - 2); g.strokeStyle = i <= i0 ? "rgba(47,212,138,.7)" : "rgba(255,95,107,.7)"; g.lineWidth = 1; const x = i <= i0 ? xp - w : xv + w; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + R); g.stroke() }
+      { const v = mv.get(i) ?? 0, a = Math.abs(v) / mm; if (a > 0.12) { const g0 = i <= i0, x = g0 ? xa + 3 : xe - 3; g.fillStyle = v > 0 ? "#7fd3ff" : C.ambre; g.globalAlpha = 0.35 + a * 0.65; g.font = mono(9.5, 600); g.textAlign = g0 ? "left" : "right"; g.fillText(`${v > 0 ? "+" : "−"}${court(Math.abs(v))}`, x, y + R / 2 + 0.5); g.globalAlpha = 1 } }
       if (large && r) { g.font = mono(10.5); if (r[0]) { g.fillStyle = `rgba(255,95,107,${0.12 + (r[0] / mr) * 0.4})`; g.fillRect(0, y + 1, we - 2, R - 2); g.fillStyle = "#ffb3b9"; g.textAlign = "right"; g.fillText(court(r[0]), we - 6, y + R / 2 + 0.5) } if (r[1]) { g.fillStyle = `rgba(47,212,138,${0.12 + (r[1] / mr) * 0.4})`; g.fillRect(xe + 2, y + 1, we - 2, R - 2); g.fillStyle = "#a8f5d0"; g.textAlign = "left"; g.fillText(court(r[1]), xe + 6, y + R / 2 + 0.5) } }
       if (large && j) { const a = (j[0] / mj) * (wv - 6), b = (j[1] / mj) * (wv - 6), va = z && i >= z.bas && i <= z.haut; g.globalAlpha = va ? 0.75 : 0.35; g.fillStyle = C.vente; g.fillRect(xj + 4, y + 3, a, R - 6); g.fillStyle = C.achat; g.fillRect(xj + 4 + a, y + 3, b, R - 6); g.globalAlpha = 1; if (i === z?.poc) { g.strokeStyle = C.blanc; g.strokeRect(xj + 4.5, y + 2.5, a + b, R - 5) } }
       const e = rep.get(i); g.fillStyle = ici ? C.blanc : "#0f1216"; g.fillRect(xp + 1, y, wp - 2, R); if (e) { g.fillStyle = e[1]; g.fillRect(xp + 1, y, 3, R) }
@@ -41,10 +46,12 @@ export function CarnetOrdres({ m, fmt, gamma, cme }: { m: Moteur; fmt: Fmt; gamm
     }
     g.textBaseline = "alphabetic"
   }
-  const now = Date.now(), p = m.pression(now, 10); useTic(m, 500); if (muet(m)) return <Absent />
+  const now = Date.now(), p = m.pression(now, 10); useTic(m, 500); if (m.horloge) return <p className="of-vide">Le carnet passé n&apos;est pas enregistré : en replay, seuls le footprint, le delta et les signaux reviennent.</p>; if (muet(m)) return <Absent />
+  const q = m.liquidite.slice(-60).reduce((a, x) => ({ aj: a.aj + x.aj, ret: a.ret + x.ret, ex: a.ex + x.ex }), { aj: 0, ret: 0, ex: 0 }), sort = q.ret + q.ex
   return (
     <div className="of-col">
-      <div className="of-sous"><span title="Lignes regroupées">Regrouper</span>{[1, 2, 5, 10].map((x) => <button key={x} data-on={gr === x} onClick={() => { setGr(x); centre.current = null }}>×{x}</button>)}<button onClick={() => { centre.current = null; libre.current = 0 }}>Centrer</button>{p != null && <span className={`of-fin ${cl(Math.abs(p) < 0.15 ? 0 : p)}`} title="Part des ordres en attente à l'achat, sur les 10 premiers prix">{Math.round(50 + p * 50)} % à l&apos;achat</span>}</div>
+      <div className="of-sous"><span title="Lignes regroupées">Regrouper</span>{[1, 2, 5, 10].map((x) => <button key={x} data-on={gr === x} onClick={() => { setGr(x); centre.current = null }}>×{x}</button>)}<button onClick={() => { centre.current = null; libre.current = 0 }}>Centrer</button><button data-on={cu} title="Profondeur cumulée depuis le prix" onClick={() => setCu(!cu)}>Cumul</button>{p != null && <span className={`of-fin ${cl(Math.abs(p) < 0.15 ? 0 : p)}`} title="Part des ordres en attente à l'achat, sur les 10 premiers prix">{Math.round(50 + p * 50)} % achat</span>}</div>
+      <p className="of-ligne" title="Ordres proches du prix qui ont disparu depuis une minute : traités, ou retirés par leur auteur"><span>En bleu, ordres ajoutés. En ambre, retirés.</span>{sort > 0 && <b>{Math.round((q.ret / sort) * 100)} % des ordres partis ont été retirés sans être traités</b>}</p>
       <div className="of-reste" onWheel={(e) => { centre.current = (centre.current ?? 0) - Math.sign(e.deltaY) * 2; libre.current = Date.now() + 8000 }}><Toile dessine={dessine} ips={10} label={`Carnet d'ordres ${m.m.nom}`} /></div>
     </div>
   )
@@ -52,42 +59,48 @@ export function CarnetOrdres({ m, fmt, gamma, cme }: { m: Moteur; fmt: Fmt; gamm
 
 // ─── Ruban des transactions ──────────────────────────────────────────────────
 export function Ruban({ m, fmt }: { m: Moteur; fmt: Fmt }) {
-  useTic(m, 250); const [mini, setMini] = useState(0), seuil = [0, 10_000, 50_000, 250_000][mini]
+  useTic(m, 250); const [seuil, setSeuil] = useState(0), vt = vitesse(m, m.maintenant()), rp = vt.rapport
   // Les morceaux d'un même ordre (même côté, même place, même instant) n'en font qu'un
   const l: { t: number; p: number; q: number; s: number; v: string }[] = []; for (const x of m.ruban) { const k = l[l.length - 1]; if (k && k.s === x.s && k.v === x.v && Math.abs(k.t - x.t) < 40) k.q += x.q; else l.push({ ...x }); if (l.length > 420) break }
-  const v = l.filter((x) => x.q >= seuil).slice(0, 90), mx = Math.max(1, ...v.map((x) => x.q)), w = m.fenetre(Date.now(), 60_000), r = w.a + w.v
+  const v = l.filter((x) => x.q >= seuil).slice(0, 90), mx = Math.max(1, ...v.map((x) => x.q)), w = m.fenetre(m.maintenant(), 60_000), r = w.a + w.v
   return (
     <div className="of-col">
-      <div className="of-sous"><span>Taille mini</span>{["Tout", "10k", "50k", "250k"].map((x, i) => <button key={x} data-on={mini === i} onClick={() => setMini(i)}>{x}</button>)}<span className="of-fin" title="Volume des 60 dernières secondes">{fmtQ(r)}/min</span></div>
+      <div className="of-sous"><span>Taille mini</span>{[["Tout", 0], ["10k", 1e4], ["50k", 5e4], ["250k", 25e4]].map(([x, v]) => <button key={x} data-on={seuil === v} onClick={() => setSeuil(+v)}>{x}</button>)}<input className="of-petit" inputMode="numeric" aria-label="Taille mini en milliers de dollars" placeholder="k$" onChange={(e) => { const v = parseFloat(e.target.value.replace(",", ".")); setSeuil(v > 0 ? v * 1000 : 0) }} /><span className="of-fin" title="Volume des 60 dernières secondes">{fmtQ(r)}/min</span></div>
+      <p className="of-ligne"><span>{vt.parSeconde.toFixed(1).replace(".", ",")} transactions par seconde</span>{rp != null && vt.normale > 0.1 && <b className={rp > 1.8 ? "of-am" : ""}>{rp > 1.8 ? `accélère, ${rp.toFixed(1).replace(".", ",")} fois la normale` : rp < 0.5 ? "ralentit" : "rythme normal"}</b>}</p>
       <div className="of-jauge" title="Achats et ventes agressifs des 60 dernières secondes"><i style={{ width: `${r ? (w.a / r) * 100 : 50}%` }} /></div>
       <div className="of-reste of-defile of-mono"><table className="of-ruban"><tbody>{v.map((x, i) => <tr key={`${x.t}-${x.p}-${i}`} style={{ background: `linear-gradient(90deg, ${x.s > 0 ? "rgba(47,212,138,.26)" : "rgba(255,95,107,.26)"} ${(x.q / mx) * 100}%, transparent 0)` }}><td className="of-faible">{heure(x.t, true)}</td><td className={cl(x.s)}>{fmt(x.p)}</td><td className="of-d">{court(x.q)}</td><td className="of-faible of-d" title={x.v}>{x.v.slice(0, 2)}</td></tr>)}</tbody></table>{!v.length && <p className="of-vide">Aucune transaction de cette taille pour l&apos;instant.</p>}</div>
     </div>
   )
 }
 
-// ─── Gamma ───────────────────────────────────────────────────────────────────
+// ─── Gamma, vanna, charm ─────────────────────────────────────────────────────
+const MES = { net: ["Gamma", "Dollars que les teneurs de marché doivent traiter pour 1 % de mouvement"], vanna: ["Vanna", "Dollars à traiter si la volatilité monte d'un point"], charm: ["Charm", "Dollars à traiter par jour qui passe, même si le prix ne bouge pas"], oi: ["Contrats ouverts", "Calls à droite, puts à gauche"], vol: ["Volume du jour", "Calls à droite, puts à gauche"] } as const
 export function PanneauGamma({ m, g, err, fmt, relance }: { m: Moteur; g: Gamma | null; err: string | null; fmt: Fmt; relance: () => void }) {
-  useTic(m, 1500); const [crt, setCrt] = useState(false)
+  useTic(m, 1500); const [ech, setEch] = useState<string>("toutes"), [mes, setMes] = useState<keyof typeof MES>("net"), [vue, setVue] = useState<"barres" | "tableau" | "echeances">("barres")
   if (!m.m.options) return <p className="of-vide">Pas d&apos;options suivies sur ce marché.</p>
   if (!g) return <div className="of-vide">{err ? <><p>Gamma indisponible : {err}</p><button className="of-btn" onClick={relance}>Réessayer</button></> : "Lecture des options…"}</div>
-  const P = m.prix ?? 0, r = regime(g, P), src = crt && g.lignesCourt.length ? g.lignesCourt : g.lignes, l = src.filter((s) => Math.abs(s.p / P - 1) < 0.045), n = 26, pas = l.length > n ? Math.ceil(l.length / n) : 1, q: { p: number; net: number }[] = []
-  for (let i = 0; i < l.length; i += pas) { const s = l.slice(i, i + pas); q.push({ p: s.reduce((a, b) => a + b.p, 0) / s.length, net: s.reduce((a, b) => a + b.net, 0) }) } q.reverse()
-  const mx = Math.max(1, ...q.map((s) => Math.abs(s.net))), ip = q.findIndex((s) => s.p < P)
+  const P = m.prix ?? 0, r = regime(g, P), E = g.echeances.find((e) => e.exp === ech), src = E?.lignes.length ? E.lignes : ech === "courtes" && g.lignesCourt.length ? g.lignesCourt : g.lignes, l = src.filter((s) => Math.abs(s.p / P - 1) < 0.045), n = 30, pas = l.length > n ? Math.ceil(l.length / n) : 1
+  const val = (s: LigneP): [number, number] => (mes === "oi" ? [s.oiP, s.oiC] : mes === "vol" ? [s.volP, s.volC] : mes === "net" ? [Math.max(0, -s.net), Math.max(0, s.net)] : [Math.max(0, -s[mes]), Math.max(0, s[mes])]), q: { p: number; a: number; b: number; s: LigneP }[] = []
+  for (let i = 0; i < l.length; i += pas) { const s = l.slice(i, i + pas), som = (k: 0 | 1) => { if (mes === "oi" || mes === "vol") return s.reduce((x, y) => x + val(y)[k], 0); const t = s.reduce((x, y) => x + y[mes], 0); return k ? Math.max(0, t) : Math.max(0, -t) }; q.push({ p: s.reduce((a, b) => a + b.p, 0) / s.length, a: som(0), b: som(1), s: s[0] }) } q.reverse()
+  const mx = Math.max(1e-9, ...q.map((s) => Math.max(s.a, s.b))), ip = q.findIndex((s) => s.p < P), jj = (e: string) => `${e.slice(8)}/${e.slice(5, 7)}`, murs: [string, number | null, string][] = [["Mur de calls", E ? E.murHaut : g.murHaut, "of-gp"], ["Bascule (gamma zéro)", E ? E.bascule : g.bascule, ""], ["Mur de puts", E ? E.murBas : g.murBas, "of-gn"], ["Max pain", g.douleur, ""]]
   return (
-    <div className="of-col">
+    <div className="of-col of-defile">
       <div className="of-bloc"><b className={r === "freine" ? "of-gp" : "of-gn"}>{r === "freine" ? "Gamma positif : le marché est freiné" : "Gamma négatif : le marché s'emballe plus vite"}</b><p>{r === "freine" ? "Les teneurs de marché vendent les hausses et achètent les baisses. Les bords tiennent mieux." : "Les teneurs de marché suivent le mouvement. Les cassures vont plus loin."}</p></div>
-      <dl className="of-dl"><div><dt>Mur de calls</dt><dd className="of-gp">{g.murHaut ? fmt(g.murHaut) : "–"}</dd></div><div><dt>Bascule</dt><dd>{g.bascule ? fmt(g.bascule) : "–"}</dd></div><div><dt>Mur de puts</dt><dd className="of-gn">{g.murBas ? fmt(g.murBas) : "–"}</dd></div><div><dt>Max pain</dt><dd>{g.douleur ? fmt(g.douleur) : "–"}</dd></div>{g.attendu && <div className="of-2"><dt>Mouvement attendu ({g.attendu.exp.slice(8)}/{g.attendu.exp.slice(5, 7)})</dt><dd>{fmt(g.attendu.bas)} à {fmt(g.attendu.haut)}</dd></div>}</dl>
-      <div className="of-sous"><button data-on={!crt} onClick={() => setCrt(false)}>Toutes échéances</button><button data-on={crt} disabled={!g.lignesCourt.length} onClick={() => setCrt(true)}>Aujourd&apos;hui et demain</button><span className="of-fin">{signe(crt ? g.court ?? 0 : g.total)} $ / 1 %</span></div>
-      <div className="of-reste of-defile of-mono of-gex">{q.map((s, i) => <div key={s.p}>{i === ip && <div className="of-ici"><span>{fmt(P)}</span></div>}<div className="of-gl"><span>{fmt(s.p)}</span><i><b className={s.net >= 0 ? "p" : "n"} style={{ width: `${(Math.abs(s.net) / mx) * 50}%` }} /></i></div></div>)}</div>
+      <dl className="of-dl">{murs.map(([k, v, c]) => <div key={k}><dt>{k}</dt><dd className={c}>{v ? fmt(v) : "–"}</dd></div>)}<div><dt>Gamma total</dt><dd>{signe(E ? E.total : g.total)} $</dd></div><div><dt>Vanna totale</dt><dd>{g.vanna == null ? "–" : `${signe(g.vanna)} $`}</dd></div>{g.attendu && <div className="of-2"><dt>Mouvement attendu ({jj(g.attendu.exp)})</dt><dd>{fmt(g.attendu.bas)} à {fmt(g.attendu.haut)}</dd></div>}</dl>
+      <div className="of-sous">{(["barres", "tableau", "echeances"] as const).map((k) => <button key={k} data-on={vue === k} onClick={() => setVue(k)}>{k === "barres" ? "Graphique" : k === "tableau" ? "Tableau" : "Échéances"}</button>)}{vue !== "echeances" && <select className="of-choix of-fin" aria-label="Échéance" value={ech} onChange={(e) => setEch(e.target.value)}><option value="toutes">Toutes les échéances</option>{g.lignesCourt.length > 0 && <option value="courtes">Aujourd&apos;hui et demain</option>}{g.echeances.filter((e) => e.lignes.length).map((e) => <option key={e.exp} value={e.exp}>{jj(e.exp)} ({Math.max(0, Math.ceil(e.jours))} j)</option>)}</select>}</div>
+      {vue === "barres" && <><div className="of-sous">{(Object.keys(MES) as (keyof typeof MES)[]).map((k) => <button key={k} data-on={mes === k} title={MES[k][1]} onClick={() => setMes(k)}>{MES[k][0]}</button>)}</div>
+        <p className="of-note">{MES[mes][1]}.</p><div className="of-mono of-gex">{!q.length && <p>Aucun prix d&apos;exercice proche.</p>}{q.map((s, i) => <div key={s.p}>{i === ip && <div className="of-ici"><span>{fmt(P)}</span></div>}<div className="of-gl"><span>{fmt(s.p)}</span><i>{s.b > 0 && <b className="p" style={{ width: `${(s.b / mx) * 50}%` }} />}{s.a > 0 && <b className="n" style={{ width: `${(s.a / mx) * 50}%` }} />}</i></div></div>)}</div></>}
+      {vue === "tableau" && <div className="of-large"><table className="of-t"><thead><tr><th>Prix</th><th>Gamma</th><th>Vanna</th><th>Charm</th><th>Calls</th><th>Puts</th><th>Vol. calls</th><th>Vol. puts</th><th title="Volatilité implicite">Vol. impl.</th></tr></thead><tbody>{[...l].reverse().map((s, i, t) => <tr key={s.p} data-ici={s.p <= P && (i === 0 || t[i - 1].p > P)}><td className="of-mono">{fmt(s.p)}</td><td className={`of-mono ${s.net >= 0 ? "of-gp" : "of-gn"}`}>{signe(s.net)}</td><td className="of-mono">{signe(s.vanna)}</td><td className="of-mono">{signe(s.charm)}</td><td className="of-mono">{court(s.oiC)}</td><td className="of-mono">{court(s.oiP)}</td><td className="of-mono">{court(s.volC)}</td><td className="of-mono">{court(s.volP)}</td><td className="of-mono">{s.iv ? `${Math.round(s.iv * 100)} %` : "–"}</td></tr>)}</tbody></table></div>}
+      {vue === "echeances" && (g.echeances.length ? <div className="of-large"><table className="of-t"><thead><tr><th>Échéance</th><th>Poids</th><th>Gamma</th><th>Mur calls</th><th>Mur puts</th><th>Attendu</th><th>Contrats</th></tr></thead><tbody>{g.echeances.map((e) => <tr key={e.exp}><td>{e.lignes.length ? <button className="of-lien" onClick={() => { setEch(e.exp); setVue("barres") }}>{jj(e.exp)}</button> : jj(e.exp)}<em>{Math.max(0, Math.ceil(e.jours))} j</em></td><td className="of-mono">{Math.round(e.part * 100)} %</td><td className={`of-mono ${e.total >= 0 ? "of-gp" : "of-gn"}`}>{signe(e.total)}</td><td className="of-mono">{e.murHaut ? fmt(e.murHaut) : "–"}</td><td className="of-mono">{e.murBas ? fmt(e.murBas) : "–"}</td><td className="of-mono">{e.mouvement ? `±${(e.mouvement * 100).toFixed(1).replace(".", ",")} %` : "–"}</td><td className="of-mono">{court(e.oi)}</td></tr>)}</tbody></table></div> : <p className="of-vide">Détail par échéance pas encore disponible.</p>)}
       <p className="of-note">{g.etiquette}, données différées du {new Date(g.asOf).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}. Le sens (calls achetés, puts vendus par les teneurs de marché) est une hypothèse courante, pas une donnée publiée.</p>
     </div>
   )
 }
 
 // ─── Rayon X ─────────────────────────────────────────────────────────────────
-export function RayonXPanneau({ m, T, choisi, fmt, choisit }: { m: Moteur; T: number; choisi: number | null; fmt: Fmt; choisit: (t: number | null) => void }) {
-  useTic(m, 600); const [ong, setOng] = useState<"bougie" | "acteurs">("bougie")
-  const l = m.bougies(T), b = (choisi != null ? l.find((x) => x.t === choisi) : null) ?? l[l.length - 1], r = b && ong === "bougie" ? rayonX(m, b, b.t + T * 1000) : null
+export function RayonXPanneau({ m, d, choisi, fmt, choisit }: { m: Moteur; d: Decoupage; choisi: number | null; fmt: Fmt; choisit: (t: number | null) => void }) {
+  const T = d.T; useTic(m, 600); const [ong, setOng] = useState<"bougie" | "acteurs">("bougie")
+  const l = m.vue(d.style === "heikin" ? { ...d, style: "temps" } : d), ib = choisi != null ? l.findIndex((x) => x.t === choisi) : -1, b = l[ib >= 0 ? ib : l.length - 1], r = b && ong === "bougie" ? rayonX(m, b, d.style === "temps" || d.style === "heikin" ? b.t + T * 1000 : l[(ib >= 0 ? ib : l.length - 1) + 1]?.t ?? Infinity) : null
   const ac = ong === "acteurs" ? [...m.acteurs.values()].sort((a, c) => total(c) - total(a)).slice(0, 18) : [], barre = (a: number, v: number) => <span className="of-ab"><i style={{ width: `${a + v ? (a / (a + v)) * 100 : 50}%` }} /></span>
   return (
     <div className="of-col">
@@ -108,7 +121,7 @@ export function RayonXPanneau({ m, T, choisi, fmt, choisit }: { m: Moteur; T: nu
 const ETAT = { attendre: "Attendre", surveiller: "Surveiller", reaction: "Réaction", confirmation: "Confirmé par le flux" } as const
 export function LecturePanneau({ m, g, cme, fmt }: { m: Moteur; g: Gamma | null; cme: VolumeCme | null; fmt: Fmt }) {
   useTic(m, 1000); if (muet(m)) return <Absent />
-  const l = lit(m, g, cme, Date.now(), fmt); if (!l) return <p className="of-vide">En attente du premier prix…</p>
+  const l = lit(m, g, cme, m.maintenant(), fmt); if (!l) return <p className="of-vide">En attente du premier prix…</p>
   const P = m.prix ?? 0
   return (
     <div className="of-col of-defile">
@@ -160,13 +173,16 @@ export function Guide() {
       <h4>La méthode, en quatre temps</h4>
       <ol><li><b>Contexte.</b> Regarde le gamma et la zone de valeur. Gamma positif, au milieu de la valeur : il ne se passe rien, attends un bord.</li><li><b>Lieu.</b> Attends que le prix arrive sur un niveau : haut ou bas de la veille, hauts égaux, mur de gamma, POC du CME.</li><li><b>Réaction.</b> Sur ce niveau, cherche une prise de liquidité, une absorption ou un iceberg. Sans réaction, le niveau ne vaut rien.</li><li><b>Confirmation.</b> Le delta passe du bon côté, des déséquilibres s&apos;empilent. Tu passes alors ton ordre toi-même, sur ta plateforme.</li></ol>
       <h4>Les signaux</h4>
-      <dl>{Object.values(SIGNAUX).map((s) => <div key={s.nom}><dt>{s.nom}</dt><dd>{s.quoi}</dd></div>)}</dl>
+      <dl>{Object.values(SIGNAUX).map((s) => <div key={s.nom}><dt>{s.nom} <small>{s.mesure ? "mesuré" : "déduit"}</small></dt><dd>{s.quoi}</dd></div>)}</dl>
+      <p><b>Mesuré</b> : lu tel quel dans les transactions ou le carnet. <b>Déduit</b> : une interprétation, qui peut être fausse. Personne ne publie les ordres cachés ni les stops.</p>
       <h4>Lire un footprint</h4>
       <p>Chaque ligne d&apos;une bougie montre les ventes agressives à gauche et les achats agressifs à droite, en dollars. En gras et en couleur : un côté est au moins trois fois plus fort que l&apos;autre en diagonale. Le cadre clair est le prix le plus traité.</p>
       <h4>Caler sur ton courtier</h4>
       <p>Les prix d&apos;ici peuvent être décalés de ceux de The5ers. Clique « Caler », tape le prix que tu vois chez eux, et tous les niveaux suivent. À refaire si l&apos;écart bouge.</p>
       <h4>Souris</h4>
-      <p>Molette : zoom. Maj + molette, ou glisser l&apos;axe des prix : zoom vertical. Glisser : se déplacer. Double-clic : revenir. Clic sur une bougie : rayon X.</p>
+      <p>Molette : zoom. Maj + molette, ou glisser l&apos;axe des prix : zoom vertical. Glisser : se déplacer. Double-clic : revenir. Clic sur une bougie : rayon X. Clic droit : poser une alerte, une ligne, un VWAP ancré ou les prix de ton plan.</p>
+      <h4>D&apos;où viennent les données</h4>
+      <p>Le footprint, le carnet et la heatmap viennent de places crypto qui cotent ces marchés en continu. Le carnet et le footprint du CME sont payants, même pour un particulier. Les volumes d&apos;ici sont donc réels, mais plus petits que ceux du marché principal.</p>
     </div>
   )
 }

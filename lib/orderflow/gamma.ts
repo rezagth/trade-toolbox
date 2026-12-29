@@ -1,8 +1,11 @@
 /** Gamma des options ramené au prix du marché suivi : murs, bascule, régime. */
-export type LigneGex = { k: number; call: number; put: number; net: number }
+type Plus = { vanna?: number; charm?: number; oiC?: number; oiP?: number; volC?: number; volP?: number; iv?: number | null }
+export type LigneGex = { k: number; call: number; put: number; net: number } & Plus
+export type LigneP = { p: number; net: number; call: number; put: number; vanna: number; charm: number; oiC: number; oiP: number; volC: number; volP: number; iv: number | null }
 export type OptionsApi = {
   spot: number; asOf: string; origin?: string; proxy?: { cboe: string; label: string; inverse?: boolean }
-  gex: { total: number; callWall: number | null; putWall: number | null; flip: number | null; strikes: LigneGex[] }
+  parEcheance?: { exp: string; days: number; total: number; callWall: number | null; putWall: number | null; flip: number | null; oi: number; vol: number; movePct: number | null; strikes: LigneGex[] }[]
+  gex: { total: number; vanna?: number; charm?: number; callWall: number | null; putWall: number | null; flip: number | null; strikes: LigneGex[] }
   gexCourt?: OptionsApi["gex"]; maxPain?: { exp: string; strike: number | null } | null; iv30?: number | null
   next?: { exp: string; days: number; movePct: number | null } | null
 }
@@ -11,7 +14,9 @@ export type Gamma = {
   murHaut: number | null; murBas: number | null; bascule: number | null; douleur: number | null
   /** Amplitude attendue par les options jusqu'à la prochaine échéance. */
   attendu: { bas: number; haut: number; exp: string } | null
-  lignes: { p: number; net: number; call: number; put: number }[]; lignesCourt: { p: number; net: number }[]
+  vanna: number | null; charm: number | null
+  lignes: LigneP[]; lignesCourt: LigneP[]
+  echeances: { exp: string; jours: number; total: number; murHaut: number | null; murBas: number | null; bascule: number | null; oi: number; vol: number; mouvement: number | null; part: number; lignes: LigneP[] }[]
 }
 
 /**
@@ -21,13 +26,14 @@ export type Gamma = {
 export function gammaSurPrix(o: OptionsApi, ref: number): Gamma | null {
   if (!(o.spot > 0) || !(ref > 0) || !o.gex) return null
   const inv = !!o.proxy?.inverse, f = (k: number | null | undefined) => (k == null || !(k > 0) ? null : inv ? (ref * o.spot) / k : (ref * k) / o.spot)
-  const L = (g: LigneGex[]) => g.map((s) => ({ p: f(s.k)!, net: s.net, call: s.call, put: s.put })).sort((a, b) => a.p - b.p)
-  const m = o.next?.movePct
+  const L = (g: LigneGex[]) => g.map((s) => ({ p: f(s.k)!, net: s.net, call: s.call, put: s.put, vanna: s.vanna ?? 0, charm: s.charm ?? 0, oiC: s.oiC ?? 0, oiP: s.oiP ?? 0, volC: s.volC ?? 0, volP: s.volP ?? 0, iv: s.iv ?? null })).sort((a, b) => a.p - b.p)
+  const m = o.next?.movePct, E = o.parEcheance ?? [], tot = E.reduce((a, e) => a + Math.abs(e.total), 0) || 1
   return {
     asOf: Date.parse(o.asOf), ref, source: o.origin ?? "Yahoo", etiquette: o.proxy?.label ?? "options", total: o.gex.total, court: o.gexCourt?.total ?? null,
     murHaut: f(inv ? o.gex.putWall : o.gex.callWall), murBas: f(inv ? o.gex.callWall : o.gex.putWall), bascule: f(o.gex.flip), douleur: f(o.maxPain?.strike),
     attendu: m && o.next ? { bas: ref * (1 - m), haut: ref * (1 + m), exp: o.next.exp } : null,
-    lignes: L(o.gex.strikes), lignesCourt: L(o.gexCourt?.strikes ?? []).map(({ p, net }) => ({ p, net })),
+    vanna: o.gex.vanna ?? null, charm: o.gex.charm ?? null, lignes: L(o.gex.strikes), lignesCourt: L(o.gexCourt?.strikes ?? []),
+    echeances: E.map((e) => ({ exp: e.exp, jours: e.days, total: e.total, murHaut: f(inv ? e.putWall : e.callWall), murBas: f(inv ? e.callWall : e.putWall), bascule: f(e.flip), oi: e.oi, vol: e.vol, mouvement: e.movePct, part: Math.abs(e.total) / tot, lignes: L(e.strikes) })),
   }
 }
 

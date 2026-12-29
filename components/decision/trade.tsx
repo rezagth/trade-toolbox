@@ -14,6 +14,9 @@ type Ctx = { sym: string; ctx: Omit<Contexte, "of">; prix: number | null; decima
 export type LectureOf = { m: string; t: number; etat: string; cote: 1 | -1 | 0; phrase: string }
 /** L'app Order Flow y dépose sa lecture toutes les dix secondes ; au-delà de deux minutes elle ne vaut plus rien. */
 export const CLE_OF = "ttb-orderflow-lecture"
+/** Un trade préparé ailleurs (plan de l'app Order Flow) remplit la boîte s'il date de moins d'une minute. */
+export const CLE_PLAN = "ttb-decision-plan"
+export type PlanTrade = { at: number; sym: string; sens: Sens; prix: string; stop: string; cible: string }
 const canal = "ttb-decision", CLE_ECART = "ttb-decision-ecart"
 const lit = <T,>(k: string, d: T): T => { try { const v = localStorage.getItem(k); return v ? (JSON.parse(v) as T) : d } catch { return d } }
 const pose = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* stockage indisponible */ } }
@@ -52,6 +55,7 @@ function Boite({ sym: s0, etat, panne, maj, ferme }: { sym?: string; etat: Etat 
   useEffect(() => { const avant = document.activeElement as HTMLElement | null; ref.current?.focus(); const k = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); ferme() } }; window.addEventListener("keydown", k, true); return () => { window.removeEventListener("keydown", k, true); avant?.focus?.() } }, [ferme])
   useEffect(() => {
     let ok = true; setC(null); setErrC(null); setPrix(""); setStop(""); setCible(""); touche.current = false; pose("ttb-decision-sym", sym)
+    const pl = lit<PlanTrade | null>(CLE_PLAN, null); if (pl && pl.sym === sym && Date.now() - pl.at < 60_000) { touche.current = true; setSens(pl.sens); setPrix(pl.prix); setStop(pl.stop); setCible(pl.cible); setRr(null) }
     api<Ctx>(`/api/decision?ctx=${encodeURIComponent(sym)}`).then((x) => { if (!ok) return; setC(x); if (x.prix != null && !touche.current) { const e = lit<Record<string, { d: number; at: number }>>(CLE_ECART, {})[sym]; setPrix(ec(x.prix + (e && Date.now() - e.at < 7 * 864e5 ? e.d : 0), x.decimales)) } }).catch((e: Error) => ok && setErrC(e.message)); return () => { ok = false }
   }, [sym])
   const P = nb(prix), S = nb(stop), dec = c?.decimales ?? 2, dir = sens === "short" ? -1 : 1, C = rr != null && Number.isFinite(P) && Number.isFinite(S) ? P + dir * rr * Math.abs(P - S) : nb(cible)

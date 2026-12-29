@@ -86,13 +86,20 @@ export function bsGamma(S: number, K: number, iv: number, T: number) {
   return phi(d1) / (S * iv * Math.sqrt(T))
 }
 
+/** Vanna (variation du delta quand la volatilité monte de 1) et charm (variation du delta par année qui passe), sans taux ni dividende. */
+export function bsVannaCharm(S: number, K: number, iv: number, T: number) {
+  if (S <= 0 || K <= 0 || iv <= 0 || T <= 0) return { vanna: 0, charm: 0 }
+  const q = iv * Math.sqrt(T), d1 = Math.log(S / K) / q + q / 2, d2 = d1 - q
+  return { vanna: (-phi(d1) * d2) / iv, charm: (phi(d1) * d2) / (2 * T) }
+}
+
 /**
  * Positionnement gamma des teneurs de marché (hypothèse usuelle : ils sont acheteurs des calls et vendeurs des puts
  * des clients, donc gamma positif sur les calls, négatif sur les puts). Exprimé en dollars par mouvement de 1 %.
  */
 export function gammaExposure(opts: Opt[], spot: number, now: number, maxDays = 60, mult = 100) {
   const live = opts.filter((o) => o.oi > 0 && o.iv != null && daysTo(o.exp, now) > 0 && daysTo(o.exp, now) <= maxDays)
-  const byStrike = new Map<number, { call: number; put: number }>()
+  const byStrike = new Map<number, { call: number; put: number; vanna: number; charm: number; oiC: number; oiP: number; volC: number; volP: number; iv: number; nIv: number }>()
   const gexAt = (S: number) => {
     let total = 0
     for (const o of live) {
@@ -104,11 +111,14 @@ export function gammaExposure(opts: Opt[], spot: number, now: number, maxDays = 
   for (const o of live) {
     const g = o.gamma ?? bsGamma(spot, o.strike, o.iv!, Math.max(daysTo(o.exp, now), 0.5) / 365)
     const v = g * o.oi * mult * spot * spot * 0.01
-    const e = byStrike.get(o.strike) ?? { call: 0, put: 0 }
-    if (o.type === "C") e.call += v; else e.put -= v
+    const e = byStrike.get(o.strike) ?? { call: 0, put: 0, vanna: 0, charm: 0, oiC: 0, oiP: 0, volC: 0, volP: 0, iv: 0, nIv: 0 }
+    if (o.type === "C") { e.call += v; e.oiC += o.oi; e.volC += o.vol } else { e.put -= v; e.oiP += o.oi; e.volP += o.vol }
+    // Même hypothèse de signe que le gamma ; delta en dollars pour un point de volatilité, et par jour qui passe
+    const h = bsVannaCharm(spot, o.strike, o.iv!, Math.max(daysTo(o.exp, now), 0.5) / 365), sg = o.type === "C" ? 1 : -1
+    e.vanna += sg * h.vanna * o.oi * mult * spot * 0.01; e.charm += (sg * h.charm * o.oi * mult * spot) / 365; e.iv += o.iv!; e.nIv++
     byStrike.set(o.strike, e)
   }
-  const strikes = [...byStrike.entries()].map(([k, v]) => ({ k, call: v.call, put: v.put, net: v.call + v.put })).sort((a, b) => a.k - b.k)
+  const strikes = [...byStrike.entries()].map(([k, v]) => ({ k, call: v.call, put: v.put, net: v.call + v.put, vanna: v.vanna, charm: v.charm, oiC: v.oiC, oiP: v.oiP, volC: v.volC, volP: v.volP, iv: v.nIv ? v.iv / v.nIv : null })).sort((a, b) => a.k - b.k)
   const near = strikes.filter((s) => s.k > spot * 0.85 && s.k < spot * 1.15)
   const total = strikes.reduce((a, s) => a + s.net, 0)
   const callWall = near.length ? near.reduce((a, s) => (s.call > a.call ? s : a)).k : null
@@ -124,7 +134,7 @@ export function gammaExposure(opts: Opt[], spot: number, now: number, maxDays = 
       if (flip == null || Math.abs(x - spot) < Math.abs(flip - spot)) flip = x
     }
   }
-  return { total, callWall, putWall, flip, strikes: near, profile: prof }
+  return { total, vanna: strikes.reduce((a, s) => a + s.vanna, 0), charm: strikes.reduce((a, s) => a + s.charm, 0), callWall, putWall, flip, strikes: near, profile: prof }
 }
 
 /** Prix d'exercice qui minimise ce que les vendeurs d'options paient à l'échéance. */
@@ -172,6 +182,11 @@ export function analyzeChain(ch: Chain, now = Date.now()) {
   const gex = gammaExposure(ch.options, ch.spot, now)
   // Échéances du jour et du lendemain : le gamma qui pèse sur la séance (app Order flow).
   const gexCourt = gammaExposure(ch.options, ch.spot, now, 2)
+  // Chaque échéance à part : gamma, murs, contrats ouverts, volume, et détail par prix pour les plus proches
+  const parEcheance = exps.filter((e) => daysTo(e, now) <= 60).slice(0, 12).map((e, i) => {
+    const o = ch.options.filter((x) => x.exp === e), g = gammaExposure(o, ch.spot, now), S = (k: "oi" | "vol") => o.reduce((a, x) => a + x[k], 0)
+    return { exp: e, days: daysTo(e, now), total: g.total, callWall: g.callWall, putWall: g.putWall, flip: g.flip, oi: S("oi"), vol: S("vol"), movePct: term.find((t) => t.exp === e)?.movePct ?? null, strikes: i < 8 ? g.strikes.filter((s) => Math.abs(s.k / ch.spot - 1) < 0.07) : [] }
+  })
   // Échéance mensuelle la plus proche (3e vendredi) pour le max pain, sinon la première.
   const monthly = exps.find((e) => { const d = new Date(`${e}T12:00:00Z`); return d.getUTCDay() === 5 && d.getUTCDate() >= 15 && d.getUTCDate() <= 21 }) ?? exps[0]
   return {
@@ -181,7 +196,7 @@ export function analyzeChain(ch: Chain, now = Date.now()) {
     smile: ref?.smile ?? [],
     slope: term.length >= 2 && ref ? (nearest(term, (t) => t.days - 90)?.atmIv ?? ref.atmIv) - (term[0].atmIv) : null,
     putCallVol: cv ? pv / cv : null, putCallOi: co ? po / co : null,
-    gex, gexCourt, maxPain: monthly ? { exp: monthly, strike: maxPain(ch.options, monthly) } : null,
+    gex, gexCourt, parEcheance, maxPain: monthly ? { exp: monthly, strike: maxPain(ch.options, monthly) } : null,
     count: ch.options.length,
   }
 }

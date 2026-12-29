@@ -60,6 +60,7 @@ const KNOWN: Record<string, Omit<SymbolInfo, "symbol">> = {
   COCOA: { name: "Cacao", cls: "matiere", yahoo: "CC=F", base: 8000, decimals: 0 },
   // Contrats à terme du CME, pour leur volume réel (app Order flow)
   GC: { name: "Or à terme (CME)", cls: "matiere", yahoo: "GC=F", base: 2650, decimals: 2 },
+  SI: { name: "Argent à terme (CME)", cls: "matiere", yahoo: "SI=F", base: 31, decimals: 3 },
   "6E": { name: "Euro à terme (CME)", cls: "matiere", yahoo: "6E=F", base: 1.05, decimals: 5 },
   "6B": { name: "Livre à terme (CME)", cls: "matiere", yahoo: "6B=F", base: 1.27, decimals: 5 },
   "6J": { name: "Yen à terme (CME)", cls: "matiere", yahoo: "6J=F", base: 0.0065, decimals: 7 },

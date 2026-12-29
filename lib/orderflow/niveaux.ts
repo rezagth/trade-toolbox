@@ -1,5 +1,6 @@
 /** Points de liquidité : les endroits où des stops s'accumulent (plus hauts, plus bas, égalités, sessions), et leur état. */
-import { atr, debutSeance, type Bougie } from "./calculs"
+import { atr, type Bougie } from "./calculs"
+import { seance } from "./barres"
 
 export type Point = {
   id: string; nom: string; p: number; type: "haut" | "bas"; force: 1 | 2 | 3
@@ -10,8 +11,9 @@ export type Point = {
   ext?: number
 }
 
-const h = (tz: string) => { const f = new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }); return (t: number) => { const p = f.formatToParts(new Date(t)); return Number(p.find((x) => x.type === "hour")?.value) + Number(p.find((x) => x.type === "minute")?.value) / 60 } }
-const hNY = h("America/New_York"), hLon = h("Europe/London")
+/** Heure locale décimale, gardée en mémoire heure par heure (les formats de date coûtent cher). */
+const h = (tz: string) => { const f = new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "2-digit", hourCycle: "h23" }), memo = new Map<number, number>(); return (t: number) => { const k = Math.floor(t / 3_600_000); let v = memo.get(k); if (v == null) { v = Number(f.formatToParts(new Date(k * 3_600_000)).find((x) => x.type === "hour")?.value); if (memo.size > 50_000) memo.clear(); memo.set(k, v) } return v + (t / 3_600_000 - k) } }
+export const hNY = h("America/New_York"), hLon = h("Europe/London")
 const ext = (b: Bougie[]) => ({ h: b.reduce((a, x) => Math.max(a, x.h), -Infinity), l: b.reduce((a, x) => Math.min(a, x.l), Infinity) })
 
 /** Pivots : plus haut (ou plus bas) entouré de n bougies moins extrêmes de chaque côté. */
@@ -29,7 +31,7 @@ export function pivots(bs: Bougie[], n = 3): { t: number; p: number; type: "haut
 /** Points de liquidité d'un historique de bougies d'une minute (ou de cinq), dans l'unité de prix du marché suivi. */
 export function pointsDeLiquidite(bs: Bougie[], maintenant: number): Point[] {
   if (bs.length < 30) return []
-  const S = debutSeance(maintenant), J = 86_400_000, out: Point[] = []
+  const S = seance(maintenant), J = 86_400_000, out: Point[] = []
   const pousse = (id: string, nom: string, b: Bougie[], fin: number, force: 1 | 2 | 3) => { if (b.length < 2) return; const e = ext(b); out.push({ id: id + "H", nom: "Haut " + nom, p: e.h, type: "haut", force, t: fin, etat: "intact" }, { id: id + "B", nom: "Bas " + nom, p: e.l, type: "bas", force, t: fin, etat: "intact" }) }
   // Veille : la dernière séance qui contient des bougies (le lundi, c'est vendredi)
   for (let k = 1; k <= 4; k++) { const v = bs.filter((x) => x.t >= S - k * J && x.t < S - (k - 1) * J); if (v.length > 30) { pousse("V", "de la veille", v, S, 3); break } }
@@ -59,7 +61,7 @@ export function pointsDeLiquidite(bs: Bougie[], maintenant: number): Point[] {
   // Les niveaux dépassés depuis longtemps n'attirent plus personne ; deux niveaux au même prix n'en font qu'un.
   const garde = out.filter((n) => n.etat === "intact" || (n.etat === "pris" && maintenant - (n.tPris ?? 0) < 4 * H)).sort((a, b) => b.force - a.force)
   const uniq: Point[] = []
-  for (const n of garde) { const x = uniq.find((u) => u.type === n.type && Math.abs(u.p - n.p) <= tol * 0.6); if (x) { if (!x.nom.includes(n.nom) && x.nom.length < 34) x.nom += " + " + n.nom.toLowerCase() } else uniq.push(n) }
+  for (const n of garde) { const x = uniq.find((u) => u.type === n.type && Math.abs(u.p - n.p) <= tol * 0.6); if (x) { if (!x.nom.includes(n.nom) && x.nom.length < 34) x.nom += ` + ${n.nom.charAt(0).toLowerCase()}${n.nom.slice(1)}` } else uniq.push(n) }
   return uniq.sort((a, b) => b.p - a.p)
 }
 
