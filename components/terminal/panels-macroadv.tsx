@@ -10,6 +10,27 @@ const FLAGS: Record<string, string> = { USD: "🇺🇸", EUR: "🇪🇺", GBP: "
 const frDate = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" })
 
 // ─── Chemin de la Fed (intégré à WIRP) ──────────────────────────────────────
+/** Taux attendu (ligne, axe de gauche) et nombre cumulé de mouvements de 25 pb (barres, axe de droite) après chaque réunion. */
+function FedPathChart({ start, steps }: { start: number; steps: { date: string; after: number }[] }) {
+  const W = 640, H = 210, L = 46, Rr = 40, T = 14, B = 24
+  const pts = [{ l: "Actuel", r: start }, ...steps.map((s) => ({ l: `${s.date.slice(8, 10)}/${s.date.slice(5, 7)}`, r: s.after }))].map((p) => ({ ...p, m: (p.r - start) / 0.25 }))
+  // Les deux axes disent la même chose (un mouvement = 25 pb) : ils partagent donc la même échelle
+  const lo = Math.min(-1, Math.floor(Math.min(...pts.map((p) => p.m)))), hi = Math.max(1, Math.ceil(Math.max(...pts.map((p) => p.m)))), y = (m: number) => T + ((hi - m) / (hi - lo)) * (H - T - B)
+  const bw = (W - L - Rr) / pts.length, x = (i: number) => L + bw * (i + 0.5), step = Math.max(1, Math.ceil((hi - lo) / 6)), ticks = Array.from({ length: Math.floor((hi - lo) / step) + 1 }, (_, i) => lo + i * step)
+  return (
+    <div style={{ marginTop: 10 }}>
+      <div className="t-h">Taux attendu et nombre de mouvements anticipés</div>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Taux attendu de la Fed après chaque réunion" style={{ width: "100%", maxHeight: 280 }}>
+        {ticks.map((t) => <g key={t}><line x1={L} x2={W - Rr} y1={y(t)} y2={y(t)} stroke={t === 0 ? "#5a6068" : "#24282e"} strokeDasharray={t === 0 ? undefined : "2 3"} /><text x={L - 6} y={y(t) + 3} textAnchor="end" fontSize="10" fill="#8b929c">{fmt(start + t * 0.25, 2)}</text><text x={W - Rr + 6} y={y(t) + 3} fontSize="10" fill="#8b929c">{t > 0 ? `+${t}` : t}</text></g>)}
+        {pts.map((p, i) => <g key={i}>{i > 0 && <rect x={x(i) - bw * 0.32} width={bw * 0.64} y={Math.min(y(0), y(p.m))} height={Math.max(1, Math.abs(y(p.m) - y(0)))} fill="var(--t-amber)" opacity={0.8}><title>{`${p.l} : ${fmtSigned(p.m, 1)} mouvement(s) de 25 pb`}</title></rect>}<text x={x(i)} y={H - 7} textAnchor="middle" fontSize="10" fill="#8b929c">{p.l}</text></g>)}
+        <polyline fill="none" stroke="var(--t-blue)" strokeWidth={2} points={pts.map((p, i) => `${x(i)},${y(p.m)}`).join(" ")} />
+        {pts.map((p, i) => <circle key={i} cx={x(i)} cy={y(p.m)} r={3} fill="var(--t-blue)" stroke="#0a0a0a"><title>{`${p.l} : ${fmt(p.r, 2)} %`}</title></circle>)}
+      </svg>
+      <div className="t-row t-dim"><span><i style={{ display: "inline-block", width: 10, height: 3, background: "var(--t-blue)", marginRight: 5, verticalAlign: "middle" }} />taux attendu, en % (gauche)</span><span><i style={{ display: "inline-block", width: 10, height: 9, background: "var(--t-amber)", marginRight: 5 }} />mouvements de 25 pb cumulés (droite)</span></div>
+    </div>
+  )
+}
+
 export function FedPathTable() {
   const { data: d, error } = useApi<R<typeof getFedPath>>(`${D}fedpath`, 1_800_000)
   if (error) return <ErrorBox error={error} />
@@ -33,6 +54,7 @@ export function FedPathTable() {
           ))}
         </tbody>
       </table>
+      {d.start != null && <FedPathChart start={d.start} steps={d.steps} />}
       <p className="t-dim">Taux effectif actuel {fmt(d.start, 2)} % ({d.startDate}). {d.note}</p>
     </div>
   )

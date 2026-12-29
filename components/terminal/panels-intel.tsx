@@ -7,13 +7,16 @@ import type { getSeries } from "@/lib/terminal/explore"
 import { countryName, project, type PredTheme } from "@/lib/terminal/intel-calc"
 import { applyTransform, CATALOG, isRate, monthlyCorrelation, searchCatalog, toCsv, TRANSFORMS, validId, type Transform } from "@/lib/terminal/explore-calc"
 import { COUNTRY_PATHS, MAP_W } from "@/lib/terminal/world-map"
-import type { Go } from "./panels-market"
+import type { getBourses } from "@/lib/terminal/bourses"
+import { moveColor } from "@/lib/terminal/bourses-calc"
+import { WorldPanel, type Go } from "./panels-market"
 import { ago, big, Card, ErrorBox, fmt, fmtSigned, Gauge, LineChart, Loading, Pill, Spark, Tabs, tone, useApi } from "./ui"
 
 type R<T extends (...a: never[]) => Promise<unknown>> = Awaited<ReturnType<T>>
 const D = "/api/terminal/data/"
 type Room = R<typeof getWatchRoom>
 type Planes = R<typeof getPlanes>
+type Bourses = R<typeof getBourses>
 
 const riskColor = (s: number | null | undefined) => (s == null ? "#1b1e22" : s < 25 ? "#1f3d38" : s < 40 ? "#4a4a26" : s < 55 ? "#8a5418" : "#a32c26")
 const LEVEL = { alerte: { c: "#ff4d4d", t: "Alerte" }, surveiller: { c: "#ff9e1b", t: "À surveiller" }, calme: { c: "#4fb89a", t: "Calme" } } as const
@@ -21,7 +24,7 @@ const ROLE_C = { ravitailleur: "#ffd84d", surveillance: "#d58bff", transport: "#
 const riskTone = (s: number | null) => (s == null ? undefined : s >= 55 ? "down" as const : s >= 40 ? "amber" as const : s < 25 ? "up" as const : undefined)
 
 // ─── Carte à couches ────────────────────────────────────────────────────────
-const LAYERS = [["risque", "Risque des pays"], ["detroits", "Détroits"], ["catastrophes", "Catastrophes"], ["avions", "Avions militaires"], ["presse", "Actualité"]] as const
+const LAYERS = [["risque", "Risque des pays"], ["bourses", "Bourses"], ["detroits", "Détroits"], ["catastrophes", "Catastrophes"], ["avions", "Avions militaires"], ["presse", "Actualité"]] as const
 type Layer = (typeof LAYERS)[number][0]
 type Box = [number, number, number, number]
 /** Cadre utile de la carte, sans les pôles ; toutes les vues gardent ses proportions. */
@@ -29,7 +32,7 @@ const Y0 = 42, H0 = 388, RATIO = H0 / MAP_W
 const view = (cx: number, cy: number, w: number): Box => [cx - w / 2, cy - (w * RATIO) / 2, w, w * RATIO]
 const VIEWS: [string, Box][] = [["Monde", [0, Y0, MAP_W, H0]], ["Europe", view(520, 132, 250)], ["Moyen-Orient", view(600, 190, 250)], ["Asie", view(790, 200, 330)], ["Amériques du Nord", view(230, 145, 330)], ["Amérique du Sud", view(320, 325, 380)]]
 
-function WatchMap({ room, planes, layers, sel, onSel }: { room: Room; planes: Planes | null; layers: Set<Layer>; sel: string | null; onSel: (iso: string | null) => void }) {
+function WatchMap({ room, planes, bourses, layers, sel, onSel }: { room: Room; planes: Planes | null; bourses: Bourses | null; layers: Set<Layer>; sel: string | null; onSel: (iso: string | null) => void }) {
   const [box, setBox] = useState<Box>(VIEWS[0][1]), [tip, setTip] = useState<{ x: number; y: number; t: string } | null>(null)
   const ref = useRef<SVGSVGElement>(null), wrap = useRef<HTMLDivElement>(null), drag = useRef<{ x: number; y: number; b: Box; moved: boolean } | null>(null)
   const by = useMemo(() => new Map(room.countries.map((c) => [c.iso, c])), [room])
@@ -44,7 +47,8 @@ function WatchMap({ room, planes, layers, sel, onSel }: { room: Room; planes: Pl
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const hover = (t: string) => ({ onMouseMove: (e: React.MouseEvent) => { const r = wrap.current!.getBoundingClientRect(); setTip({ x: e.clientX - r.left, y: e.clientY - r.top, t }) }, onMouseLeave: () => setTip(null) })
-  const label = (iso: string) => { const c = by.get(iso), n = room.news[iso]; return `${countryName(iso)}${c?.score != null ? ` · risque ${Math.round(c.score)}/100 (${c.level})` : ""}${n ? ` · ${n} titre${n > 1 ? "s" : ""} en 48 h` : ""}` }
+  const mk = layers.has("bourses") ? bourses?.byIso ?? {} : null
+  const label = (iso: string) => { const c = by.get(iso), n = room.news[iso], m = mk?.[iso]; return `${countryName(iso)}${m ? ` · ${m.label}${m.etf ? " (ETF)" : ""} ${fmtSigned(m.pct, 2)} %, séance du ${jour(m.date)}` : ""}${c?.score != null ? ` · risque ${Math.round(c.score)}/100 (${c.level})` : ""}${n ? ` · ${n} titre${n > 1 ? "s" : ""} en 48 h` : ""}` }
   return (
     <div>
       <div className="t-row" style={{ gap: 4, marginBottom: 6 }}>
@@ -58,10 +62,11 @@ function WatchMap({ room, planes, layers, sel, onSel }: { room: Room; planes: Pl
           onPointerMove={(e) => { const g = drag.current, r = ref.current?.getBoundingClientRect(); if (!g || !r) return; const dx = e.clientX - g.x, dy = e.clientY - g.y; if (Math.abs(dx) + Math.abs(dy) > 4) { g.moved = true; setTip(null); setBox(limit([g.b[0] - (dx / r.width) * g.b[2], g.b[1] - (dy / r.height) * g.b[3], g.b[2], g.b[3]])) } }}
           onPointerUp={() => { const g = drag.current; setTimeout(() => { if (drag.current === g) drag.current = null }, 0) }} onPointerLeave={() => { drag.current = null }}>
           {COUNTRY_PATHS.map(([iso, d]) => { const c = by.get(iso); return (
-            <path key={iso} d={d} fill={layers.has("risque") ? riskColor(c?.score) : "#1b1e22"} stroke={sel === iso ? "#fff" : "#0a0f14"} strokeWidth={(sel === iso ? 1.6 : 0.6) * Math.max(0.35, k)} style={{ cursor: c ? "pointer" : undefined }}
+            <path key={iso} d={d} fill={mk ? moveColor(mk[iso]?.pct) : layers.has("risque") ? riskColor(c?.score) : "#1b1e22"} stroke={sel === iso ? "#fff" : "#0a0f14"} strokeWidth={(sel === iso ? 1.6 : 0.6) * Math.max(0.35, k)} style={{ cursor: c ? "pointer" : undefined }}
               onClick={() => { if (!drag.current?.moved && c) onSel(sel === iso ? null : iso) }} {...hover(label(iso))} />
           ) })}
-          {layers.has("presse") && COUNTRY_PATHS.map(([iso, d]) => { const n = room.news[iso]; if (!n) return null; const m = d.match(/[\d.]+,[\d.]+/g)!.map((p) => p.split(",").map(Number)), xs = m.map((p) => p[0]), ys = m.map((p) => p[1]); const c = CENTERS[iso] ? project(...CENTERS[iso]) : [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]; return <circle key={iso} cx={c[0]} cy={c[1]} r={(4 + 13 * Math.sqrt(n / maxNews)) * Math.sqrt(k)} fill="rgba(120,190,255,.22)" stroke="rgba(150,205,255,.75)" strokeWidth={k} pointerEvents="none" /> })}
+          {mk && Object.entries(mk).map(([iso, m]) => { const c = ANCHOR[iso]; if (!c || Math.abs(m.pct) < 0.05) return null; const [x, y] = project(...c); return <path key={iso} transform={`translate(${x} ${y}) scale(${k * 1.1}) rotate(${m.pct > 0 ? 0 : 180})`} d="M0,-6L5,0H2V6H-2V0H-5Z" fill="#fff" stroke="#0a0f14" strokeWidth={0.8} pointerEvents="none" /> })}
+          {layers.has("presse") && COUNTRY_PATHS.map(([iso, d]) => { const n = room.news[iso]; if (!n) return null; const m = d.match(/[\d.]+,[\d.]+/g)!.map((p) => p.split(",").map(Number)), xs = m.map((p) => p[0]), ys = m.map((p) => p[1]); const c = ANCHOR[iso] ? project(...ANCHOR[iso]) : [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]; return <circle key={iso} cx={c[0]} cy={c[1]} r={(4 + 13 * Math.sqrt(n / maxNews)) * Math.sqrt(k)} fill="rgba(120,190,255,.22)" stroke="rgba(150,205,255,.75)" strokeWidth={k} pointerEvents="none" /> })}
           {layers.has("avions") && planes?.planes.map((p) => { const [x, y] = project(p.lon, p.lat); return <g key={p.id} transform={`translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${p.track ?? 0}) scale(${(k * 1.15).toFixed(3)})`} {...hover(`${p.call || "Sans indicatif"} · ${p.type || "type inconnu"} · ${p.role}${p.alt != null ? ` · ${fmt(p.alt * 0.3048, 0)} m` : ""}`)}><path d="M0,-4.5L3,3.5L0,1.8L-3,3.5Z" fill={ROLE_C[p.role]} /></g> })}
           {layers.has("catastrophes") && [...room.quakes.filter((q) => q.level !== "vert" || (q.mag ?? 0) >= 6), ...room.disasters].map((q) => { const [x, y] = project(q.lon, q.lat), s = 5 * k; return <rect key={q.id} x={x - s} y={y - s} width={s * 2} height={s * 2} transform={`rotate(45 ${x} ${y})`} fill={q.level === "rouge" ? "#ff4d4d" : q.level === "orange" ? "#ff9e1b" : "#c9b458"} stroke="#0a0f14" strokeWidth={k} {...hover(`${q.title}${q.at ? ` · ${ago(q.at)}` : ""}`)} /> })}
           {layers.has("detroits") && room.points.map((p) => { const [x, y] = project(p.at[0], p.at[1]), c = LEVEL[p.level].c; return (
@@ -75,17 +80,19 @@ function WatchMap({ room, planes, layers, sel, onSel }: { room: Room; planes: Pl
     </div>
   )
 }
-/** Centres choisis pour les pays dont le tracé déborde (îles lointaines, étendue). */
-const CENTERS: Record<string, [number, number]> = { USA: [-98, 39], FRA: [2.5, 46.5], RUS: [60, 60], NOR: [9, 61], CAN: [-105, 57], NLD: [5.5, 52.2], ESP: [-3.7, 40.2] }
+/** Où poser les repères d'un pays (le milieu du tracé tombe parfois en mer). */
+const ANCHOR: Record<string, [number, number]> = { USA: [-98, 39], FRA: [2.5, 46.5], RUS: [60, 60], NOR: [9, 61], CAN: [-105, 57], NLD: [5.5, 52.2], ESP: [-3.7, 40.2], MEX: [-102, 23.5], BRA: [-52, -10], ARG: [-65, -35], CHL: [-71, -30], PER: [-75, -10], GBR: [-1.5, 52.8], DEU: [10.3, 51], ITA: [12.5, 43], BEL: [4.6, 50.6], CHE: [8.2, 46.8], SWE: [15.5, 62], POL: [19.4, 52], TUR: [35, 39], ISR: [35, 31.4], SAU: [45, 24], ZAF: [24, -29.5], JPN: [138, 36.5], CHN: [103, 35.5], KOR: [128, 36.4], TWN: [121, 23.7], IND: [79, 22], AUS: [134, -25], IDN: [113, -1], MYS: [102, 4], THA: [101, 15.5] }
+const jour = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`
 
 const Dot = ({ c, r }: { c: string; r?: boolean }) => <i style={{ display: "inline-block", width: 9, height: 9, background: c, marginRight: 5, borderRadius: r ? "50%" : 2 }} />
 
 // ─── VIGI : salle de veille ─────────────────────────────────────────────────
-export function WatchRoomPanel({ go, run }: { go: Go; run: (cmd: string) => void }) {
+export function WatchRoomPanel({ go, run, mode }: { go: Go; run: (cmd: string) => void; mode?: string }) {
   const { data: d, error } = useApi<Room>(`${D}vigi`, 300_000)
-  const [layers, setLayers] = useState<Set<Layer>>(new Set(["risque", "detroits", "catastrophes", "avions"]))
+  const [layers, setLayers] = useState<Set<Layer>>(new Set(mode === "bourses" ? ["bourses"] : ["risque", "detroits", "catastrophes", "avions"]))
   const air = layers.has("avions")
   const { data: pl, error: plErr } = useApi<Planes>(air ? `${D}planes` : null, 240_000)
+  const { data: bs, error: bsErr } = useApi<Bourses>(layers.has("bourses") ? `${D}bourses` : null, 300_000)
   const [sel, setSel] = useState<string | null>(null)
   if (error) return <ErrorBox error={error} />
   if (!d) return <Loading text="Détroits, pays, catastrophes, actualité et marchés…" />
@@ -94,12 +101,13 @@ export function WatchRoomPanel({ go, run }: { go: Go; run: (cmd: string) => void
   return (
     <div className="t-pad">
       <div className="t-row" style={{ gap: 4, marginBottom: 6 }}>
-        {LAYERS.map(([id, n]) => <button key={id} className="t-btn" aria-pressed={layers.has(id)} data-on={layers.has(id) ? "1" : "0"} onClick={() => setLayers((s) => { const x = new Set(s); if (!x.delete(id)) x.add(id); return x })}>{n}</button>)}
+        {LAYERS.map(([id, n]) => <button key={id} className="t-btn" aria-pressed={layers.has(id)} data-on={layers.has(id) ? "1" : "0"} onClick={() => setLayers((s) => { const x = new Set(s); if (!x.delete(id)) { x.add(id); if (id === "risque") x.delete("bourses"); if (id === "bourses") x.delete("risque") } return x })}>{n}</button>)}
         <span className="t-dim">Mis à jour {ago(new Date(d.at).toISOString())}</span>
       </div>
-      <WatchMap room={d} planes={air ? pl : null} layers={layers} sel={sel} onSel={setSel} />
+      <WatchMap room={d} planes={air ? pl : null} bourses={bs} layers={layers} sel={sel} onSel={setSel} />
       <div className="t-row t-dim" style={{ gap: 12, margin: "6px 0 10px" }}>
         {layers.has("risque") && <span><Dot c={riskColor(10)} />faible <Dot c={riskColor(30)} />modéré <Dot c={riskColor(45)} />élevé <Dot c={riskColor(70)} />très élevé</span>}
+        {layers.has("bourses") && (bs ? <span><Dot c={moveColor(-2)} />-2 % et moins <Dot c={moveColor(-0.7)} />baisse <Dot c={moveColor(0)} />stable <Dot c={moveColor(0.7)} />hausse <Dot c={moveColor(2)} />+2 % et plus · {bs.up} places sur {bs.of} en hausse</span> : <span>{bsErr ?? "Bourses : chargement…"}</span>)}
         {layers.has("detroits") && <span><Dot r c={LEVEL.calme.c} />calme <Dot r c={LEVEL.surveiller.c} />à surveiller <Dot r c={LEVEL.alerte.c} />alerte</span>}
         {air && <span><Dot c={ROLE_C.ravitailleur} />ravitailleurs <Dot c={ROLE_C.surveillance} />surveillance <Dot c={ROLE_C.transport} />transport</span>}
       </div>
@@ -269,6 +277,42 @@ export function DataPanel() {
         {ok.flatMap((a, i) => ok.slice(i + 1).map((b) => { const c = monthlyCorrelation(cut(a.points), cut(b.points), isRate(a.id), isRate(b.id)); return <div key={a.id + b.id}>{a.label} et {b.label} : {c.r == null ? <span className="t-dim">pas assez de mois ({c.n}, il en faut 24)</span> : <><b>{fmtSigned(c.r, 2)}</b> <span className="t-dim">{Math.abs(c.r) < 0.2 ? "presque aucun lien" : Math.abs(c.r) < 0.5 ? "lien modéré" : "lien fort"}, sur {c.n} mois</span></>}</div> }))}
         <p className="t-dim">Calculée sur les variations, pas sur les niveaux : deux séries qui montent toutes les deux paraissent liées même sans rapport. Une corrélation ne dit pas laquelle entraîne l&apos;autre, et elle change avec le temps.</p>
       </Card>}
+    </div>
+  )
+}
+
+// ─── WEI : bourses mondiales ────────────────────────────────────────────────
+const REGIONS = ["Amériques", "Europe et Moyen-Orient", "Asie et Pacifique"] as const
+/** Barre de part et d'autre de zéro, pleine à 3 %. */
+const Bar = ({ v }: { v: number | null }) => <svg width={62} height={11} aria-hidden style={{ display: "block" }}><line x1={31} x2={31} y1={0} y2={11} stroke="#4a4f57" />{v != null && <rect x={v < 0 ? 31 - Math.min(30, Math.abs(v) * 10) : 31} y={1.5} width={Math.min(30, Math.abs(v) * 10)} height={8} fill={v < 0 ? "var(--t-down)" : "var(--t-up)"} />}</svg>
+
+export function WorldMarketsPanel({ go }: { go: Go }) {
+  const [tab, setTab] = useState<"bourses" | "tout">("bourses")
+  const { data: d, error } = useApi<Bourses>(tab === "bourses" ? `${D}bourses` : null, 300_000)
+  return (
+    <div>
+      <div className="t-bar"><Tabs value={tab} onChange={setTab} options={[["bourses", "Bourses"], ["tout", "Toutes classes d'actifs"]]} />{tab === "bourses" && d && <span className="t-dim">{d.up} places sur {d.of} en hausse</span>}</div>
+      {tab === "tout" ? <WorldPanel go={go} /> : error ? <ErrorBox error={error} /> : !d ? <Loading text="Bourses du monde…" /> : <>
+        <table className="t-table">
+          <thead><tr><th className="l">Place</th><th>22 séances</th><th>Dernier</th><th>Var.</th><th /><th>Var. %</th><th>Séance</th><th title="Depuis le 1er janvier, en monnaie locale">Depuis janv.</th><th title="Depuis le 1er janvier, converti en dollars">En dollars</th></tr></thead>
+          {REGIONS.map((r) => (
+            <tbody key={r}>
+              <tr><td className="l" colSpan={9} style={{ background: "var(--t-panel3)" }}><b>{r}</b></td></tr>
+              {d.rows.filter((x) => x.region === r).map((x) => { const s = x.stats, big2 = s?.sigma != null && Math.abs(s.sigma) >= 2; return (
+                <tr key={x.symbol} data-click="1" onClick={() => go(x.symbol, "GP")}>
+                  <td className="l t-amber">{x.label}{x.etf && <span className="t-dim"> ETF</span>}</td>
+                  {!s ? <td colSpan={8} className="t-dim">cours indisponible</td> : <>
+                    <td><Spark data={s.spark} w={64} h={16} /></td><td>{fmt(s.value, 2)}</td><td className={tone(s.chg)}>{fmtSigned(s.chg, 2)}</td><td style={{ width: 66, padding: "0 2px" }}><Bar v={s.chgPct} /></td>
+                    <td className={tone(s.chgPct)}><span title={big2 ? `${fmt(Math.abs(s.sigma!), 1)} fois l'amplitude habituelle` : undefined} style={big2 ? { border: "1px solid currentColor", padding: "0 3px" } : undefined}>{fmtSigned(s.chgPct, 2)} %</span></td>
+                    <td className="t-dim">{jour(s.date)}</td><td className={tone(s.ytd)}>{s.ytd == null ? "—" : `${fmtSigned(s.ytd, 1)} %`}</td><td className={tone(s.ytdUsd)}>{s.ytdUsd == null ? "—" : `${fmtSigned(s.ytdUsd, 1)} %`}</td>
+                  </>}
+                </tr>
+              ) })}
+            </tbody>
+          ))}
+        </table>
+        <p className="t-dim t-pad">{d.note}</p>
+      </>}
     </div>
   )
 }

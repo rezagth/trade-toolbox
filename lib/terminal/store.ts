@@ -75,6 +75,7 @@ export const DEFAULT_WORKSPACES: Workspace[] = [
   { name: "Technique", layout: 4, panels: [P("GP", "NAS100", "4h", "green"), P("NIV", "NAS100", "1d", "green"), P("GP", "NAS100", "15m", "green"), P("MTF", "NAS100", "1d", "green")] },
   { name: "Géopolitique", layout: 4, panels: [P("GEOR"), P("CHOK"), P("GEO"), P("GPR")] },
   { name: "Veille", layout: 3, panels: [P("VIGI"), P("PRED"), P("PAYS")] },
+  { name: "Bourses", layout: 4, panels: [P("WEI"), P("NEWS"), { ...P("VIGI"), arg: "bourses" }, P("WIRP")] },
   { name: "Volatilité", layout: 4, panels: [P("VOLX"), P("OPT", "SPX", "1d", "green"), P("SENT"), P("MTF", "SPX", "1d", "green")] },
 ]
 export const DEFAULT_MARKETS = ["US500", "NAS100", "US30", "EURUSD", "GBPUSD", "XAUUSD"]
@@ -153,7 +154,7 @@ export const useTerminal = create<State>()(
     }),
     {
       name: "ttb-terminal-v1",
-      version: 9,
+      version: 10,
       // Passage à la v2 : une seule fois, la disposition de départ devient la routine ; l'historique est gardé.
       migrate: (old, v) => {
         const o = (old ?? {}) as Partial<State>
@@ -203,9 +204,10 @@ export const useTerminal = create<State>()(
           o.workspaces = [...(o.workspaces ?? []).filter((w) => w.name !== "Quant").map((w) => ({ ...w, panels: w.panels.map(fix) })), ...DEFAULT_WORKSPACES.filter((w) => !names.has(w.name) && (w.name === "Dossier" || w.name === "Technique"))]
           if (o.workspace === "Quant") o.workspace = null
         }
-        // v9 : salle de veille, risque pays, prédictions (sans toucher aux espaces de l'utilisateur)
-        if (v < 9) {
-          if (!(o.workspaces ?? []).some((w) => w.name === "Veille")) o.workspaces = [...(o.workspaces ?? []), ...DEFAULT_WORKSPACES.filter((w) => w.name === "Veille")]
+        // v9 et v10 : salle de veille, risque pays, prédictions, bourses mondiales (sans toucher aux espaces de l'utilisateur)
+        if (v < 10) {
+          const names = new Set((o.workspaces ?? []).map((w) => w.name))
+          o.workspaces = [...(o.workspaces ?? []), ...DEFAULT_WORKSPACES.filter((w) => !names.has(w.name) && (w.name === "Veille" || w.name === "Bourses"))]
           if (o.favorites && !o.favorites.includes("VIGI")) o.favorites = [...o.favorites, "VIGI"]
         }
         return o as State

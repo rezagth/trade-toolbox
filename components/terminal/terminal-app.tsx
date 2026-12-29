@@ -26,10 +26,10 @@ import { DossierPanel, FairValuePanel, LevelsPanel, ScenarioPanel } from "./pane
 import { WeekPanel } from "./panels-week"
 import { DriversPanel } from "./panels-drivers"
 import { GprPanel, RegimePanel } from "./panels-macroadv"
-import { IntradayPanel, SizePanel, TechPanel, WatchPanel, WorldPanel } from "./panels-market"
+import { IntradayPanel, SizePanel, TechPanel, WatchPanel } from "./panels-market"
 import { Flash, Pct, PanelMetaCtx, prefetchApi, useApi, type PanelMeta } from "./ui"
 import { ChokepointsPanel, ConsensusPanel, CountryRiskPanel, MtfPanel, NowcastPanel, OptionsPanel, QuestionsPanel, RelStrengthPanel, VolBoardPanel } from "./panels-pro"
-import { CountryScorePanel, DataPanel, PredictionsPanel, WatchRoomPanel } from "./panels-intel"
+import { CountryScorePanel, DataPanel, PredictionsPanel, WatchRoomPanel, WorldMarketsPanel } from "./panels-intel"
 import { useGlossaryHover } from "./glossary"
 import { ChevronLeft, ChevronRight, Maximize2, Minimize2 } from "lucide-react"
 import { MotionConfig } from "motion/react"
@@ -57,7 +57,7 @@ function PanelBody({ p, i, go, run }: { p: Panel; i: number; go: (s: string, fn?
     case "CN": return <CnPanel symbol={s} />
     case "EQS": return <ScreenerPanel go={go} />
     case "SECT": return <SectorPanel go={go} />
-    case "WEI": return <WorldPanel go={go} />
+    case "WEI": return <WorldMarketsPanel go={go} />
     case "W": return <WatchPanel go={go} current={s} />
     case "GC": return <CurvePanel />
     case "COT": return <CotPanel go={go} />
@@ -129,7 +129,7 @@ function PanelBody({ p, i, go, run }: { p: Panel; i: number; go: (s: string, fn?
     case "EST": return <ConsensusPanel symbol={s} />
     case "GEOR": return <CountryRiskPanel go={go} />
     case "CHOK": return <ChokepointsPanel go={go} />
-    case "VIGI": return <WatchRoomPanel go={go} run={run} />
+    case "VIGI": return <WatchRoomPanel go={go} run={run} mode={p.arg} />
     case "PAYS": return <CountryScorePanel go={go} />
     case "PRED": return <PredictionsPanel />
     case "DATA": return <DataPanel />

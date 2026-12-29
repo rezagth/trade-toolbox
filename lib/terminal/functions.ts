@@ -27,7 +27,7 @@ export const FUNCTIONS: FnDef[] = [
   { code: "MKT", title: "Tableau du matin", group: "Vue d'ensemble", symbol: false, help: "Points clés du jour : sentiment, liquidité, récession, géopolitique, devises, annonces et banques centrales" },
   { code: "QA", title: "Questions", group: "Vue d'ensemble", symbol: false, help: "Pose ta question (« pourquoi le dollar monte ? », « quel régime macro ? »…) : le terminal ouvre les bons écrans" },
   { code: "IMAP", title: "Carte des marchés", group: "Vue d'ensemble", symbol: false, help: "Performances de toutes les classes d'actifs sur 1 jour à 3 mois et depuis janvier" },
-  { code: "WEI", title: "Marchés mondiaux", group: "Vue d'ensemble", symbol: false, help: "Indices, devises, taux, matières premières, crypto" },
+  { code: "WEI", title: "Marchés mondiaux", group: "Vue d'ensemble", symbol: false, help: "Bourses du monde par région (séance, depuis janvier en monnaie locale et en dollars), puis Indices, devises, taux, matières premières, crypto" },
   { code: "W", title: "Listes de suivi", group: "Vue d'ensemble", symbol: false, help: "Tes listes avec cours et variation" },
   { code: "MENU", title: "Menu d'une classe d'actifs", group: "Vue d'ensemble", symbol: false, hidden: true, help: "Toutes les fonctions d'une classe d'actifs (touches de la barre de secteurs)" },
   // ─── Fondamental (écrans experts) ───
@@ -166,7 +166,7 @@ export const FN: Record<FnCode, FnDef> = Object.fromEntries(FUNCTIONS.map((f) =>
 
 const NOISE = new Set(["US", "EQUITY", "CURNCY", "INDEX", "COMDTY", "GO", "<GO>"])
 const ALIASES: Record<string, FnCode> = { DOSSIER: "DOSS", NOTE: "DOSS", JUSTEVALEUR: "JV", FAIR: "JV", FAIRVALUE: "JV", SCENARIO: "SCEN", SCENARIOS: "SCEN", CHOC: "SCEN", STRESS: "SCEN", NIVEAUX: "NIV", LEVELS: "NIV", ZONES: "NIV", DRIVERS: "DRV", MOTEURS: "DRV", SEMAINE: "WEEK", WPLAN: "WEEK", SEANCE: "OV", POST: "OV", FICHEINSTR: "OV", DESCRIPTION: "OV", BONDS: "WB", OBLIG: "WB", OBLIGATIONS: "WB", WORLDBONDS: "WB", TAUX: "WB", RATES: "WB", ECO: "USEC", SURP: "ESI", MENUS: "MENU", SECTEURS: "MENU", CHART: "GP", G: "GP", GIP: "GP", TRACKER: "SMT", CHEAT: "ICT", SMC: "ICT", LIQMAP: "LIQM", MACRO: "USEC", SCREEN: "EQS", SCREENER: "EQS", ALERT: "ALRT", ALERTS: "ALRT", IA: "AI", BRIEF: "AI", "?": "HELP", AIDE: "HELP", WATCH: "W", MON: "W", YC: "GC", SECTORS: "SECT", INTRADAY: "DAY", INSIDERS: "INS", PEERS: "RV", COMP: "RV",
-  STATUS: "STAT", SOURCES: "STAT", MORNING: "MKT", MATIN: "MKT", HEAT: "IMAP", HEATMAP: "IMAP", WORLD: "ECOW", MONDE: "ECOW", WECO: "ECOW", BC: "CB", FED: "CB",
+  BOURSES: "WEI", BOURSE: "WEI", INDICES: "WEI", MAP: "VIGI", STATUS: "STAT", SOURCES: "STAT", MORNING: "MKT", MATIN: "MKT", HEAT: "IMAP", HEATMAP: "IMAP", WORLD: "ECOW", MONDE: "ECOW", WECO: "ECOW", BC: "CB", FED: "CB",
   CPI: "INFL", INFLATION: "INFL", JOBS: "EMPL", NFP: "EMPL", EMPLOI: "EMPL", GDP: "GROW", PIB: "GROW", HOUSING: "HOUS", CREDIT: "CRED",
   LIQUIDITY: "LIQ", RECESSION: "REC", FEAR: "SENT", FG: "SENT", BREADTH: "BRDT", RISKON: "SENT", SENTIMENT: "SENT", BRDTH: "BRDT", FX: "FXF", FXFUND: "FXF", STRENGTH: "CSM",
   CMDTY: "CMDT", COMMO: "CMDT", GEOPO: "GEO", GEOPOL: "GEO", TOP: "NEWS", ELECTIONS: "ELEC", EVENTS: "EVTS", SEASON: "SEAS",

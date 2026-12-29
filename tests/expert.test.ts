@@ -60,10 +60,10 @@ describe("terminal recentré", () => {
   })
   it("le bureau accepte l'app Quant et son adresse", () => { expect(OS_APPS).toContain("quant"); expect(readOsMessage({ origin: "o", data: { type: "tradeos:open", app: "quant", qs: "?go=QNT&s=XAUUSD" } } as MessageEvent, "o")).toEqual({ app: "quant", qs: "?go=QNT&s=XAUUSD" }) })
   it("la migration remplace les écrans partis sans toucher au reste", () => {
-    const m = (useTerminal as unknown as { persist: { getOptions: () => { migrate: (o: unknown, v: number) => ReturnType<typeof useTerminal.getState>; version: number } } }).persist?.getOptions(); expect(m.version).toBe(9)
+    const m = (useTerminal as unknown as { persist: { getOptions: () => { migrate: (o: unknown, v: number) => ReturnType<typeof useTerminal.getState>; version: number } } }).persist?.getOptions(); expect(m.version).toBe(10)
     const p = (fn: string, symbol = "") => ({ fn, symbol, tf: "1d", link: "none", back: [{ fn: "BOT", symbol: "", tf: "1d" }, { fn: "CAL", symbol: "", tf: "1d" }] })
     const o = m.migrate({ panels: [p("QNT", "EURUSD"), p("BOT"), p("GP", "NAS100"), p("LAB")], favorites: ["MKT", "QNT", "BOT"], workspaces: [{ name: "Quant", layout: 4, panels: [p("QNT")] }, { name: "Perso", layout: 1, panels: [p("HRA")] }], workspace: "Quant" }, 7)
-    expect(o.panels.map((x) => x.fn)).toEqual(["DOSS", "SCEN", "GP", "SCEN"]); expect(o.panels[0].symbol).toBe("EURUSD"); expect(o.panels[0].back!.map((b) => b.fn)).toEqual(["CAL"]); expect(o.favorites).toEqual(["MKT", "DOSS", "JV", "SCEN", "NIV", "VIGI"]); expect(o.workspaces.map((w) => w.name)).toEqual(["Perso", "Dossier", "Technique", "Veille"]); expect(o.workspace).toBeNull()
+    expect(o.panels.map((x) => x.fn)).toEqual(["DOSS", "SCEN", "GP", "SCEN"]); expect(o.panels[0].symbol).toBe("EURUSD"); expect(o.panels[0].back!.map((b) => b.fn)).toEqual(["CAL"]); expect(o.favorites).toEqual(["MKT", "DOSS", "JV", "SCEN", "NIV", "VIGI"]); expect(o.workspaces.map((w) => w.name)).toEqual(["Perso", "Dossier", "Technique", "Veille", "Bourses"]); expect(o.workspace).toBeNull()
     for (const f of [...DEFAULT_FAVORITES, ...DEFAULT_WORKSPACES.flatMap((w) => w.panels.map((x) => x.fn))]) expect(FN[f], f).toBeTruthy()
   })
 })

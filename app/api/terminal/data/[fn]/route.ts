@@ -73,6 +73,7 @@ const HANDLERS: Record<string, (q: URLSearchParams, userId: string) => Promise<u
   // Salle de veille, risque pays, trafic maritime, prédictions, explorateur
   vigi: async () => slowView("vigi"),
   pays: async () => slowView("pays"),
+  bourses: async () => slowView("bourses"),
   pred: async () => slowView("pred"),
   planes: async () => getPlanes(),
   traffic: async () => getTraffic(),

@@ -60,6 +60,7 @@ import { getWorldBonds } from "./bonds"
 import { getVolBoard, recordDailyIv } from "./options"
 import { getFactors, getPairScan } from "./pro"
 import { getChokepoints, getCountryRisk } from "./geo2"
+import { getBourses } from "./bourses"
 import { getCountryScores, getPredictions, getWatchRoom } from "./intel"
 
 const SLOW: Record<string, (arg: string) => Promise<unknown>> = {
@@ -79,12 +80,13 @@ const SLOW: Record<string, (arg: string) => Promise<unknown>> = {
   chok: () => getChokepoints(),
   vigi: () => getWatchRoom(),
   pays: () => getCountryScores(),
+  bourses: () => getBourses(),
   pred: () => getPredictions(),
   ivdaily: () => recordDailyIv(),
 }
 export type SlowName = keyof typeof SLOW
 const SLOW_RECENT = "views:slow:recent"
-const SLOW_DEFAULT = ["wb:", "world:", "regime:", "volboard:", "factors:", "pairscan:", "jvboard:", "geor:", "chok:", "pays:", "vigi:", "ivdaily:", "screener:all", "fscr:all", "ccy:USD", "ccy:EUR", "fxf:EURUSD", ...Object.keys(BIAS_GROUPS).map((g) => `mbias:${g}`)]
+const SLOW_DEFAULT = ["wb:", "world:", "regime:", "volboard:", "factors:", "pairscan:", "jvboard:", "geor:", "chok:", "pays:", "vigi:", "bourses:", "ivdaily:", "screener:all", "fscr:all", "ccy:USD", "ccy:EUR", "fxf:EURUSD", ...Object.keys(BIAS_GROUPS).map((g) => `mbias:${g}`)]
 const H = 3_600_000
 
 /** Écran lent servi aussitôt depuis la base (calculé il y a moins de 24 h), rafraîchi en arrière-plan après 15 min. */
