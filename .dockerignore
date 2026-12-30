@@ -1,0 +1,17 @@
+.git
+.github
+.next
+.netlify
+.vercel
+.vscode
+.codex
+node_modules
+coverage
+.env*
+_a-supprimer
+Claude outputs
+lab-data*
+lab
+serveur
+tests
+*.tsbuildinfo
