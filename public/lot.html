@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Calcul du lot</title><meta name="robots" content="noindex"><meta name="theme-color" content="#0e1116"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Lot"><meta name="apple-mobile-web-app-status-bar-style" content="black"><link rel="apple-touch-icon" href="/icon-192.png">
+<style>
+:root{--fond:#0e1116;--case:#191e27;--trait:#313947;--texte:#f3f5f8;--doux:#a4aebd;--fort:#ffd166;--bas:#ff8f7d;color-scheme:dark}
+*{box-sizing:border-box;margin:0}
+body{min-height:100vh;background:var(--fond);color:var(--texte);font:17px/1.45 system-ui,sans-serif}
+main{max-width:27rem;margin:0 auto;padding:1.25rem 1rem 2.5rem;display:grid;gap:1.1rem}
+h1{font-size:1.25rem;font-weight:650}
+.choix{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:.5rem;border:0;padding:0}
+.choix label{position:relative;display:grid;place-items:center;min-height:3.1rem;border:1px solid var(--trait);border-radius:.8rem;background:var(--case);font-weight:600;cursor:pointer}
+.choix input{position:absolute;opacity:0}
+.choix label:has(:checked){background:var(--texte);color:var(--fond);border-color:var(--texte)}
+.choix label:has(:focus-visible),.prix input:focus-visible{outline:3px solid var(--fort);outline-offset:2px}
+.choix span{padding:.45rem 0;text-align:center;line-height:1.2}.choix span small{display:block;font-size:.85rem;font-weight:500;opacity:.75}
+.prix{display:grid;grid-template-columns:1fr 1fr;gap:.7rem}
+.prix.un{grid-template-columns:1fr}.un input{height:4.4rem;font-size:1.9rem}[hidden]{display:none!important}
+.petit label{min-height:2.6rem;font-size:.95rem}.petit label:has(:checked){background:#33405a;color:var(--texte);border-color:#5a6b8c}
+.prix label{display:grid;gap:.35rem;color:var(--doux)}
+.prix input{width:100%;min-width:0;height:3.6rem;padding:0 .9rem;border:1px solid var(--trait);border-radius:.8rem;background:var(--case);color:var(--texte);font:600 1.35rem system-ui;font-variant-numeric:tabular-nums}
+output{display:block;min-height:13rem;padding:1.2rem 1.25rem;border-radius:1.1rem;background:var(--case);border:1px solid var(--trait)}
+.lot{font-size:4.4rem;line-height:1.05;font-weight:700;color:var(--fort);font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+.lot small{font-size:1.4rem;font-weight:600;letter-spacing:0;color:var(--texte)}
+output p{color:var(--doux)}output p+p,.lot+p{margin-top:.45rem}output b{color:var(--texte)}
+.alerte{color:var(--bas)!important;font-weight:600}
+.note{color:var(--doux);font-size:.9rem}
+</style></head><body><main>
+<h1>Combien de lots ?</h1>
+<fieldset class="choix" aria-label="Marché"><label><input type="radio" name="m" value="or" checked>Or</label><label><input type="radio" name="m" value="eur">EURUSD</label><label><input type="radio" name="m" value="nas">Nasdaq</label></fieldset>
+<fieldset class="choix petit" aria-label="Ce que tu tapes"><label><input type="radio" name="t" value="q" checked>Qty</label><label><input type="radio" name="t" value="sl">SL</label><label><input type="radio" name="t" value="px">Entrée et stop</label></fieldset>
+<div class="prix un" id="qte"><label>La quantité (Qty)<input id="q" inputmode="decimal" autocomplete="off"></label></div>
+<div class="prix un" id="un" hidden><label>Le chiffre à côté de SL<input id="p" inputmode="decimal" autocomplete="off"></label></div>
+<div class="prix" id="deux" hidden><label>Entrée<input id="e" inputmode="decimal" autocomplete="off"></label><label>Stop<input id="s" inputmode="decimal" autocomplete="off"></label></div>
+<fieldset class="choix" id="risque" aria-label="Risque" hidden><label><input type="radio" name="r" value="125"><span>0,25 %<small>125 $</small></span></label><label><input type="radio" name="r" value="250" checked><span>0,5 %<small>250 $</small></span></label><label><input type="radio" name="r" value="500"><span>1 %<small>500 $</small></span></label></fieldset>
+<output id="o" aria-live="polite"></output>
+<p class="note">Pourcentages calculés sur 50 000 $. Passe à 0,25 % si ton compte est à 48 000 $ ou moins. Hors spread et commission. Taille des contrats utilisée : or 100, EURUSD 100 000, Nasdaq 1.</p>
+</main><script>
+const M={or:{q:[1,200],exq:'18.50',sl:[.5,150],exs:'13.51',c:100,min:1000,max:12000,ex:['3559.70','3573.21'],u:'$',k:1,d:2,nom:"de l'or"},eur:{q:[1000,3e6],exq:'268,817',sl:[.0002,.02],exs:'0.00093',c:1e5,min:.7,max:1.7,ex:['1.06212','1.06305'],u:'pips',k:1e4,d:5,nom:"d'EURUSD"},nas:{q:[.1,100],exq:'6.66',sl:[3,1000],exs:'37.51',c:1,min:12000,max:90000,ex:['27908.38','27945.89'],u:'points',k:1,d:2,nom:'du Nasdaq'}};
+const $=i=>document.getElementById(i),v=n=>document.querySelector(`[name=${n}]:checked`).value;
+// Accepte 1,06212 ou 1.06212, et 27,908.38
+const nb=t=>{t=t.replace(/[\s\u00a0\u202f']/g,'');t=t.includes('.')?t.replace(/,/g,''):t.replace(',','.');return /^\d*\.?\d+\.?$/.test(t)?parseFloat(t):NaN};
+const f=(x,d)=>x.toLocaleString('fr-FR',{minimumFractionDigits:d,maximumFractionDigits:d});
+// Une quantité d'euros s'écrit 268,817 ou 268 817 ou 268.817 : ce sont des milliers
+const qte=(t,eur)=>{t=t.replace(/[\s\u00a0\u202f']/g,'');if(eur&&/^\d{1,3}([.,]\d{3})+$/.test(t))return +t.replace(/[.,]/g,'');return nb(t)};
+function parQte(m,q){const l=Math.floor(q/m.c*100+1e-6)/100;if(l<.01)return '<p class="alerte">C’est moins de 0,01 lot : trop petit pour passer l’ordre.</p>';
+ return `<div class="lot">${f(l,2)} <small>lot${l>=2?'s':''}</small></div><p>Le risque est celui réglé dans OpenMarket. Vérifie qu’il affiche bien <b>−250</b> à côté de SL, soit <b>0,5 %</b>.</p>`}
+function resultat(m,R,d,e,s){const l=Math.floor(R/(d*m.c)*100+1e-6)/100,perte=l*d*m.c;
+ if(l<.01)return '<p class="alerte">Stop trop large : même 0,01 lot dépasse ton risque.</p>';
+ const sens=e?(s>e?'Vente, stop':'Achat, stop'):'Stop',tp=e?(s>e?e-2*d:e+2*d):0;
+ return `<div class="lot">${f(l,2)} <small>lot${l>=2?'s':''}</small></div><p>${sens} à <b>${f(d*m.k,m.u==='pips'?1:2)} ${m.u}</b></p><p>Si tu perds : <b>−${f(perte/500,2)} %</b> (−${f(perte,0)}\u00a0$)</p><p>Si tu gagnes à 2R${tp?` (${f(tp,m.d)})`:''} : <b>+${f(perte/250,2)} %</b> (+${f(2*perte,0)}\u00a0$)</p>`}
+function calc(){const m=M[v('m')],R=+v('r'),dit=h=>{$('o').innerHTML=h},al=t=>dit(`<p class="alerte">${t}</p>`);
+ $('q').placeholder=m.exq;$('p').placeholder=m.exs;$('e').placeholder=m.ex[0];$('s').placeholder=m.ex[1];
+ const t=v('t');$('qte').hidden=t!=='q';$('un').hidden=t!=='sl';$('deux').hidden=t!=='px';$('risque').hidden=t==='q';
+ if(t==='q'){if(!$('q').value.trim())return dit(`<p>Tape le chiffre affiché après <b>Qty</b> sur ton graphique, par exemple <b>${m.exq}</b>.</p>`);
+  const q=qte($('q').value,m.k===1e4);if(!(q>0))return al('Ce chiffre n’est pas lisible. Tape seulement des chiffres et un point.');
+  if(q<m.q[0]||q>m.q[1])return al(`Cette quantité ne ressemble pas à celle ${m.nom}. Vérifie le marché choisi et le chiffre.`);
+  return dit(parQte(m,q))}
+ if(t==='sl'){if(!$('p').value.trim())return dit(`<p>Tape le chiffre affiché à côté de SL sur ton graphique, par exemple <b>${m.exs}</b>.</p>`);
+  let d=nb($('p').value);if(!(d>0))return al('Ce chiffre n’est pas lisible. Tape seulement des chiffres et un point.');
+  if(m.u==='pips'&&d>=2&&d<=200)d/=1e4; // tapé en pips
+  if(d<m.sl[0]||d>m.sl[1])return al(`Ce stop ne ressemble pas à un stop ${m.nom}. Vérifie le marché choisi et le chiffre.`);
+  return dit(resultat(m,R,d))}
+ if(!$('e').value.trim()||!$('s').value.trim())return dit('<p>Tape ton prix d’entrée et ton stop, le lot s’affiche ici.</p>');
+ const e=nb($('e').value),s=nb($('s').value);
+ if(!(e>0)||!(s>0))return al('Un des deux prix n’est pas lisible. Tape seulement des chiffres et un point.');
+ if([e,s].some(x=>x<m.min||x>m.max))return al(`Ce prix ne ressemble pas à celui ${m.nom}. Vérifie le marché choisi et la virgule.`);
+ const d=Math.abs(e-s);if(d<1e-9)return al('L’entrée et le stop sont au même prix.');
+ if(d/e>.04)return al('Ton stop est très loin de ton entrée. Vérifie les deux prix.');
+ dit(resultat(m,R,d,e,s))}
+document.addEventListener('input',e=>{if(e.target.name==='m'){for(const i of 'pesq')$(i).value='';try{localStorage.setItem('marche',e.target.value)}catch{}}calc()});
+try{const x=localStorage.getItem('marche');if(M[x])document.querySelector(`[value=${x}]`).checked=true}catch{}
+calc();
+// Garde la page sur le téléphone : elle s'ouvre même sans réseau ou si le serveur est éteint
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('/lot-sw.js',{scope:'/lot.html'}).catch(()=>{});
+</script></body></html>

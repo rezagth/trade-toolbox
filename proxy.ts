@@ -10,6 +10,8 @@ function isPublicPath(pathname: string) {
     pathname === "/api/terminal/ingest" || // relevé options et consensus envoyé par GitHub Actions, protégé par CRON_SECRET
     pathname.startsWith("/_next/") ||
     pathname === "/favicon.ico" ||
+    pathname === "/lot.html" || // calcul du lot sur téléphone : aucune donnée du compte, aucun appel au serveur
+    pathname === "/lot-sw.js" ||
     pathname === "/manifest.webmanifest" || // installation du terminal comme application
     pathname === "/os/montagnes.webp" || // fond de l'écran de verrouillage
     /^\/icon-(192|512|maskable-512)\.png$/.test(pathname)
