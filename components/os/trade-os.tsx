@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent, type ReactNode } from "react"
-import { Building2, ChartCandlestick, Handshake, House, KeyRound, Landmark, Lock, Search, Settings, Sigma, SquareTerminal, TrendingUp, Wallet } from "lucide-react"
+import { Building2, Calculator, ChartCandlestick, Handshake, House, KeyRound, Landmark, Lock, Search, Settings, Sigma, SquareTerminal, TrendingUp, Wallet } from "lucide-react"
 import { Accueil } from "./accueil"
 import { VUES } from "@/lib/quant/vues"
 import { FUNCTIONS } from "@/lib/terminal/functions"
@@ -16,6 +16,7 @@ const APPS: AppDef[] = [
   { id: "orderflow", name: "Order Flow", url: "/orderflow", hint: "Footprint, carnet, heatmap, CVD, gamma, absorption, liquidité", tile: { background: "#0b1826", border: "1px solid rgba(90,169,255,.45)" }, fg: "#5aa9ff", icon: (s) => <ChartCandlestick size={s} strokeWidth={1.7} />, geo: [60, 44, 1360, 800], pole: "trading" },
   { id: "quant", name: "Quant", url: "/quant", hint: "Robot, labo, atelier de backtest, portefeuille, risque, statistiques", tile: { background: "#1a1430", border: "1px solid rgba(179,157,255,.45)" }, fg: "#b39dff", icon: (s) => <Sigma size={s} strokeWidth={1.8} />, geo: [80, 48, 1280, 760], pole: "trading" },
   { id: "journal", name: "Journal", url: "/journal", hint: "Trades, analyses, setups, backtests", tile: { background: "#0f2a1e", border: "1px solid rgba(47,212,138,.4)" }, fg: "#2fd48a", icon: (s) => <TrendingUp size={s} strokeWidth={1.8} />, geo: [190, 72, 1220, 740], pole: "trading" },
+  { id: "lot", name: "Lot", url: "/lot.html", hint: "Calcul du lot : quantité, stop, taille de position, risque", tile: { background: "#2b2412", border: "1px solid rgba(255,209,102,.45)" }, fg: "#ffd166", icon: (s) => <Calculator size={s} strokeWidth={1.7} />, geo: [240, 60, 460, 720], pole: "trading" },
   { id: "rachat", name: "Rachat", url: "/invest/rachat", hint: "Trouver une entreprise à reprendre, l'évaluer, monter le financement", tile: { background: "#2a1a12", border: "1px solid rgba(239,158,108,.45)" }, fg: "#ef9e6c", icon: (s) => <Handshake size={s} strokeWidth={1.7} />, geo: [120, 40, 1300, 800], pole: "investir" },
   { id: "immobilier", name: "Immobilier", url: "/invest/immobilier", hint: "Prix du quartier, loyer, rendement et prix à proposer", tile: { background: "#2a2210", border: "1px solid rgba(240,195,108,.45)" }, fg: "#f0c36c", icon: (s) => <KeyRound size={s} strokeWidth={1.7} />, geo: [140, 48, 1300, 800], pole: "investir" },
   { id: "patrimoine", name: "Patrimoine", url: "/invest/patrimoine", hint: "Ce que tu as, ce que tu peux investir, et où", tile: { background: "#0f2a22", border: "1px solid rgba(95,220,174,.45)" }, fg: "#5fdcae", icon: (s) => <Wallet size={s} strokeWidth={1.7} />, geo: [160, 56, 1260, 780], pole: "investir" },
