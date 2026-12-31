@@ -30,6 +30,29 @@ export function fvgs(bs: Bougie[], mini = 0): ZoneS[] {
   }
   return out
 }
+export type Tf = "H4" | "D" | "W" | "M"
+/** Zone d'une grande unité de temps ; `des` : clôture de la bougie qui l'a créée, donc le moment où elle devient connue. */
+export type ZoneH = ZoneS & { tf: Tf; des: number }
+const JOUR = 86_400_000
+/** Semaine (lundi) et mois d'une bougie du jour. Le décalage de 3 h garde la bonne date quel que soit le fuseau de la source. */
+const semaine = (t: number) => { const n = Math.floor((t + 3 * 3_600_000) / JOUR); return (n - ((n + 3) % 7)) * JOUR }
+const mois = (t: number) => { const d = new Date(t + 3 * 3_600_000); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) }
+const finMois = (t: number) => { const d = new Date(t); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) }
+export function parPeriode(jours: Bougie[], cle: (t: number) => number): Bougie[] { const out: Bougie[] = []; for (const b of jours) { const t = cle(b.t), k = out[out.length - 1]; if (!k || k.t !== t) out.push({ ...b, t }); else { if (b.h > k.h) k.h = b.h; if (b.l < k.l) k.l = b.l; k.c = b.c; k.v += b.v } } return out }
+/**
+ * FVG en H4, jour, semaine et mois, jamais comblés. Seules les bougies closes créent une zone ;
+ * la bougie en cours et le prix récent (`recent`) peuvent seulement la toucher ou la combler.
+ */
+export function zonesHautes(h4: Bougie[], jours: Bougie[], recent: Bougie[], t: number): ZoneH[] {
+  const H4 = 4 * 3_600_000, W = parPeriode(jours, semaine), Mo = parPeriode(jours, mois), out: ZoneH[] = []
+  const passe = (tf: Tf, bs: Bougie[], fin: (t: number) => number) => {
+    const clos = bs.filter((b) => fin(b.t) <= t); if (clos.length < 3) return
+    const suite = bs.filter((b) => fin(b.t) > t), depuis = fin(clos[clos.length - 1].t), fil = [...suite, ...recent.filter((b) => b.t >= depuis)]
+    for (const z of fvgs(clos, atr(clos, 40) * 0.1)) { if (z.etat === "morte") continue; const x: ZoneH = { ...z, tf, des: fin(z.t) }; let morte = false; for (const b of fil) { if (x.s > 0 ? b.l <= x.bas : b.h >= x.haut) { morte = true; break } if (x.s > 0 ? b.l <= x.haut : b.h >= x.bas) x.etat = "touchee" } if (!morte) out.push(x) }
+  }
+  passe("H4", h4, (a) => a + H4); passe("D", jours, (a) => a + JOUR); passe("W", W, (a) => a + 7 * JOUR); passe("M", Mo, finMois)
+  return out
+}
 /** Dernière bougie contraire avant le mouvement qui casse la structure. Traversée en clôture, elle devient un breaker de l'autre côté. */
 export function orderBlocks(bs: Bougie[], ev: Cassure[]): ZoneS[] {
   const out: ZoneS[] = []

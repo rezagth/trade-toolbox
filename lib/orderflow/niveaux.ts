@@ -1,6 +1,6 @@
 /** Points de liquidité : les endroits où des stops s'accumulent (plus hauts, plus bas, égalités, sessions), et leur état. */
 import { atr, type Bougie } from "./calculs"
-import { seance } from "./barres"
+import { caseDe, seance } from "./barres"
 
 export type Point = {
   id: string; nom: string; p: number; type: "haut" | "bas"; force: 1 | 2 | 3
@@ -41,9 +41,9 @@ export function pointsDeLiquidite(bs: Bougie[], maintenant: number): Point[] {
   if (fini(asie)) pousse("A", "Asie", asie, asie[asie.length - 1].t + 60_000, 2)
   if (fini(lon)) pousse("L", "Londres", lon, lon[lon.length - 1].t + 60_000, 2)
   if (fini(ny)) pousse("N", "New York", ny, ny[ny.length - 1].t + 60_000, 2)
-  // Bougie H1 précédente : la référence du CRT
-  const H = 3_600_000, h0 = Math.floor(maintenant / H) * H, prec = bs.filter((x) => x.t >= h0 - H && x.t < h0)
-  if (prec.length > 5) pousse("H", "H1 précédent", prec, h0, 2)
+  // Bougie H4 précédente : la référence du CRT
+  const H = 3_600_000, h0 = caseDe(maintenant, 4 * H), av = caseDe(h0 - 1, 4 * H), prec = bs.filter((x) => x.t >= av && x.t < h0)
+  if (prec.length > 5) pousse("H", "H4 précédent", prec, h0, 2)
   // Égalités : deux pivots ou plus au même prix, là où les stops sont les plus visibles
   const cinq: Bougie[] = []
   for (const b of bs.filter((x) => x.t > maintenant - 2 * J)) { const t = Math.floor(b.t / 300_000) * 300_000, k = cinq[cinq.length - 1]; if (!k || k.t !== t) cinq.push({ ...b, t }); else { k.h = Math.max(k.h, b.h); k.l = Math.min(k.l, b.l); k.c = b.c } }

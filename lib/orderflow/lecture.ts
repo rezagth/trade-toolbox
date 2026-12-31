@@ -3,6 +3,7 @@
  * ou vendeur ; elle ne donne ni entrée ni objectif, et rien ici n'a été validé par un backtest (voir « Preuves »).
  */
 import { court, debutSeance, quantile, volumes, vwap, wilson, zoneDeValeur, type Barre, type Bougie } from "./calculs"
+import { caseDe } from "./barres"
 import { regime, type Gamma } from "./gamma"
 import { fmtQ, SIGNAUX, type Moteur, type Signal, type Trade, type TypeSignal } from "./moteur"
 
@@ -23,21 +24,21 @@ export function cibles(m: Moteur, g: Gamma | null, cme: VolumeCme | null): Cible
 
 export function lit(m: Moteur, g: Gamma | null, cme: VolumeCme | null, t: number, fmt: (p: number) => string): Lecture | null {
   const P = m.prix; if (P == null) return null
-  const u = m.unite(), bs = m.bougies(60), S = debutSeance(t), jour = bs.filter((b) => b.t >= S), H = 3_600_000, h0 = Math.floor(t / H) * H
+  const u = m.unite(), bs = m.bougies(60), S = debutSeance(t), jour = bs.filter((b) => b.t >= S), h0 = caseDe(t, 4 * 3_600_000), av = caseDe(h0 - 1, 4 * 3_600_000)
   const C = cibles(m, g, cme), dessus = C.filter((c) => c.p > P).slice(0, 4), dessous = C.filter((c) => c.p <= P).reverse().slice(0, 4)
-  const pres = [...C].sort((a, b) => Math.abs(a.p - P) - Math.abs(b.p - P))[0], recents = m.signaux.filter((s) => s.t > t - 15 * 60_000 && s.t <= t)
+  const pres = [...C].sort((a, b) => Math.abs(a.p - P) - Math.abs(b.p - P))[0], recents = m.signaux.filter((s) => !s.faible && s.t > t - 15 * 60_000 && s.t <= t)
 
   // 1. Contexte
   const ctx: Fait[] = [], reg = g ? regime(g, P) : null
   if (g && reg) ctx.push({ c: 0, txt: reg === "freine" ? `Gamma positif : les teneurs de marché freinent, les excès reviennent plus souvent vers le milieu` : `Gamma négatif : les mouvements s'amplifient, ne pas contrer une vraie impulsion` })
   const vw = vwap(jour); if (vw) ctx.push({ c: P > vw.v ? 1 : -1, txt: `Prix ${P > vw.v ? "au-dessus" : "en dessous"} du prix moyen du jour (${fmt(vw.v)})` })
   if (cme) ctx.push(P > cme.haut ? { c: 1, txt: "Au-dessus de la zone de valeur du CME : le marché cherche plus haut" } : P < cme.bas ? { c: -1, txt: "Sous la zone de valeur du CME : le marché cherche plus bas" } : { c: 0, txt: "Dans la zone de valeur du CME : équilibre, le milieu ne donne rien" })
-  const ph = bs.filter((b) => b.t >= h0 - H && b.t < h0), ch = bs.filter((b) => b.t >= h0)
+  const ph = bs.filter((b) => b.t >= av && b.t < h0), ch = bs.filter((b) => b.t >= h0)
   if (ph.length > 5 && ch.length) {
     const hh = Math.max(...ph.map((b) => b.h)), hl = Math.min(...ph.map((b) => b.l)), ah = Math.max(...ch.map((b) => b.h)), al = Math.min(...ch.map((b) => b.l))
-    if (ah > hh && P < hh && P > hl) ctx.push({ c: -1, txt: `CRT H1 : haut précédent (${fmt(hh)}) dépassé, prix revenu dans la bougie` })
-    else if (al < hl && P > hl && P < hh) ctx.push({ c: 1, txt: `CRT H1 : bas précédent (${fmt(hl)}) dépassé, prix revenu dans la bougie` })
-    else ctx.push({ c: 0, txt: `Bougie H1 précédente : ${fmt(hl)} à ${fmt(hh)}` })
+    if (ah > hh && P < hh && P > hl) ctx.push({ c: -1, txt: `CRT H4 : haut précédent (${fmt(hh)}) dépassé, prix revenu dans la bougie` })
+    else if (al < hl && P > hl && P < hh) ctx.push({ c: 1, txt: `CRT H4 : bas précédent (${fmt(hl)}) dépassé, prix revenu dans la bougie` })
+    else ctx.push({ c: 0, txt: `Bougie H4 précédente : ${fmt(hl)} à ${fmt(hh)}` })
   }
   // 2. Lieu
   const lieu = pres && Math.abs(pres.p - P) <= u * 2.5 ? pres : null, touche = recents.filter((s) => s.type === "prise").at(-1), aLieu = !!lieu || !!touche

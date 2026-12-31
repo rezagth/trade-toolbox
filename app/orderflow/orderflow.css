@@ -29,6 +29,8 @@
 .of-tete { display: flex; align-items: baseline; gap: 10px; white-space: nowrap; min-width: 0; }
 .of-tete h1 { font-size: 16px; font-weight: 600; letter-spacing: -.01em; } .of-tete strong { font-size: 19px; font-weight: 600; letter-spacing: -.02em; }
 .of-src { font-size: 12px; color: var(--doux); overflow: hidden; text-overflow: ellipsis; } .of-src::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--faible); margin-right: 6px; vertical-align: 1px; } .of-src[data-ok="true"]::before { background: var(--achat); }
+.of-fia { flex: none; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 500; background: var(--pan2); cursor: help; } .of-fia[data-n="3"] { color: var(--achat); } .of-fia[data-n="2"] { color: var(--ambre); } .of-fia[data-n="1"] { color: var(--vente); }
+.of .of-sig[data-faible="true"] :is(b, em, span) { color: var(--faible); }
 .of-ann { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--doux); } .of-ann b { color: var(--texte); font-weight: 600; } .of-ann[data-chaud="true"], .of-ann[data-chaud="true"] b { color: var(--ambre); }
 .of .of-btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border-radius: 7px; background: var(--pan2); border: 1px solid var(--ligne2); font-size: 12.5px; font-weight: 500; white-space: nowrap; }
 .of .of-btn:hover { background: #1b212a; } .of .of-btn[data-on="true"] { color: var(--bleu); } .of .of-btn.pri { background: var(--texte); color: #0a0b0d; border-color: var(--texte); }

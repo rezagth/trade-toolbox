@@ -1,7 +1,7 @@
 "use client"
 import { useRef } from "react"
 import { court, desequilibres, empiles, grossit, idx, quantile, volumes, zoneDeValeur, type Barre, type Bougie, type Cellule } from "@/lib/orderflow/calculs"
-import type { Gamma } from "@/lib/orderflow/gamma"
+import { paquets, type Gamma } from "@/lib/orderflow/gamma"
 import type { VolumeCme } from "@/lib/orderflow/lecture"
 import { inacheve, NH, pieges, SIGNAUX, type Decoupage, type Moteur, type Signal, type TypeSignal } from "@/lib/orderflow/moteur"
 import { ema } from "@/lib/orderflow/barres"
@@ -9,7 +9,7 @@ import { hNY } from "@/lib/orderflow/niveaux"
 import type { Etude } from "@/lib/orderflow/strategie"
 import { C, heure, mono, Toile } from "./outils"
 
-export type Options = { heat: boolean; profil: boolean; gex: boolean; niveaux: boolean; signaux: boolean; vwap: boolean; liq: boolean; cme: boolean; sessions: boolean; structure: boolean; table: boolean; ema: boolean; colonnes: boolean }
+export type Options = { heat: boolean; profil: boolean; gex: boolean; niveaux: boolean; signaux: boolean; vwap: boolean; liq: boolean; cme: boolean; sessions: boolean; structure: boolean; table: boolean; ema: boolean; colonnes: boolean; calls: boolean }
 export type Mode = "bougies" | "footprint" | "points"
 /** Ce qu'une ligne de footprint montre. */
 export const FP = { bidask: "Vendu × acheté", delta: "Delta", volume: "Volume", pct: "Delta %", desq: "Déséquilibres", empile: "Déséquilibres empilés" } as const
@@ -101,8 +101,9 @@ export function Graphe({ m, d, mode, o, r = RENDU, gamma, cme, cmeProfil, fmt, c
     // Structure M5 : FVG, order blocks, cassures, et range CRT de référence
     if (o.structure && etude) {
       const P5 = m.prix ?? 0, loin = (q: { bas: number; haut: number }) => Math.max(0, q.bas - P5, P5 - q.haut), proches = <Q extends { bas: number; haut: number }>(l: Q[], n2: number) => [...l].sort((a, b) => loin(a) - loin(b)).slice(0, n2)
+      const poses: [number, number][] = []
       // Les zones les plus proches du prix seulement, et celles de l'unité de temps affichée
-      for (const z of [...proches(etude.zonesH1.filter((q) => q.genre !== "Breaker" || q.etat === "intacte"), T > 900 ? 7 : 4).map((q) => ({ ...q, tf: "H1" })), ...(T > 900 ? [] : proches(etude.zones.filter((q) => q.etat !== "morte" && q.genre !== "Breaker" && q.t > now - 10 * 3_600_000), 5).map((q) => ({ ...q, tf: "M5" })))]) { const y0 = Y(z.haut), y1 = Y(z.bas), x0 = Math.max(0, XL(z.t)); if (y1 < 0 || y0 > h || x0 > xw) continue; g.fillStyle = z.s > 0 ? "rgba(90,169,255,.09)" : "rgba(240,180,76,.09)"; g.fillRect(x0, y0, xw - x0, Math.max(1, y1 - y0)); g.strokeStyle = z.s > 0 ? "rgba(90,169,255,.4)" : "rgba(240,180,76,.4)"; g.lineWidth = z.tf === "H1" ? 1.4 : 0.6; g.strokeRect(x0 + 0.5, y0, xw - x0, Math.max(1, y1 - y0)); if (y1 - y0 > 9) { g.fillStyle = z.s > 0 ? "#8fc4ff" : "#f5cb85"; g.font = mono(9.5); g.textAlign = "left"; g.fillText(`${z.genre} ${z.tf}`, x0 + 5, y0 + 10) } }
+      for (const z of [...(["M", "W", "D", "H4"] as const).flatMap((tf) => proches(etude.zonesHT.filter((q) => q.tf === tf), T > 900 ? 3 : 2)), ...(T > 900 ? [] : proches(etude.zones.filter((q) => q.etat !== "morte" && q.genre !== "Breaker" && q.t > now - 10 * 3_600_000), 5).map((q) => ({ ...q, tf: "M5" })))]) { const y0 = Y(z.haut), y1 = Y(z.bas), x0 = Math.max(0, XL(z.t)); if (y1 < 0 || y0 > h || x0 > xw) continue; g.fillStyle = z.s > 0 ? "rgba(90,169,255,.09)" : "rgba(240,180,76,.09)"; g.fillRect(x0, y0, xw - x0, Math.max(1, y1 - y0)); g.strokeStyle = z.s > 0 ? "rgba(90,169,255,.4)" : "rgba(240,180,76,.4)"; g.lineWidth = z.tf === "M5" ? 0.6 : 1.4; g.strokeRect(x0 + 0.5, y0, xw - x0, Math.max(1, y1 - y0)); const ye = Math.max(y0 + 10, 34); if (y1 - y0 > 9 && ye < y1) { g.fillStyle = z.s > 0 ? "#8fc4ff" : "#f5cb85"; g.font = mono(z.tf === "M5" ? 9.5 : 10.5, z.tf === "M5" ? 500 : 700); g.textAlign = "left"; let xe = x0 + 5; while (poses.some(([a, b]) => Math.abs(a - xe) < 48 && Math.abs(b - ye) < 11)) xe += 50; poses.push([xe, ye]); g.fillText(`${z.genre} ${z.tf}`, xe, ye) } }
       if (T <= 900) for (const e of etude.cassures.filter((q) => q.t >= L[i0].t).slice(-14)) { const x0 = XL(e.tPivot), x1 = XT(e.t), y = Math.round(Y(e.p)) + 0.5; g.strokeStyle = e.s > 0 ? C.achat : C.vente; g.lineWidth = e.type === "MSS" ? 1.4 : 0.8; g.setLineDash(e.type === "MSS" ? [] : [3, 3]); g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke(); g.setLineDash([]); if (x1 - x0 > 24) { g.fillStyle = g.strokeStyle; g.font = mono(9.5, 600); g.textAlign = "center"; g.fillText(e.type, (x0 + x1) / 2, y + (e.s > 0 ? -4 : 11)) } }
       for (const q of etude.crt) { if (q.T * 3600 < T) continue; const x0 = Math.max(0, XL(q.ref.t)), x1 = XL(q.ref.t + q.T * 3_600_000), y0 = Y(q.ref.h), y1 = Y(q.ref.l); if (x1 < 0) continue; g.strokeStyle = "rgba(213,220,230,.45)"; g.lineWidth = 1; g.setLineDash([5, 4]); g.strokeRect(x0 + 0.5, y0, x1 - x0, y1 - y0); g.beginPath(); g.moveTo(x1, y0); g.lineTo(xw, y0); g.moveTo(x1, y1); g.lineTo(xw, y1); g.stroke(); g.setLineDash([]); g.fillStyle = C.blanc; g.font = mono(9.5); g.textAlign = "left"; g.fillText(`Range CRT H${q.T}`, x0 + 5, y0 - 4) }
     }
@@ -166,7 +167,7 @@ export function Graphe({ m, d, mode, o, r = RENDU, gamma, cme, cmeProfil, fmt, c
       const ref = quantile(bl.map((b) => b.v), 0.9) || 1; for (const b of bl) { const R = Math.min(20, Math.sqrt(b.v / ref) * 9 * r.bulle); if (R < 1.6) continue; const y = Y(b.pv / b.v), c = b.d >= 0 ? [47, 212, 138] : [255, 95, 107], gr2 = g.createRadialGradient(b.x - R * 0.3, y - R * 0.3, R * 0.1, b.x, y, R); gr2.addColorStop(0, `rgba(${c.map((v) => Math.min(255, v + 70))},.95)`); gr2.addColorStop(1, `rgba(${c.map((v) => v * 0.55)},.85)`); g.fillStyle = gr2; g.beginPath(); g.arc(b.x, y, R, 0, 7); g.fill() }
     }
     // Grosses transactions en bulles
-    if (o.signaux && mode !== "points" && !(mode === "footprint" && chiffres)) for (const s of m.signaux) if ((s.type === "gros" || s.type === "balayage") && s.t >= L[i0].t) { const x = XT(s.t), y = Y(s.p), r = Math.min(15, 2 + Math.sqrt(s.force) * 3); if (x > xw) continue; g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = s.cote > 0 ? "rgba(47,212,138,.28)" : "rgba(255,95,107,.28)"; g.fill(); g.strokeStyle = s.cote > 0 ? C.achat : C.vente; g.lineWidth = s.type === "balayage" ? 2 : 1; g.stroke() }
+    if (o.signaux && mode !== "points" && !(mode === "footprint" && chiffres)) for (const s of m.signaux) if ((s.type === "gros" || s.type === "balayage") && s.t >= L[i0].t) { const x = XT(s.t), y = Y(s.p), r = Math.min(15, 2 + Math.sqrt(s.force) * 3); if (x > xw) continue; g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = s.faible ? "rgba(108,118,131,.2)" : s.cote > 0 ? "rgba(47,212,138,.28)" : "rgba(255,95,107,.28)"; g.fill(); g.strokeStyle = s.faible ? C.faible : s.cote > 0 ? C.achat : C.vente; g.lineWidth = s.type === "balayage" ? 2 : 1; g.stroke() }
 
     // Gamma par prix d'exercice, à droite
     const et: { y: number; txt: string; c: string; plein?: boolean }[] = [], ligne = (p: number | null | undefined, txt: string, c: string, tirets: number[] = [], x0 = 0) => { if (p == null || p < lo || p > hi) return; const y = Math.round(Y(p)) + 0.5; g.strokeStyle = c; g.globalAlpha = 0.75; g.lineWidth = 1; g.setLineDash(tirets); g.beginPath(); g.moveTo(Math.max(0, x0), y); g.lineTo(xw, y); g.stroke(); g.setLineDash([]); g.globalAlpha = 1; et.push({ y, txt, c }) }
@@ -174,6 +175,17 @@ export function Graphe({ m, d, mode, o, r = RENDU, gamma, cme, cmeProfil, fmt, c
       const l = gamma.lignes.filter((s) => s.p >= lo && s.p <= hi), mx = Math.max(1, ...l.map((s) => Math.abs(s.net))), G = Math.min(110, xw * 0.12)
       for (const s of l) { const w = (Math.abs(s.net) / mx) * G, y = Y(s.p); g.fillStyle = s.net >= 0 ? "rgba(157,140,255,.55)" : "rgba(255,159,90,.55)"; g.fillRect(xw - w, y - 2, w, 4) }
       ligne(gamma.murHaut, "Mur de calls", C.gamma, [6, 3]); ligne(gamma.murBas, "Mur de puts", C.gammaNeg, [6, 3]); ligne(gamma.bascule, "Bascule gamma", C.blanc, [2, 3])
+    }
+    // Calls et puts ouverts par prix : calls en haut, puts en bas, à gauche des barres de gamma quand elles sont là
+    if (o.calls && gamma) {
+      const { l } = paquets(gamma, lo, hi, (12 / h) * (hi - lo)), mx = Math.max(1, ...l.flatMap((s) => [s.calls, s.puts])), G = Math.min(120, xw * 0.13), x1 = xw - (o.gex ? Math.min(110, xw * 0.12) + 6 : 0), top = (k: "calls" | "puts") => l.reduce((a, b) => (b[k] > a[k] ? b : a), l[0])
+      if (l.length) {
+        const tc = top("calls"), tp = top("puts")
+        for (const s of l) { const y = Y(s.p), c = (s.calls / mx) * G, q = (s.puts / mx) * G; g.globalAlpha = s === tc ? 0.95 : 0.45; g.fillStyle = C.bleu; g.fillRect(x1 - c, y - 5, c, 4); g.globalAlpha = s === tp ? 0.95 : 0.45; g.fillStyle = C.gammaNeg; g.fillRect(x1 - q, y + 1, q, 4) } g.globalAlpha = 1
+        g.font = mono(10, 600); g.textAlign = "right"
+        for (const [s, k, c, dy2] of [[tc, "calls", C.bleu, -1], [tp, "puts", C.gammaNeg, 8]] as const) if (s[k] > 0) { const txt = `${k === "calls" ? "Calls" : "Puts"} ${court(s[k])}`, x = x1 - (s[k] / mx) * G - 5, w = g.measureText(txt).width; g.fillStyle = C.fond; g.globalAlpha = 0.75; g.fillRect(x - w - 3, Y(s.p) + dy2 - 9, w + 6, 12); g.globalAlpha = 1; g.fillStyle = c; g.fillText(txt, x, Y(s.p) + dy2) }
+      }
+      if (!o.gex) { ligne(gamma.murHaut, "Mur de calls", C.gamma, [6, 3]); ligne(gamma.murBas, "Mur de puts", C.gammaNeg, [6, 3]) }
     }
     if (o.niveaux) for (const n of m.points) if (n.etat !== "accepte") ligne(n.p, n.nom + (n.etat === "pris" ? " · pris" : ""), n.etat === "pris" ? C.faible : C.blanc, n.etat === "pris" ? [1, 4] : [], XT(n.t))
     if (o.cme && cme) { ligne(cme.poc, "POC CME", C.ambre); ligne(cme.haut, "Haut valeur CME", C.ambre, [4, 4]); ligne(cme.bas, "Bas valeur CME", C.ambre, [4, 4]); ligne(cme.pocV, "POC CME veille", C.ambre, [1, 3]) }
@@ -195,7 +207,7 @@ export function Graphe({ m, d, mode, o, r = RENDU, gamma, cme, cmeProfil, fmt, c
 
     // Signaux : une lettre dans un rond, du côté qu'ils favorisent
     let vise: Signal | null = null
-    if (o.signaux) { const pile = new Map<string, number>(); for (const s of m.signaux) { const lt = LETTRE[s.type]; if (!lt || s.t < L[i0].t) continue; const x = XT(s.t - 1); if (x > xw || x < 0) continue; const kk = `${Math.round(x / 16)}${s.cote}`, r = pile.get(kk) ?? 0; pile.set(kk, r + 1); const b = L.findLast((q) => q.t <= s.t - 1) ?? L[der], y = (s.cote > 0 ? Y(Math.min(b.l, s.p)) + 14 : Y(Math.max(b.h, s.p)) - 14) + s.cote * r * 17; g.beginPath(); g.arc(x, y, 7.5, 0, 7); g.fillStyle = C.fond; g.fill(); g.strokeStyle = s.cote > 0 ? C.achat : C.vente; g.lineWidth = 1.4; g.stroke(); g.fillStyle = s.cote > 0 ? "#5ff0ac" : "#ff8a93"; g.font = mono(10, 700); g.textAlign = "center"; g.fillText(lt, x, y + 3.5); if (V.dedans && Math.hypot(V.mx - x, V.my - y) < 10) vise = s } }
+    if (o.signaux) { const pile = new Map<string, number>(); for (const s of m.signaux) { const lt = LETTRE[s.type]; if (!lt || s.t < L[i0].t) continue; const x = XT(s.t - 1); if (x > xw || x < 0) continue; const kk = `${Math.round(x / 16)}${s.cote}`, r = pile.get(kk) ?? 0; pile.set(kk, r + 1); const b = L.findLast((q) => q.t <= s.t - 1) ?? L[der], y = (s.cote > 0 ? Y(Math.min(b.l, s.p)) + 14 : Y(Math.max(b.h, s.p)) - 14) + s.cote * r * 17; g.beginPath(); g.arc(x, y, 7.5, 0, 7); g.fillStyle = C.fond; g.fill(); g.strokeStyle = s.faible ? C.faible : s.cote > 0 ? C.achat : C.vente; g.lineWidth = 1.4; g.stroke(); g.fillStyle = s.faible ? C.doux : s.cote > 0 ? "#5ff0ac" : "#ff8a93"; g.font = mono(10, 700); g.textAlign = "center"; g.fillText(lt, x, y + 3.5); if (V.dedans && Math.hypot(V.mx - x, V.my - y) < 10) vise = s } }
     g.restore()
 
     // Étiquettes des niveaux, écartées pour rester lisibles

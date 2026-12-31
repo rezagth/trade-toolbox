@@ -10,6 +10,8 @@ import { pointsDeLiquidite, suit, type Point } from "./niveaux"
 export const BASE = 15
 export type TypeSignal = "absorption" | "iceberg" | "balayage" | "gros" | "prise" | "divergence" | "empile" | "epuisement" | "mur" | "piege" | "inacheve" | "carnet"
 /** `mesure` : lu tel quel dans les données. Sinon c'est une déduction, qui peut être fausse. */
+import { calme, ouvert } from "./fiabilite"
+
 export const SIGNAUX: Record<TypeSignal, { nom: string; quoi: string; mesure?: boolean }> = {
   prise: { nom: "Prise de liquidité", quoi: "Le prix dépasse un niveau évident, prend les stops, puis revient de l'autre côté." },
   absorption: { nom: "Absorption", quoi: "Beaucoup d'ordres agressifs d'un côté, et pourtant le prix ne bouge plus : quelqu'un encaisse tout." },
@@ -30,6 +32,8 @@ export type Signal = {
   ext?: number
   /** Unité de mesure du résultat : amplitude moyenne d'une minute au moment du signal. */
   u: number
+  /** Né marché fermé ou trop calme : affiché en gris, ne compte pas. */
+  faible?: boolean
   r5?: number; r15?: number; r30?: number
 }
 export type Zone = { t: number; bas: number; haut: number; s: 1 | -1; morte?: number }
@@ -66,7 +70,7 @@ export class Moteur {
   version = 0
   premier = 0
   /** Bougies longues du CME ramenées au prix d'ici : contexte des setups. */
-  long: { m5: Bougie[]; h1: Bougie[] } = { m5: [], h1: [] }
+  long: { m5: Bougie[]; h1: Bougie[]; j?: Bougie[] } = { m5: [], h1: [] }
   /** Heure du replay ; vide en direct. */
   horloge: number | null = null
   mouvements = new Map<number, Mouvement>()
@@ -246,11 +250,14 @@ export class Moteur {
   /** Amplitude moyenne d'une minute : l'unité de tous les seuils de distance. */
   unite(): number { const b = this.bougies(60).slice(-40); return Math.max(atr(b, 30), this.m.pas) }
 
+  /** Calculé au plus une fois toutes les dix secondes. */
+  private dernierCalme = { k: -1, v: false }
+  private faible(t: number) { const k = Math.floor(t / 10_000); if (this.dernierCalme.k !== k) this.dernierCalme = { k, v: !ouvert(this.m.id, t) || calme(this, t) }; return this.dernierCalme.v }
   private signale(s: Omit<Signal, "id" | "m" | "u">, repos = 60_000, proche = 3) {
     const cle = `${s.type}${s.cote}`, d = this.dernierSignal.get(cle), u = this.unite()
     if (d && s.t - d.t < repos && Math.abs(d.p - s.p) < u * proche) return
     this.dernierSignal.set(cle, { t: s.t, p: s.p })
-    const x: Signal = { ...s, u, m: this.m.id, id: `${this.m.id}-${s.type}-${s.cote}-${Math.round(s.t)}-${idx(s.p, this.m.pas)}` }
+    const x: Signal = { ...s, u, m: this.m.id, id: `${this.m.id}-${s.type}-${s.cote}-${Math.round(s.t)}-${idx(s.p, this.m.pas)}`, ...(this.faible(s.t) ? { faible: true } : {}) }
     if (this.signaux.some((y) => y.id === x.id)) return
     this.signaux.push(x); if (this.signaux.length > 1500) this.signaux.splice(0, 300)
     this.onSignal?.(x)

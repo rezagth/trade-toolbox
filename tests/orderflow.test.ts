@@ -82,9 +82,9 @@ describe("points de liquidité", () => {
     const a = n(); expect(suit(a, { t: 60_000, h: 99, l: 98, c: 99 })).toBeNull(); expect(suit(a, { t: 120_000, h: 101, l: 98, c: 99 })).toBe("prise"); expect(a.etat).toBe("pris"); expect(a.ext).toBe(101)
     const b = n(); for (let k = 0; k < 20; k++) suit(b, { t: k * 60_000, h: 103, l: 101, c: 102 }); expect(b.etat).toBe("accepte")
   })
-  it("trouve la veille, l'Asie et la bougie H1 précédente", () => {
+  it("trouve la veille, l'Asie et la bougie H4 précédente", () => {
     const l: Bougie[] = []; for (let t = T0 - 40 * 3_600_000; t < T0; t += 60_000) { const x = 100 + Math.sin(t / 7e6) * 3 + (Math.floor(t / 60_000) % 7) * 0.01; l.push(bougie(t, x, x + 0.1, x - 0.1, x)) }
-    const p = pointsDeLiquidite(l, T0), noms = p.map((x) => x.nom).join("|"); expect(noms).toMatch(/veille/); expect(p.every((x) => Number.isFinite(x.p) && x.etat !== "accepte")).toBe(true)
+    const p = pointsDeLiquidite(l, T0), noms = p.map((x) => x.nom).join("|"); expect(noms).toMatch(/veille/); expect(noms).not.toMatch(/H1/); expect(p.every((x) => Number.isFinite(x.p) && x.etat !== "accepte")).toBe(true)
   })
 })
 

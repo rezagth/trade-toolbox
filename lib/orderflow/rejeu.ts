@@ -15,7 +15,7 @@ export class Rejeu {
   va(t: number) {
     t = Math.max(this.debut, Math.min(this.fin, t)); if (this.m.horloge != null && t < this.m.horloge) this.m = this.neuf()
     const m = this.m; while (this.k < this.barres.length && this.barres[this.k].t + PAS <= t) m.pousseBarre(this.barres[this.k++]); while (this.h < this.hist.length && this.hist[this.h].t + 60_000 <= t) this.h++
-    m.hist = this.hist.slice(0, this.h); m.long = { m5: this.src.long.m5.filter((b) => b.t + 300_000 <= t), h1: this.src.long.h1.filter((b) => b.t + 3_600_000 <= t) }; m.horloge = t
+    m.hist = this.hist.slice(0, this.h); m.long = { m5: this.src.long.m5.filter((b) => b.t + 300_000 <= t), h1: this.src.long.h1.filter((b) => b.t + 3_600_000 <= t), j: this.src.long.j?.filter((b) => b.t + 86_400_000 <= t) }; m.horloge = t
     if (t - this.points > 60_000) { this.points = t; m.majPoints(t) }
     // Les signaux d'époque, sans leur résultat : on ne montre pas la suite
     m.signaux = this.signaux.filter((s) => s.t <= t).slice(-400).map(({ r5: _a, r15: _b, r30: _c, ...s }) => s); m.version++; return m
