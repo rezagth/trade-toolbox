@@ -1,9 +1,10 @@
 "use client"
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { court, grossit, idx, zoneDeValeur, volumes, type Cellule } from "@/lib/orderflow/calculs"
-import { regime, type Gamma, type LigneP } from "@/lib/orderflow/gamma"
-import { lit, preuves, rayonX, type VolumeCme } from "@/lib/orderflow/lecture"
+import { paquets, regime, type Gamma, type LigneP } from "@/lib/orderflow/gamma"
+import { cibles, lit, preuves, rayonX, type VolumeCme } from "@/lib/orderflow/lecture"
 import { fmtQ, SIGNAUX, total, vitesse, type Decoupage, type Moteur, type Signal } from "@/lib/orderflow/moteur"
+import type { Etude } from "@/lib/orderflow/strategie"
 import { C, heure, mono, Toile, useTic } from "./outils"
 
 export type Fmt = (p: number) => string
@@ -31,7 +32,7 @@ export function CarnetOrdres({ m, fmt, gamma, cme }: { m: Moteur; fmt: Fmt; gamm
     // Ordres ajoutés ou retirés à chaque prix depuis une dizaine de secondes, et profondeur cumulée
     const mv = new Map<number, number>(); let mm = 1; for (const [i, x] of m.mouvements) { const j = idx(i * m.m.pas, pas), v = (mv.get(j) ?? 0) + x.aj - x.ret; mv.set(j, v) } for (let k = 0; k < n; k++) mm = Math.max(mm, Math.abs(mv.get(haut - k) ?? 0))
     const cum = new Map<number, number>(); if (cu) { let q = 0; for (let i = i0; i > haut - n; i--) { q += f.get(i)?.[0] ?? 0; cum.set(i, q) } q = 0; for (let i = i0 + 1; i <= haut; i++) { q += f.get(i)?.[1] ?? 0; cum.set(i, q) } } const mcu = Math.max(1, ...cum.values())
-    g.textBaseline = "middle"; g.fillStyle = C.doux; g.font = mono(9.5); g.textAlign = "center"; g.fillText("Achat en attente", xa + wq / 2, R / 2); g.fillText("Prix", xp + wp / 2, R / 2); g.fillText("Vente en attente", xv + wq / 2, R / 2); if (large) { g.fillStyle = C.vente; g.fillText("Vendu", we / 2, R / 2); g.fillStyle = C.achat; g.fillText("Acheté", xe + we / 2, R / 2); g.fillStyle = C.doux; g.fillText("Séance", xj + wv / 2, R / 2) }
+    g.textBaseline = "middle"; g.fillStyle = C.doux; g.font = mono(9.5); g.textAlign = "center"; const court2 = wq < 92; g.fillText(court2 ? "Achat" : "Achat en attente", xa + wq / 2, R / 2); g.fillText("Prix", xp + wp / 2, R / 2); g.fillText(court2 ? "Vente" : "Vente en attente", xv + wq / 2, R / 2); if (large) { g.fillStyle = C.vente; g.fillText("Vendu", we / 2, R / 2); g.fillStyle = C.achat; g.fillText("Acheté", xe + we / 2, R / 2); g.fillStyle = C.doux; g.fillText("Séance", xj + wv / 2, R / 2) }
     for (let k = 0; k < n; k++) {
       const i = haut - k, y = (k + 1) * R, c = f.get(i), r = rec.get(i), j = jour.get(i), ici = i === i0; if (k % 2) { g.fillStyle = "rgba(255,255,255,.014)"; g.fillRect(0, y, W, R) }
       if (c?.[0]) { const w = (c[0] / mq) * (wq - 2); g.fillStyle = c[0] >= mur ? "rgba(47,212,138,.55)" : "rgba(47,212,138,.20)"; g.fillRect(xp - w, y + 1, w, R - 2); g.fillStyle = C.texte; g.font = mono(11, c[0] >= mur ? 700 : 500); g.textAlign = "right"; g.fillText(court(c[0]), xp - 6, y + R / 2 + 0.5) }
@@ -115,6 +116,48 @@ export function RayonXPanneau({ m, d, choisi, fmt, choisit }: { m: Moteur; d: De
       </div>
     </div>
   )
+}
+
+/** Garde la ligne du prix au milieu de la liste, sauf quand la souris est dessus. */
+function useCentre() {
+  const ref = useRef<HTMLDivElement>(null), dessus = useRef(false)
+  useEffect(() => { const e = ref.current, l = e?.querySelector<HTMLElement>("[data-ici='true']"); if (e && l && !dessus.current) e.scrollTop += l.getBoundingClientRect().top - e.getBoundingClientRect().top - e.clientHeight / 2 + l.offsetHeight / 2 })
+  return { ref, onPointerEnter: () => { dessus.current = true }, onPointerLeave: () => { dessus.current = false } }
+}
+// ─── Calls et puts, niveaux proches, voyants ────────────────────────────────
+export function CallsPanneau({ m, g, err, fmt, relance }: { m: Moteur; g: Gamma | null; err: string | null; fmt: Fmt; relance: () => void }) {
+  useTic(m, 1500); const P = m.prix, centre = useCentre()
+  if (!m.m.options) return <p className="of-vide">Pas d&apos;options suivies sur ce marché.</p>
+  if (!g || P == null) return <div className="of-vide">{err ? <><p>Le relevé des options n&apos;arrive pas. Le reste de l&apos;écran marche sans lui.</p><p className="of-faible">{err}</p><button className="of-btn" onClick={relance}>Réessayer</button></> : "Lecture des options…"}</div>
+  const R = P * 0.03, { l, quoi } = paquets(g, P - R, P + R, (2 * R) / 16), mx = Math.max(1, ...l.flatMap((s) => [s.calls, s.puts])), hc = Math.max(0, ...l.map((s) => s.calls)), hp = Math.max(0, ...l.map((s) => s.puts)), pres = l.reduce((a, s) => (Math.abs(s.p - P) < Math.abs(a - P) ? s.p : a), Infinity)
+  return (
+    <div className="of-col of-defile" {...centre}>
+      <div className="of-cp of-mono"><div className="of-cpt"><span className="of-gn">Puts</span><span>{quoi}</span><span className="of-ca">Calls</span></div>
+        {l.length ? [...l].reverse().map((s) => <div key={s.p} data-ici={s.p === pres} title={`${court(s.puts)} puts, ${court(s.calls)} calls`}><i><b style={{ width: `${(s.puts / mx) * 100}%` }} data-max={s.puts === hp} /></i><span>{fmt(s.p)}</span><i><b style={{ width: `${(s.calls / mx) * 100}%` }} data-max={s.calls === hc} /></i></div>) : <p className="of-vide">Aucun contrat proche du prix.</p>}</div>
+      <p className="of-note">{g.etiquette}, données différées du {new Date(g.asOf).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}.</p>
+    </div>
+  )
+}
+
+/** Tout ce qui compte autour du prix, du plus haut au plus bas : zones, CRT, liquidité, murs d'options, volume du CME. */
+export function NiveauxPanneau({ m, e, g, cme, fmt }: { m: Moteur; e: Etude | null; g: Gamma | null; cme: VolumeCme | null; fmt: Fmt }) {
+  useTic(m, 1000); const P = m.prix, centre = useCentre(); if (P == null) return <p className="of-vide">En attente du premier prix…</p>
+  type N = { tag: string; nom: string; p: number; dans?: boolean }
+  const l: N[] = cibles(m, g, cme).map((c) => ({ tag: c.genre === "gamma" ? "Opt." : c.genre === "volume" ? "CME" : "Liq.", nom: c.nom, p: c.p }))
+  for (const z of e?.zonesHT ?? []) l.push({ tag: z.tf, nom: `FVG ${z.s > 0 ? "achat" : "vente"}`, p: P > z.haut ? z.haut : P < z.bas ? z.bas : P, dans: P <= z.haut && P >= z.bas })
+  for (const c of e?.crt ?? []) l.push({ tag: "CRT", nom: "Haut du range H4", p: c.ref.h }, { tag: "CRT", nom: "Bas du range H4", p: c.ref.l })
+  // Plusieurs raisons au même prix : une seule ligne
+  const u: N[] = [], tol = m.unite() * 0.5; for (const x of l) { const k = x.dans ? undefined : u.find((y) => !y.dans && Math.abs(y.p - x.p) <= tol && (y.p > P) === (x.p > P)); if (!k) u.push({ ...x }); else if (!k.nom.includes(x.nom)) { k.nom += `, ${/^(FVG|POC|CRT)/.test(x.nom) ? x.nom : x.nom.charAt(0).toLowerCase() + x.nom.slice(1)}`; if (["M", "W", "D", "H4"].includes(x.tag)) k.tag = x.tag } }
+  const dans = u.filter((x) => x.dans), haut = u.filter((x) => !x.dans && x.p > P).sort((a, b) => a.p - b.p).slice(0, 9).reverse(), bas = u.filter((x) => !x.dans && x.p <= P).sort((a, b) => b.p - a.p).slice(0, 9)
+  const L = (x: N, i: number) => <div key={`${x.tag}${x.nom}${x.p}${i}`}><em>{x.tag}</em><span title={x.nom}>{x.nom}</span><b className="of-mono">{fmt(x.p)}</b><b className={`of-mono ${x.p > P ? "of-a" : "of-v"}`}>{x.p > P ? "+" : "−"}{Math.abs(x.p - P).toFixed(m.m.dec).replace(".", ",")}</b></div>
+  return <div className="of-col of-defile" {...centre}><div className="of-niv">{haut.map(L)}<div className="of-nivp" data-ici="true"><em>Prix</em><span>{dans.length ? `dans ${dans.map((x) => `${x.nom} ${x.tag}`).join(", ")}` : "entre deux niveaux"}</span><b className="of-mono">{fmt(P)}</b><b /></div>{bas.map(L)}</div></div>
+}
+
+/** Les trois voyants de la lecture guidée, sans le détail. */
+export function VoyantsPanneau({ m, g, cme, fmt }: { m: Moteur; g: Gamma | null; cme: VolumeCme | null; fmt: Fmt }) {
+  useTic(m, 1000); if (muet(m)) return <Absent />
+  const l = lit(m, g, cme, m.maintenant(), fmt); if (!l) return <p className="of-vide">En attente du premier prix…</p>
+  return <div className="of-col of-defile"><div className="of-voy">{l.etapes.slice(1, 4).map((x) => <span key={x.nom} data-ok={x.ok} title={x.faits.map((f) => f.txt).join("\n")}>{x.nom}</span>)}</div><p className="of-voyp">{l.phrase}</p></div>
 }
 
 // ─── Lecture guidée ──────────────────────────────────────────────────────────
